@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Host-only engine smoke, not a service target or fallback implementation.
-Run: python3 cells/services/ocel-pdf/smoke/host.py tests/fixtures/ocel-pdf-demo.pdf
+Run: python3 gui/cells/services/ocel-pdf/smoke/host.py tests/fixtures/ocel-pdf-demo.pdf
 """
 import os
 from pathlib import Path

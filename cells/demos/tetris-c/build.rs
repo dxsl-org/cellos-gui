@@ -28,7 +28,7 @@ const TETRIS_OS_DIR: &str = "src/c/tetris-os";
 
 fn repo_wrapper(name: &str) -> Option<PathBuf> {
     let manifest = std::env::var("CARGO_MANIFEST_DIR").ok()?;
-    let path = Path::new(&manifest).join("../../../tools").join(name);
+    let path = Path::new(&manifest).join("../../../../tools").join(name);
     if path.exists() && have(path.to_str().unwrap_or_default()) {
         path.canonicalize().ok()
     } else {

@@ -1,6 +1,6 @@
 # Standalone crate — NOT part of the ViCell embedded workspace.
 # Used as [build-dependencies] — always compiled for the HOST target by Cargo.
-# Build: cargo check --manifest-path tools/viui-build/Cargo.toml
+# Build: cargo check --manifest-path gui/tools/viui-build/Cargo.toml
 [workspace]
 
 [package]

@@ -1,7 +1,7 @@
 //! Build the vendored QuickJS engine for this cell.
 //!
 //! Provenance, the vendored file set, and the complete inventory of local
-//! deviations from upstream live in `cells/services/ocel-quickjs/README.md`.
+//! deviations from upstream live in `gui/cells/services/ocel-quickjs/README.md`.
 //!
 //! Two things make this build different from the Lua cell's:
 //!
@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 
 fn repo_wrapper(name: &str) -> Option<PathBuf> {
     let manifest = std::env::var("CARGO_MANIFEST_DIR").ok()?;
-    let path = Path::new(&manifest).join("../../../tools").join(name);
+    let path = Path::new(&manifest).join("../../../../tools").join(name);
     if path.exists() && have(path.to_str().unwrap_or_default()) {
         path.canonicalize().ok()
     } else {

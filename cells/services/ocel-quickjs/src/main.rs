@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Ocel's opt-in Tier 2 script engine: vendored QuickJS.
 //!
-//! Same cell contract as `cells/services/ocel-js` — it parks on IPC, registers
+//! Same cell contract as `gui/cells/services/ocel-js` — it parks on IPC, registers
 //! nothing itself (`init` registers `service::OCEL_JS` for whichever engine
 //! cell the image ships), and answers `OcelJsRequest` frames with batched
 //! `DomMutation`s. The difference is the engine behind the trait: real

@@ -1,6 +1,6 @@
 # Standalone crate — NOT part of the ViCell embedded workspace.
 # ViCell workspace targets riscv64gc-unknown-none-elf; vi-compiler needs host std.
-# Build: cargo run --manifest-path tools/vi-compiler/Cargo.toml -- <file.vi>
+# Build: cargo run --manifest-path gui/tools/vi-compiler/Cargo.toml -- <file.vi>
 [workspace]
 
 [package]

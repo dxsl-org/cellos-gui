@@ -2,7 +2,7 @@
 
 Full source snapshot, owned by this repository — not a git submodule
 (`third_party/README.md` policy). Vendored here rather than in `third_party/`
-because the snapshot is only ever consumed by `cells/services/ocel-quickjs`,
+because the snapshot is only ever consumed by `gui/cells/services/ocel-quickjs`,
 the same way Lua 5.4 lives inside `cells/runtimes/lua`.
 
 | Item | Value |

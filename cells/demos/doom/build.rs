@@ -2,7 +2,7 @@
 //
 // Prerequisites (one-time manual steps):
 //   1. Clone doomgeneric into src/c/doomgeneric/:
-//        git clone https://github.com/ozkl/doomgeneric cells/demos/doom/src/c/doomgeneric
+//        git clone https://github.com/ozkl/doomgeneric gui/cells/demos/doom/src/c/doomgeneric
 //   2. Copy doom1.wad (shareware) to the ViCell FAT32 disk image as /doom1.wad.
 //
 // The build compiles all doomgeneric .c files, renaming main() to __doom_c_entry
@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 
 fn repo_wrapper(name: &str) -> Option<PathBuf> {
     let manifest = std::env::var("CARGO_MANIFEST_DIR").ok()?;
-    let path = Path::new(&manifest).join("../../../tools").join(name);
+    let path = Path::new(&manifest).join("../../../../tools").join(name);
     if path.exists() && have(path.to_str().unwrap_or_default()) {
         path.canonicalize().ok()
     } else {

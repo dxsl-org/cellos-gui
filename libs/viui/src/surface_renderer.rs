@@ -8,7 +8,7 @@
 //!
 //! Presenting (flushing to the compositor or GPU) is a **no-op** in this G1 renderer.
 //! Callers that need real display output should use `FramebufferRenderer` (wraps a
-//! `ViSurface` grant buffer) from `libs/viui/src/renderer.rs`.
+//! `ViSurface` grant buffer) from `gui/libs/viui/src/renderer.rs`.
 //!
 //! # When to use this vs `FramebufferRenderer`
 //! - **Tests / headless** — no compositor available; use `ViSurfaceRenderer`.

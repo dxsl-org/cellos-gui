@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 fn repo_wrapper(name: &str) -> Option<PathBuf> {
     let manifest = std::env::var("CARGO_MANIFEST_DIR").ok()?;
-    let path = Path::new(&manifest).join("../../../tools").join(name);
+    let path = Path::new(&manifest).join("../../../../tools").join(name);
     if path.exists() && have(path.to_str().unwrap_or_default()) {
         path.canonicalize().ok()
     } else {
@@ -42,8 +42,8 @@ fn main() {
 
 fn compile_lua(target: &str, manifest: &str) {
     // Lua 5.4 sources live in the lua runtime crate — referenced by absolute path.
-    let src_dir = format!("{manifest}/../../runtimes/lua/src/c/src");
-    let glue_dir = format!("{manifest}/../../runtimes/lua/glue");
+    let src_dir = format!("{manifest}/../../../../cells/runtimes/lua/src/c/src");
+    let glue_dir = format!("{manifest}/../../../../cells/runtimes/lua/glue");
 
     // liolib.c / loslib.c are excluded: they pull in FILE* stdio and strftime
     // from picolibc, which contains non-PIC (R_RISCV_64) relocations in
