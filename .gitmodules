@@ -1,0 +1,3 @@
+[submodule "cells/demos/doom/src/c/doomgeneric"]
+	path = cells/demos/doom/src/c/doomgeneric
+	url = https://github.com/ozkl/doomgeneric.git

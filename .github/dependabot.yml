@@ -1,0 +1,22 @@
+version: 2
+# Actions are pinned to commit SHAs; Dependabot moves those pins forward. Cargo
+# updates arrive as one grouped weekly PR. A bump lands in the core only when
+# the core moves its gui/ submodule pointer.
+updates:
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns: ["*"]
+
+  - package-ecosystem: cargo
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      cargo:
+        patterns: ["*"]
+        update-types: [minor, patch]

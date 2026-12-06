@@ -1,21 +1,38 @@
 # Cellos GUI
 
-The graphical stack of Cellos: the compositor, the ViUI toolkit, and every
-graphical app and demo. It is its own Cargo workspace (`gui/Cargo.toml`), kept
-apart from the Cellos core (kernel, HAL, terminal SDK and CLI cells in the root
-workspace) so that it can move to a repository of its own.
+The graphical stack of [Cellos](https://github.com/dxsl-org/cellos): the
+compositor, the ViUI toolkit, and every graphical app and demo. The Cellos core
+(kernel, HAL, terminal SDK and CLI cells) lives in its own repository and
+includes this one as a git submodule at `gui/`.
+
+## Getting the source
+
+This workspace builds only inside a core checkout: its crates use the core
+through path dependencies on `../libs/*`, and the core's toolchain pin, cargo
+config, image scripts and admission gates apply to it.
+
+```sh
+git clone --recurse-submodules git@github.com:dxsl-org/cellos.git
+cd cellos/gui            # this repository
+```
+
+In an existing core clone: `git submodule update --init --recursive`.
+Without the submodule the core is a CLI-only tree; its image scripts and gates
+skip the graphical cells.
+
+`--recursive` also fetches doomgeneric (a submodule of this repository, at
+`cells/demos/doom/src/c/doomgeneric`), which only the doom demo needs.
 
 ## Layout
 
 ```text
-gui/
-  libs/            viui, viui-macros, dom-arena, ocel-pdf-proto, ocel-service-proto
-  cells/services/  compositor, activator, ocel-js, ocel-quickjs, ocel-pdf
-  cells/apps/      desktop, terminal, files, ocel, chrome, fb-console, robot-dashboard
-  cells/demos/     doom, tetris, tetris-c, tetris-lua, viui-demo
-  cells/tests/     window-policy-probe
-  tools/           vi-compiler, viui-build, vi-build, vi-build-test (standalone host
-                   workspaces, excluded from gui/Cargo.toml)
+libs/            viui, viui-macros, dom-arena, ocel-pdf-proto, ocel-service-proto
+cells/services/  compositor, activator, ocel-js, ocel-quickjs, ocel-pdf
+cells/apps/      desktop, terminal, files, ocel, chrome, fb-console, robot-dashboard
+cells/demos/     doom, tetris, tetris-c, tetris-lua, viui-demo
+cells/tests/     window-policy-probe
+tools/           vi-compiler, viui-build, vi-build, vi-build-test (standalone host
+                 workspaces, excluded from Cargo.toml)
 ```
 
 ## Dependency rule
@@ -25,14 +42,16 @@ Edges point one way only: GUI → core.
 - GUI crates use core crates through path dependencies on `../libs/*`: `ostd`
   with its `display`/`fonts` features, `abi`, `wire`, `display-proto`,
   `text-engine`, `terminal` (the terminal SDK), `vitui` and the others.
-- No core package may depend on anything under `gui/`, and the root workspace
-  excludes `gui`. `scripts/check-gui-boundary.py` enforces both rules in CI.
-- The kernel learns GUI cell names only through the `gui-apps` feature
-  (ADR-0038). `--no-default-features` builds a CLI-only kernel.
+  `tetris-lua` also compiles the core's Lua sources
+  (`cells/runtimes/lua`), and the C demos use the core's `tools/` wrappers.
+- No core package may depend on anything here, and the core workspace excludes
+  `gui`. The core's `scripts/check-gui-boundary.py` enforces both rules.
+- The kernel learns GUI cell names only through its `gui-apps` feature
+  (core ADR-0038). `--no-default-features` builds a CLI-only kernel.
 
 ## Building
 
-Run cargo from the repository root and pass the shared target directory, so
+Run cargo from the core root and pass the shared target directory, so
 artifacts land where the image scripts expect them
 (`target/<triple>/release/<bin>`):
 
@@ -41,13 +60,14 @@ cargo build --release --manifest-path gui/Cargo.toml --target-dir target \
     -p desktop --target riscv64gc-unknown-none-elf -Z build-std=core,alloc
 ```
 
-The image builders (`scripts/gen-disk-ci.sh`, `gen_disk.ps1`,
-`scripts/assemble-x86-image.py`, `scripts/build-aarch64-cells.ps1`) already
-build the GUI cells this way, as a second cargo run after the core cells.
+The core image builders (`scripts/gen-disk-ci.sh`, `gen_disk.ps1`,
+`scripts/assemble-x86-image.py`, `scripts/build-aarch64-cells.ps1`) build the
+GUI cells this way, as a second cargo run after the core cells.
 
-Lint and test the workspace as CI does:
+Lint and test the workspace as CI does (from the core root):
 
 ```sh
+cargo fmt --all --check --manifest-path gui/Cargo.toml
 cargo clippy --manifest-path gui/Cargo.toml --target-dir target --workspace \
     --exclude doom --exclude tetris-c --exclude tetris-lua \
     --target riscv64gc-unknown-none-elf -Z build-std=core,alloc -- -D warnings
@@ -55,14 +75,27 @@ cargo test --manifest-path gui/Cargo.toml --target-dir target \
     -p viui -p service-compositor -p service-activator --target x86_64-unknown-linux-gnu
 ```
 
-`gui/Cargo.lock` is tracked. Cells under `gui/cells/` are still subject to the
-F1 admission gate (`scripts/cellos-sign --check`) and the Tier-1 closure
-(`scripts/gen-tier1-closure.py` reads both workspaces).
+`Cargo.lock` is tracked. Cells under `cells/` are subject to the core's F1
+admission gate (`scripts/cellos-sign --check`) and Tier-1 closure
+(`scripts/gen-tier1-closure.py` reads both workspaces). The reviewed
+`unsafe` allowlist and the closure file live in the core
+(`scripts/unsafe-allowlist.toml`, `scripts/tier1-closure.generated.toml`): a
+change here that adds `unsafe`, a dependency or a cell needs the matching
+core change, landed together with the submodule bump.
+
+## Working on both repositories
+
+1. Commit and push the change here.
+2. In the core: `git -C gui fetch && git -C gui checkout <commit>`, then
+   `git add gui` and commit the submodule bump together with any core change
+   it needs (allowlist, closure, scripts).
+
+CI here checks this repository out as `gui/` inside the core's `main`
+(`.github/workflows/ci.yml`).
 
 ## Licences
 
 The default licence is `Apache-2.0 OR MIT`. ViUI is MIT. Two copyleft leaves
 live here: `cells/demos/doom` (GPL-2.0) and `cells/services/ocel-pdf` (AGPL,
-vendored MuPDF). Under ADR-0030 nothing may depend on them, and
-`scripts/check-copyleft-leaves.sh` checks this. See the repository `LICENSE`
-and `NOTICE`.
+vendored MuPDF). Under ADR-0030 nothing may depend on them, and the core's
+`scripts/check-copyleft-leaves.sh` checks this. See `LICENSE` and `NOTICE`.

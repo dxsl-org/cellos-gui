@@ -1,0 +1,55 @@
+Cellos GUI — Third-Party Notices
+==================================
+
+This repository was split out of the Cellos core repository
+(https://github.com/dxsl-org/cellos) with its history. The notices of the
+core (its NOTICE file) continue to apply to code derived from it. Third-party
+components that live in this repository are listed below.
+
+──────────────────────────────────────────────────────────────────────
+Original project skeleton
+──────────────────────────────────────────────────────────────────────
+
+  Copyright (C) 2025 Matthew Leach
+  Licensed under the MIT License (full text in the core NOTICE file)
+
+──────────────────────────────────────────────────────────────────────
+doomgeneric (cells/demos/doom/src/c/doomgeneric/, git submodule)
+──────────────────────────────────────────────────────────────────────
+
+  Licensed under the GNU General Public License, Version 2.0
+  Source: https://github.com/ozkl/doomgeneric
+  See: cells/demos/doom/src/c/doomgeneric/LICENSE
+
+  NOTE: This component is a standalone demo cell. It is GPL-2.0 and
+  is distributed separately from the Cellos core. It does not
+  affect the license of the kernel, HAL, ostd, or any other
+  component. MPL-2.0 §3.3 permits combination with GPL-2.0.
+
+──────────────────────────────────────────────────────────────────────
+Tetris-OS (cells/demos/tetris-c/src/c/tetris-os/)
+──────────────────────────────────────────────────────────────────────
+
+  Copyright (c) 2026 Banaxi
+  Licensed under the MIT License
+  See: cells/demos/tetris-c/src/c/tetris-os/LICENSE
+
+──────────────────────────────────────────────────────────────────────
+QuickJS (cells/services/ocel-quickjs/vendor/quickjs/)
+──────────────────────────────────────────────────────────────────────
+
+  Copyright (c) 2017-2021 Fabrice Bellard
+  Copyright (c) 2017-2021 Charlie Gordon
+  Licensed under the MIT License
+  See: cells/services/ocel-quickjs/vendor/quickjs/LICENSE
+
+──────────────────────────────────────────────────────────────────────
+MuPDF 1.26.1 and its bundled libraries (cells/services/ocel-pdf/vendor/)
+──────────────────────────────────────────────────────────────────────
+
+  Copyright (C) Artifex Software, Inc.
+  Licensed under the GNU Affero General Public License v3.0 or later
+  See: cells/services/ocel-pdf/vendor/mupdf/COPYING
+  The bundled FreeType, libjpeg, zlib, jbig2dec, OpenJPEG, LCMS2 and font
+  resources keep their own notices, listed in
+  cells/services/ocel-pdf/PROVENANCE.

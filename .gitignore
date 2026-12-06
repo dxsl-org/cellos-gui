@@ -1,0 +1,24 @@
+# Build artifacts (the image scripts build into the core's target/ instead)
+/target
+target/
+# Only the workspace lockfile is tracked; the standalone tools under tools/ pin
+# nothing (each is its own [workspace] root, built on demand).
+Cargo.lock
+!/Cargo.lock
+
+# Disassembly / scratch dumps (tetris-c's boot.asm is a local build input)
+*.asm
+
+# Disk images
+*.img
+
+# Python bytecode
+__pycache__/
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
+*.bak

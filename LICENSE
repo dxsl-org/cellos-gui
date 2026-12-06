@@ -1,0 +1,38 @@
+Cellos GUI — License Overview
+==============================
+
+The Cellos graphical stack (compositor, ViUI toolkit, graphical apps and
+demos) uses the licences below. It builds against the Cellos core
+(https://github.com/dxsl-org/cellos), whose kernel, HAL, ostd and ABI crates
+keep their own licences; see the LICENSE file of the core.
+
+DEFAULT
+  Every crate that declares `license.workspace = true` — MIT License OR
+  Apache License 2.0 (SPDX: Apache-2.0 OR MIT)
+  Full texts: https://opensource.org/licenses/MIT
+              https://www.apache.org/licenses/LICENSE-2.0
+
+UTILITY LIBRARIES (permissive)
+  libs/viui/         — MIT License
+  libs/viui-macros/  — MIT License
+
+CELL APPLICATIONS, SERVICES AND DEMOS
+  cells/  — MIT License OR Apache License 2.0 (default)
+            Individual cells may declare their own license in their
+            Cargo.toml. The Cellos kernel and ostd licences do not propagate
+            to cells — see libs/ostd/LICENSE-EXCEPTION in the core.
+
+DOOM DEMO (GPL-2.0, separate)
+  cells/demos/doom/ — GNU General Public License, Version 2.0
+  See: cells/demos/doom/LICENSE
+  Note: Its GPL-2.0 licence does not affect any other component.
+  Under ADR-0030 (core docs/decisions/) nothing may depend on it.
+
+OCEL PDF RENDERER (AGPL-3.0-or-later, separate)
+  cells/services/ocel-pdf/ — GNU Affero General Public License v3.0 or later
+  (vendored MuPDF). See: cells/services/ocel-pdf/PROVENANCE and
+  cells/services/ocel-pdf/vendor/mupdf/COPYING.
+  Note: A leaf service under ADR-0030; nothing may depend on it.
+
+THIRD-PARTY COMPONENTS
+  See the NOTICE file.

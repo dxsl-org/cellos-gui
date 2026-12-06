@@ -1,0 +1,19 @@
+# Normalize line endings to LF on commit across all platforms.
+* text=auto eol=lf
+
+# Binary files — never mangle.
+*.png binary
+*.jpg binary
+*.ico binary
+*.tar.gz binary
+*.img binary
+*.elf binary
+*.wad binary
+*.ttf binary
+*.otf binary
+
+# Vendored upstream source keeps its bytes. The ocel-pdf PROVENANCE records a
+# per-file hash inventory (vendor/SOURCES.json) and claims those bytes unmodified,
+# so the CRLF-to-LF normalization above would silently falsify both for any
+# upstream file that ships CRLF.
+cells/services/ocel-pdf/vendor/** -text -whitespace
