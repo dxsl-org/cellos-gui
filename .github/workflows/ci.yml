@@ -37,14 +37,14 @@ jobs:
     timeout-minutes: 90
     steps:
       - name: Check out the Cellos core
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: dxsl-org/cellos
           ref: main
           token: ${{ secrets.CELLOS_CORE_TOKEN || github.token }}
 
       - name: Check out this repository as the core's gui/
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: gui
 
