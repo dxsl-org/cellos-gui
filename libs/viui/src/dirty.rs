@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: MIT
-//! Dirty-rectangle accumulator for ViUI v2 partial repaint.
+//! Dirty-rectangle accumulator for ViUI partial repaint.
 //!
 //! Each widget marks its bounds dirty when a Signal it depends on changes.
 //! The renderer consumes the accumulated rect via `take()` and repaints only
 //! that region, skipping the rest of the surface entirely.
 
 extern crate alloc;
+use crate::font_context::FontContext;
 use crate::layout::Rect;
-use alloc::rc::Rc;
+use alloc::{rc::Rc, vec::Vec};
 use core::cell::RefCell;
 
 /// Shared handle to a `DirtyRect` — passed to widget Signal subscriptions.
@@ -15,6 +16,15 @@ use core::cell::RefCell;
 /// Widgets subscribe their Signals to call `region.borrow_mut().mark(bounds)`
 /// when their data changes, queuing a partial repaint without a full layout pass.
 pub type DirtyRegion = Rc<RefCell<DirtyRect>>;
+
+/// Content whose size depends on text metrics, re-measured by the runner after
+/// its signal changed. Subscriptions have no font, so they queue the probe
+/// with [`DirtyRect::mark_measure`] instead of forcing a layout.
+pub trait Measure {
+    /// Refresh any metric caches; `true` when the size the content asks for
+    /// differs from the one its last layout used, so the tree must be laid out.
+    fn changed(&self, font: &mut FontContext) -> bool;
+}
 
 /// Accumulates damaged screen regions into a single union rect per frame.
 ///
@@ -25,6 +35,7 @@ pub type DirtyRegion = Rc<RefCell<DirtyRect>>;
 pub struct DirtyRect {
     region: Option<Rect>,
     layout_dirty: bool,
+    measures: Vec<Rc<dyn Measure>>,
 }
 
 impl DirtyRect {
@@ -32,6 +43,7 @@ impl DirtyRect {
         Self {
             region: None,
             layout_dirty: false,
+            measures: Vec::new(),
         }
     }
 
@@ -43,10 +55,26 @@ impl DirtyRect {
         });
     }
 
-    /// Text content may change intrinsic size and following siblings' positions.
-    pub fn mark_layout(&mut self, rect: Rect) {
-        self.mark(rect);
+    /// Ask for a full layout (and full repaint) before the next frame.
+    pub fn request_layout(&mut self) {
         self.layout_dirty = true;
+    }
+
+    /// Repaint `rect` and re-measure `probe` before the next frame; the runner
+    /// lays out only if the probe reports a new size.
+    pub fn mark_measure(&mut self, rect: Rect, probe: Rc<dyn Measure>) {
+        self.mark(rect);
+        let queued = self
+            .measures
+            .iter()
+            .any(|m| core::ptr::addr_eq(Rc::as_ptr(m), Rc::as_ptr(&probe)));
+        if !queued {
+            self.measures.push(probe);
+        }
+    }
+
+    pub fn take_measures(&mut self) -> Vec<Rc<dyn Measure>> {
+        core::mem::take(&mut self.measures)
     }
 
     pub fn take_layout_dirty(&mut self) -> bool {

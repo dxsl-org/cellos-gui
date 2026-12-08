@@ -16,7 +16,7 @@
 use crate::canvas::{Color, TextStyle, ViCanvas};
 use crate::gpu_cmd::{GpuCmd, GpuCommandBuffer};
 use crate::layout::{Point, Rect};
-use alloc::{string::String, vec::Vec};
+use alloc::string::String;
 
 const CLIP_DEPTH: usize = 16;
 
@@ -32,10 +32,6 @@ pub struct GpuCanvas<'buf> {
     height: u32,
     clip_stack: [Rect; CLIP_DEPTH],
     clip_depth: usize,
-    /// Empty scratch buffer returned by `pixels_mut()`.
-    /// `pixels_mut()` is only called by the v1 PaintCx path; the v2 ViNode
-    /// paint path never calls it, so an empty slice is safe.
-    scratch: Vec<u8>,
 }
 
 impl<'buf> GpuCanvas<'buf> {
@@ -54,7 +50,6 @@ impl<'buf> GpuCanvas<'buf> {
             height,
             clip_stack,
             clip_depth: 0,
-            scratch: Vec::new(),
         }
     }
 
@@ -182,10 +177,6 @@ impl<'buf> ViCanvas for GpuCanvas<'buf> {
         Some(self.active_clip())
     }
 
-    /// Returns an empty scratch slice — v2 ViNode paint path never calls this.
-    fn pixels_mut(&mut self) -> &mut [u8] {
-        &mut self.scratch
-    }
     fn stride(&self) -> u32 {
         self.width * 4
     }

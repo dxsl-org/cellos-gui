@@ -4,7 +4,7 @@
 extern crate alloc;
 use alloc::{boxed::Box, string::String};
 
-use crate::event::{Event, MouseButton};
+use crate::event::{Event, EventCx, MouseButton};
 use crate::layout::{Constraints, Point, Rect, Size};
 use crate::node::ViNode;
 use crate::render_ctx::RenderCtx;
@@ -83,12 +83,13 @@ impl ViNode for Button {
         true
     }
 
-    fn event(&mut self, event: &Event) -> bool {
-        match event {
+    fn event(&mut self, event: &Event, cx: &EventCx<'_>) -> bool {
+        let before = (self.hovered, self.pressed);
+        let consumed = match event {
+            // Hover never consumes: the button the pointer left must see the move too.
             Event::MouseMove { pos } => {
-                let was = self.hovered;
                 self.hovered = self.bounds.contains(*pos);
-                was != self.hovered
+                false
             }
             Event::MousePress {
                 pos,
@@ -125,7 +126,11 @@ impl ViNode for Button {
                 }
             }
             _ => false,
+        };
+        if before != (self.hovered, self.pressed) {
+            cx.repaint(self.bounds);
         }
+        consumed
     }
 }
 
@@ -139,6 +144,7 @@ mod tests {
 
     use crate::event::{Event, MouseButton};
     use crate::layout::{Constraints, Point, Size};
+    use crate::node::send;
     use crate::node::ViNode;
     use crate::node_widgets::style::test_support::{fills, paint_node, strokes, text_color};
     use crate::theme::{ViTheme, DARK_THEME, LIGHT_THEME};
@@ -153,10 +159,13 @@ mod tests {
             assert_eq!(strokes(&buf), [theme.border()]);
             assert_eq!(text_color(&buf, "Apply"), Some(theme.text_primary()));
 
-            button.event(&Event::MousePress {
-                pos: Point::new(1.0, 1.0),
-                button: MouseButton::Left,
-            });
+            send(
+                &mut button,
+                &Event::MousePress {
+                    pos: Point::new(1.0, 1.0),
+                    button: MouseButton::Left,
+                },
+            );
             let buf = paint_node(&mut button, theme);
             assert_eq!(fills(&buf)[0].1, theme.button_pressed());
         }
@@ -174,24 +183,36 @@ mod tests {
             &mut crate::font_context::FontContext::default(),
         );
 
-        assert!(button.event(&Event::MousePress {
-            pos: Point::new(1.0, 1.0),
-            button: MouseButton::Left,
-        }));
-        assert!(!button.event(&Event::MouseRelease {
-            pos: Point::new(99.0, 39.0),
-            button: MouseButton::Left,
-        }));
+        assert!(send(
+            &mut button,
+            &Event::MousePress {
+                pos: Point::new(1.0, 1.0),
+                button: MouseButton::Left,
+            }
+        ));
+        assert!(!send(
+            &mut button,
+            &Event::MouseRelease {
+                pos: Point::new(99.0, 39.0),
+                button: MouseButton::Left,
+            }
+        ));
         assert_eq!(calls.get(), 0);
 
-        assert!(button.event(&Event::MousePress {
-            pos: Point::new(1.0, 1.0),
-            button: MouseButton::Left,
-        }));
-        assert!(button.event(&Event::MouseRelease {
-            pos: Point::new(1.0, 1.0),
-            button: MouseButton::Left,
-        }));
+        assert!(send(
+            &mut button,
+            &Event::MousePress {
+                pos: Point::new(1.0, 1.0),
+                button: MouseButton::Left,
+            }
+        ));
+        assert!(send(
+            &mut button,
+            &Event::MouseRelease {
+                pos: Point::new(1.0, 1.0),
+                button: MouseButton::Left,
+            }
+        ));
         assert_eq!(calls.get(), 1);
     }
 }

@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: MIT
-//! `ViNode` trait — v2 widget interface for the Reactive Signal Tree.
+//! `ViNode` trait — the widget interface.
 //!
-//! Compared to v1 `ViWidget`:
-//! - No `Msg` generic — callbacks live in widget structs as `Box<dyn Fn()>`
-//! - No `WidgetStateStore` — state lives in `Signal<T>` fields
-//! - `layout()` returns `Size` (containers recurse into children directly)
-//! - `paint()` takes `&mut dyn ViCanvas` directly (no `PaintCx` wrapper)
-//! - `event()` returns `bool` instead of `EventStatus`
+//! - Callbacks live in widget structs as `Box<dyn Fn()>`.
+//! - State lives in `Signal<T>` fields; widgets subscribe to mark themselves dirty.
+//! - `layout()` returns `Size`; containers recurse into children directly.
+//! - `event()` returns `true` to stop propagation; repaint and relayout are
+//!   requested through `EventCx`.
 
 extern crate alloc;
 use alloc::vec::Vec;
 
 use crate::dirty::DirtyRegion;
-use crate::event::Event;
+use crate::event::{Event, EventCx};
 use crate::layout::{Constraints, Rect, Size};
 use crate::render_ctx::RenderCtx;
 use crate::signal::SubscriptionHandle;
@@ -44,8 +43,12 @@ pub trait ViNode: 'static {
     /// `cx.reborrow()` or by passing each child a disjoint sub-borrow.
     fn paint(&self, cx: &mut RenderCtx<'_>);
 
-    /// Handle an input event. Returns `true` if consumed (stops bubbling to parent).
-    fn event(&mut self, event: &Event) -> bool;
+    /// Handle an input event. Returns `true` to stop it reaching other widgets.
+    ///
+    /// Consuming implies no repaint: a widget whose look changed calls
+    /// `cx.repaint(..)`, one whose size or children changed `cx.relayout()`.
+    /// Containers forward `cx` to their children.
+    fn event(&mut self, event: &Event, cx: &EventCx<'_>) -> bool;
 
     /// Subscribe all internal `Signal`s to mark `region` dirty when they change.
     ///
@@ -97,4 +100,46 @@ pub trait ViNode: 'static {
             false
         }
     }
+}
+
+/// Paint `children` in order, skipping those outside the current clip.
+///
+/// Widgets paint inside their own bounds, so a child that misses the clip
+/// (the damaged region) has nothing to contribute to this frame.
+pub fn paint_children<'a>(children: impl Iterator<Item = &'a dyn ViNode>, cx: &mut RenderCtx<'_>) {
+    let clip = cx.canvas.clip_rect();
+    for child in children {
+        if clip.is_none_or(|clip| child.bounds().intersects(clip)) {
+            child.paint(cx);
+        }
+    }
+}
+
+/// Deliver `event` to `children` topmost (last) first until one consumes it.
+///
+/// Events aimed at a point (`Event::press_pos`) skip children whose bounds do
+/// not contain it; moves and releases reach every child so hover and press
+/// state can end outside the widget.
+pub fn event_children<'a>(
+    children: impl DoubleEndedIterator<Item = &'a mut dyn ViNode>,
+    event: &Event,
+    cx: &EventCx<'_>,
+) -> bool {
+    let target = event.press_pos();
+    for child in children.rev() {
+        if target.is_some_and(|pos| !child.bounds().contains(pos)) {
+            continue;
+        }
+        if child.event(event, cx) {
+            return true;
+        }
+    }
+    false
+}
+
+/// Deliver one event to `node` with a throwaway dirty region (tests only).
+#[cfg(test)]
+pub(crate) fn send(node: &mut (impl ViNode + ?Sized), event: &Event) -> bool {
+    let region = DirtyRegion::default();
+    node.event(event, &EventCx::new(&region))
 }

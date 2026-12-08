@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: MIT
-//! Minimal tick-based app runner for ViUI v2.
+//! Minimal tick-based app runner for ViUI.
 //!
 //! # Repaint strategy
 //!
-//! Two independent dirty flags:
-//! - `layout_dirty`: set by consumed events, intrinsic text changes, or
-//!   `mark_dirty()`. Triggers layout + Signal re-subscribe + full repaint.
-//! - `dirty_region`: paint-only Signal changes repaint their cached bounds.
+//! - `dirty_region`: signal subscriptions and `EventCx::repaint` mark the
+//!   area to repaint; nothing else is laid out or painted.
+//! - Text signals queue a measure probe (`DirtyRect::mark_measure`); the
+//!   runner re-measures that text and lays out only if its size changed.
+//! - `layout_dirty`: structural changes (overlays, toasts, theme, font,
+//!   `EventCx::relayout`, `mark_dirty()`) trigger layout + Signal
+//!   re-subscribe + full repaint.
 //!
-//! Text signals additionally request layout because proportional metrics can
-//! change geometry even when the new string has the same byte length.
+//! Consuming an event only stops its propagation; it implies no repaint.
 //!
 //! # Animation
 //!
@@ -39,7 +41,7 @@ use core::cell::RefCell;
 
 use crate::animation::Animatable;
 use crate::dirty::{DirtyRect, DirtyRegion};
-use crate::event::{Event, KeyCode, Modifiers};
+use crate::event::{Event, EventCx, KeyCode, Modifiers};
 use crate::font_context::FontContext;
 use crate::layout::{Constraints, Size};
 use crate::node::ViNode;
@@ -332,6 +334,9 @@ impl ViApp {
         // Widgets may have pushed actions during the last tick's event pass.
         // Drain before the new event pass so actions are visible immediately.
         self.drain_action_queue();
+        // Text changed since the last frame refreshes its metrics before input
+        // is hit-tested against them.
+        self.remeasure();
 
         // ── Process input events ──────────────────────────────────────────────
         for e in events {
@@ -341,8 +346,9 @@ impl ViApp {
                 modifiers,
             } = e
             {
+                let old = self.focus.current_bounds();
                 self.focus.advance(modifiers.shift);
-                self.layout_dirty = true;
+                self.repaint_focus(old);
                 continue;
             }
 
@@ -358,7 +364,7 @@ impl ViApp {
                 if !top_blocking {
                     if let Some(b) = self.focus.current_bounds() {
                         if self.root.activate_at(b) {
-                            self.layout_dirty = true;
+                            self.dirty_region.borrow_mut().mark(b);
                         }
                     }
                 }
@@ -408,8 +414,9 @@ impl ViApp {
                 button: crate::event::MouseButton::Left,
             } = ev
             {
+                let old = self.focus.current_bounds();
                 if self.focus.focus_at(*pos) {
-                    self.layout_dirty = true;
+                    self.repaint_focus(old);
                 }
             }
 
@@ -434,21 +441,7 @@ impl ViApp {
                 .last()
                 .map(|t| (t.blocking, t.dismiss_outside, t.widget.bounds()));
 
-            let consumed = if let Some(top) = self.overlays.last_mut() {
-                let top_blocking = top.blocking;
-                let overlay_consumed = top.widget.event(ev);
-                if top_blocking {
-                    // Blocking overlay: never dispatch to root.
-                    overlay_consumed
-                } else if !overlay_consumed {
-                    // Non-blocking overlay did not consume — dispatch to root.
-                    self.root.event(ev)
-                } else {
-                    true
-                }
-            } else {
-                self.root.event(ev)
-            };
+            self.dispatch(ev);
 
             // Enforce dismiss_outside: if the topmost non-blocking overlay has
             // dismiss_outside=true and a press/touch landed outside its bounds,
@@ -466,10 +459,6 @@ impl ViApp {
                         self.action_queue.borrow_mut().push(OverlayAction::Pop);
                     }
                 }
-            }
-
-            if consumed {
-                self.layout_dirty = true;
             }
         }
 
@@ -491,22 +480,7 @@ impl ViApp {
                         key,
                         modifiers: self.key_repeat.held_mods,
                     };
-                    let consumed = if let Some(top) = self.overlays.last_mut() {
-                        let top_blocking = top.blocking;
-                        let overlay_consumed = top.widget.event(&repeat_event);
-                        if top_blocking {
-                            overlay_consumed
-                        } else if !overlay_consumed {
-                            self.root.event(&repeat_event)
-                        } else {
-                            true
-                        }
-                    } else {
-                        self.root.event(&repeat_event)
-                    };
-                    if consumed {
-                        self.layout_dirty = true;
-                    }
+                    self.dispatch(&repeat_event);
                 }
             }
         }
@@ -529,6 +503,12 @@ impl ViApp {
         }
 
         self.layout_dirty |= self.dirty_region.borrow_mut().take_layout_dirty();
+        if self.layout_dirty {
+            // Layout measures everything anyway.
+            drop(self.dirty_region.borrow_mut().take_measures());
+        } else {
+            self.remeasure();
+        }
         // ── Path A: structural change → full layout + re-subscribe ────────────
         if self.layout_dirty {
             self.layout_dirty = false;
@@ -684,7 +664,42 @@ impl ViApp {
     pub fn mark_dirty(&mut self) {
         self.layout_dirty = true;
     }
+
+    /// Route `ev`: the topmost overlay first; a non-blocking overlay passes
+    /// on what it does not consume, a blocking one keeps everything.
+    fn dispatch(&mut self, ev: &Event) {
+        let cx = EventCx::new(&self.dirty_region);
+        if let Some(top) = self.overlays.last_mut() {
+            if top.widget.event(ev, &cx) || top.blocking {
+                return;
+            }
+        }
+        self.root.event(ev, &cx);
+    }
+
+    /// Repaint the focus ring's old and new place; focus never moves layout.
+    fn repaint_focus(&mut self, old: Option<crate::layout::Rect>) {
+        let mut dirty = self.dirty_region.borrow_mut();
+        for rect in [old, self.focus.current_bounds()].into_iter().flatten() {
+            dirty.mark(rect);
+        }
+    }
+
+    /// Re-measure text whose signal changed; lay out only if a size changed.
+    /// Every probe runs: each also refreshes its own metric caches.
+    fn remeasure(&mut self) {
+        let probes = self.dirty_region.borrow_mut().take_measures();
+        for probe in probes {
+            if probe.changed(&mut self.font_ctx) {
+                self.layout_dirty = true;
+            }
+        }
+    }
 }
+
+#[cfg(test)]
+#[path = "app_runner_bench.rs"]
+mod bench;
 
 #[cfg(test)]
 mod tests {
@@ -695,7 +710,7 @@ mod tests {
     use core::cell::Cell;
 
     use crate::dirty::DirtyRegion;
-    use crate::event::Event;
+    use crate::event::{Event, EventCx};
     use crate::layout::{Constraints, Point, Rect, Size};
     use crate::node::ViNode;
     use crate::render_ctx::RenderCtx;
@@ -708,20 +723,29 @@ mod tests {
         events: Cell<u32>,
     }
 
+    /// What the probe does with an event.
+    #[derive(Clone, Copy)]
+    enum Reaction {
+        Ignore,
+        Consume,
+        Repaint,
+        Relayout,
+    }
+
     struct ProbeNode {
         signal: Signal<u8>,
         stats: Rc<ProbeStats>,
         bounds: Rect,
-        consumes_events: bool,
+        reaction: Reaction,
     }
 
     impl ProbeNode {
-        fn new(signal: Signal<u8>, stats: Rc<ProbeStats>, consumes_events: bool) -> Self {
+        fn new(signal: Signal<u8>, stats: Rc<ProbeStats>, reaction: Reaction) -> Self {
             Self {
                 signal,
                 stats,
                 bounds: Rect::ZERO,
-                consumes_events,
+                reaction,
             }
         }
     }
@@ -730,11 +754,13 @@ mod tests {
         fn layout(
             &mut self,
             constraints: Constraints,
-            font: &mut crate::font_context::FontContext,
+            _font: &mut crate::font_context::FontContext,
         ) -> Size {
             self.stats.layouts.set(self.stats.layouts.get() + 1);
-            self.bounds = Rect::from_origin_size(constraints.origin, constraints.max);
-            constraints.max
+            // A fixed-height row, so probes stack inside a column.
+            let size = Size::new(constraints.max.w, constraints.max.h.min(10.0));
+            self.bounds = Rect::from_origin_size(constraints.origin, size);
+            size
         }
 
         fn bounds(&self) -> Rect {
@@ -745,9 +771,20 @@ mod tests {
             self.stats.paints.set(self.stats.paints.get() + 1);
         }
 
-        fn event(&mut self, _event: &Event) -> bool {
+        fn event(&mut self, _event: &Event, cx: &EventCx<'_>) -> bool {
             self.stats.events.set(self.stats.events.get() + 1);
-            self.consumes_events
+            match self.reaction {
+                Reaction::Ignore => false,
+                Reaction::Consume => true,
+                Reaction::Repaint => {
+                    cx.repaint(self.bounds);
+                    true
+                }
+                Reaction::Relayout => {
+                    cx.relayout();
+                    true
+                }
+            }
         }
 
         fn collect_dirty_handles(&mut self, region: DirtyRegion) -> Vec<SubscriptionHandle> {
@@ -766,9 +803,9 @@ mod tests {
         })
     }
 
-    fn app_with_probe(signal: Signal<u8>, stats: Rc<ProbeStats>, consumes_events: bool) -> ViApp {
+    fn app_with_probe(signal: Signal<u8>, stats: Rc<ProbeStats>, reaction: Reaction) -> ViApp {
         ViApp::new(
-            Box::new(ProbeNode::new(signal, stats, consumes_events)),
+            Box::new(ProbeNode::new(signal, stats, reaction)),
             Box::new(ViSurfaceRenderer::new(32, 24)),
         )
     }
@@ -790,7 +827,7 @@ mod tests {
     fn initial_tick_renders_once_and_idle_tick_skips_work() {
         let signal = Signal::new(0);
         let stats = stats();
-        let mut app = app_with_probe(signal, Rc::clone(&stats), false);
+        let mut app = app_with_probe(signal, Rc::clone(&stats), Reaction::Ignore);
 
         assert!(app.tick(&[]));
         assert_eq!(stats.layouts.get(), 1);
@@ -802,23 +839,37 @@ mod tests {
     }
 
     #[test]
-    fn consumed_event_relayouts_and_repaints_the_headless_app() {
-        let signal = Signal::new(0);
+    fn consuming_an_event_requests_no_work_by_itself() {
         let stats = stats();
-        let mut app = app_with_probe(signal, Rc::clone(&stats), true);
+        let mut app = app_with_probe(Signal::new(0), Rc::clone(&stats), Reaction::Consume);
         app.tick(&[]);
 
-        assert!(app.tick(&[Event::Char('x')]));
+        assert!(!app.tick(&[Event::Char('x')]));
         assert_eq!(stats.events.get(), 1);
-        assert_eq!(stats.layouts.get(), 2);
-        assert_eq!(stats.paints.get(), 2);
+        assert_eq!(stats.layouts.get(), 1);
+        assert_eq!(stats.paints.get(), 1);
+    }
+
+    #[test]
+    fn event_requests_repaint_or_relayout_exactly_as_asked() {
+        let stats = self::stats();
+        let mut app = app_with_probe(Signal::new(0), Rc::clone(&stats), Reaction::Repaint);
+        app.tick(&[]);
+        assert!(app.tick(&[Event::Char('x')]));
+        assert_eq!((stats.layouts.get(), stats.paints.get()), (1, 2));
+
+        let stats = self::stats();
+        let mut app = app_with_probe(Signal::new(0), Rc::clone(&stats), Reaction::Relayout);
+        app.tick(&[]);
+        assert!(app.tick(&[Event::Char('x')]));
+        assert_eq!((stats.layouts.get(), stats.paints.get()), (2, 2));
     }
 
     #[test]
     fn signal_update_repaints_cached_layout_without_relayout() {
         let signal = Signal::new(0);
         let stats = stats();
-        let mut app = app_with_probe(signal.clone(), Rc::clone(&stats), false);
+        let mut app = app_with_probe(signal.clone(), Rc::clone(&stats), Reaction::Ignore);
         app.tick(&[]);
 
         signal.set(1);
@@ -843,6 +894,85 @@ mod tests {
         assert!(app.root.bounds().w > initial.w);
         assert_eq!(app.root.bounds().w, app.font_ctx.measure("WWW"));
         assert!(!app.tick(&[]));
+    }
+
+    /// Layout counter around `inner`, plus its cached bounds.
+    fn spy<N: ViNode>(inner: N) -> (super::bench::Spy<N>, Rc<Cell<Rect>>, Rc<Cell<u32>>) {
+        let bounds = Rc::new(Cell::new(Rect::ZERO));
+        let layouts = Rc::new(Cell::new(0));
+        let spy = super::bench::Spy {
+            inner,
+            bounds: bounds.clone(),
+            layouts: layouts.clone(),
+        };
+        (spy, bounds, layouts)
+    }
+
+    #[test]
+    fn text_change_of_the_same_size_repaints_without_layout() {
+        let text = Signal::new(alloc::string::String::from("Count: 7"));
+        let (root, _, layouts) = spy(crate::node_widgets::label::Label::new(text.clone()));
+        let mut app = ViApp::new(Box::new(root), Box::new(ViSurfaceRenderer::new(200, 60)));
+        app.tick(&[]);
+
+        text.set(alloc::string::String::from("Count: 7"));
+        assert!(app.tick(&[]), "the label repaints");
+        assert_eq!(layouts.get(), 1, "same measured size, no layout");
+
+        text.set(alloc::string::String::from("Count: 7777"));
+        assert!(app.tick(&[]));
+        assert_eq!(layouts.get(), 2, "a wider label lays the tree out");
+    }
+
+    #[test]
+    fn a_signal_change_paints_only_the_children_it_damaged() {
+        let (first, second) = (Signal::new(0u8), Signal::new(0u8));
+        let (one, two) = (stats(), stats());
+        let column = crate::node_widgets::column::Column::new(alloc::vec![
+            Box::new(ProbeNode::new(
+                first.clone(),
+                Rc::clone(&one),
+                Reaction::Ignore
+            )) as Box<dyn ViNode>,
+            Box::new(ProbeNode::new(second, Rc::clone(&two), Reaction::Ignore)),
+        ]);
+        let mut app = ViApp::new(Box::new(column), Box::new(ViSurfaceRenderer::new(32, 40)));
+        app.tick(&[]);
+
+        first.set(1);
+        assert!(app.tick(&[]));
+        assert_eq!((one.paints.get(), two.paints.get()), (2, 1));
+    }
+
+    #[test]
+    fn clicking_and_hovering_buttons_never_lays_out() {
+        use crate::event::MouseButton;
+        use crate::node_widgets::button::Button;
+        let (a, a_bounds, _) = spy(Button::new("A", || {}));
+        let (b, b_bounds, _) = spy(Button::new("B", || {}));
+        let row = crate::node_widgets::row::Row::new(alloc::vec![
+            Box::new(a) as Box<dyn ViNode>,
+            Box::new(b),
+        ]);
+        let (root, _, layouts) = spy(row);
+        let mut app = ViApp::new(Box::new(root), Box::new(ViSurfaceRenderer::new(200, 60)));
+        app.tick(&[]);
+
+        let centre = |r: Rect| Point::new(r.x + r.w / 2.0, r.y + r.h / 2.0);
+        let (pa, pb) = (centre(a_bounds.get()), centre(b_bounds.get()));
+        assert!(app.tick(&[Event::MouseMove { pos: pa }]), "hover repaints");
+        assert!(app.tick(&[
+            Event::MouseMove { pos: pb },
+            Event::MousePress {
+                pos: pb,
+                button: MouseButton::Left
+            },
+            Event::MouseRelease {
+                pos: pb,
+                button: MouseButton::Left
+            },
+        ]));
+        assert_eq!(layouts.get(), 1);
     }
 
     struct CapturedRenderer {

@@ -16,7 +16,7 @@ use alloc::{boxed::Box, string::String, vec::Vec};
 use core::cell::Cell;
 
 use crate::dirty::DirtyRegion;
-use crate::event::{Event, MouseButton};
+use crate::event::{Event, EventCx, MouseButton};
 use crate::layout::{Constraints, Point, Rect, Size};
 use crate::node::ViNode;
 use crate::node_widgets::style::{self, HOVER_TINT, PRESSED_TINT};
@@ -126,6 +126,14 @@ impl Dialog {
             queue,
         }
     }
+
+    /// Hover and press flags of every button, packed two bits per button,
+    /// so an event can tell whether the dialog's look changed.
+    fn button_states(&self) -> u64 {
+        self.buttons.iter().enumerate().fold(0, |acc, (i, b)| {
+            acc | (u64::from(b.hovered) << (2 * i)) | (u64::from(b.pressed) << (2 * i + 1))
+        })
+    }
 }
 
 impl ViNode for Dialog {
@@ -222,14 +230,13 @@ impl ViNode for Dialog {
     ///
     /// Clicks outside the card dismiss the dialog. Button presses/releases
     /// are tracked to give visual feedback and trigger the action on release.
-    fn event(&mut self, event: &Event) -> bool {
+    fn event(&mut self, event: &Event, cx: &EventCx<'_>) -> bool {
+        let before = self.button_states();
         match event {
             Event::MouseMove { pos } => {
                 for btn in &mut self.buttons {
                     btn.hovered = btn.bounds.get().contains(*pos);
                 }
-                // Consume: prevent the root from acting on mouse moves over the dim.
-                true
             }
             Event::MousePress {
                 pos,
@@ -245,25 +252,29 @@ impl ViNode for Dialog {
                     // Click outside → dismiss.
                     self.queue.borrow_mut().push(OverlayAction::Pop);
                 }
-                true // always consume
             }
             Event::MouseRelease {
                 pos,
                 button: MouseButton::Left,
             } => {
-                for btn in &mut self.buttons {
-                    let was_pressed = btn.pressed;
-                    btn.pressed = false;
-                    if was_pressed && btn.bounds.get().contains(*pos) {
-                        (btn.action)();
-                        return true;
+                let mut clicked = None;
+                for (i, btn) in self.buttons.iter_mut().enumerate() {
+                    if btn.pressed && clicked.is_none() && btn.bounds.get().contains(*pos) {
+                        clicked = Some(i);
                     }
+                    btn.pressed = false;
                 }
-                true
+                if let Some(i) = clicked {
+                    (self.buttons[i].action)();
+                }
             }
-            // Blocking overlay: consume everything so nothing leaks to root.
-            _ => true,
+            _ => {}
         }
+        if before != self.button_states() {
+            cx.repaint(self.bounds.get());
+        }
+        // Blocking overlay: consume everything so nothing leaks to root.
+        true
     }
 
     fn collect_dirty_handles(&mut self, _region: DirtyRegion) -> Vec<SubscriptionHandle> {
@@ -280,6 +291,7 @@ mod tests {
     use super::Dialog;
 
     use crate::event::Event;
+    use crate::node::send;
     use crate::node::ViNode;
     use crate::node_widgets::style::test_support::{fills, paint_node, strokes, text_color};
     use crate::node_widgets::style::{text_on, tint, HOVER_TINT};
@@ -311,9 +323,12 @@ mod tests {
             );
 
             let confirm = dialog.buttons[1].bounds.get();
-            dialog.event(&Event::MouseMove {
-                pos: crate::layout::Point::new(confirm.x + 1.0, confirm.y + 1.0),
-            });
+            send(
+                &mut dialog,
+                &Event::MouseMove {
+                    pos: crate::layout::Point::new(confirm.x + 1.0, confirm.y + 1.0),
+                },
+            );
             let painted = fills(&paint_node(&mut dialog, theme));
             assert_eq!(painted[2].1, tint(theme, theme.accent(), HOVER_TINT));
         }

@@ -20,7 +20,7 @@ use alloc::{boxed::Box, rc::Rc, vec, vec::Vec};
 use core::cell::Cell;
 
 use crate::dirty::DirtyRegion;
-use crate::event::Event;
+use crate::event::{Event, EventCx};
 use crate::layout::{Constraints, Point, Rect, Size};
 use crate::node::ViNode;
 use crate::render_ctx::RenderCtx;
@@ -960,18 +960,11 @@ impl ViNode for FlexBox {
     }
 
     fn paint(&self, cx: &mut RenderCtx<'_>) {
-        for item in &self.children {
-            item.node.paint(cx);
-        }
+        crate::node::paint_children(self.children.iter().map(|i| i.node.as_ref()), cx);
     }
 
-    fn event(&mut self, event: &Event) -> bool {
-        for item in self.children.iter_mut().rev() {
-            if item.node.event(event) {
-                return true;
-            }
-        }
-        false
+    fn event(&mut self, event: &Event, cx: &EventCx<'_>) -> bool {
+        crate::node::event_children(self.children.iter_mut().map(|i| i.node.as_mut()), event, cx)
     }
 
     fn collect_focusable_bounds(&mut self) -> alloc::vec::Vec<crate::layout::Rect> {
@@ -1032,7 +1025,7 @@ mod tests {
             self.bounds
         }
         fn paint(&self, _cx: &mut RenderCtx<'_>) {}
-        fn event(&mut self, _event: &Event) -> bool {
+        fn event(&mut self, _event: &Event, _cx: &EventCx<'_>) -> bool {
             false
         }
     }

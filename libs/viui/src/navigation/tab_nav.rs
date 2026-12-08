@@ -5,7 +5,7 @@ use core::cell::Cell;
 
 use crate::canvas::Color;
 use crate::dirty::DirtyRegion;
-use crate::event::Event;
+use crate::event::{Event, EventCx};
 use crate::layout::{Constraints, Point, Rect, Size};
 use crate::node::ViNode;
 use crate::render_ctx::RenderCtx;
@@ -153,7 +153,7 @@ impl ViNode for TabNavigator {
         }
     }
 
-    fn event(&mut self, event: &Event) -> bool {
+    fn event(&mut self, event: &Event, cx: &EventCx<'_>) -> bool {
         let b = self.bounds.get();
         let bar_y = b.y + b.h - self.tab_bar_h;
         let bar_rect = Rect {
@@ -184,6 +184,8 @@ impl ViNode for TabNavigator {
                     if idx != self.active {
                         self.active = idx;
                         self.ensure_page(idx);
+                        // A different page needs layout and its own subscriptions.
+                        cx.relayout();
                     }
                     return true; // bar always consumes touch/click
                 }
@@ -194,7 +196,7 @@ impl ViNode for TabNavigator {
         // Forward to active page
         if let Some(tab) = self.tabs.get_mut(self.active) {
             if let Some(page) = &mut tab.cached {
-                return page.event(event);
+                return page.event(event, cx);
             }
         }
         false

@@ -4,7 +4,7 @@ use alloc::{boxed::Box, rc::Rc, vec::Vec};
 use core::cell::Cell;
 
 use crate::dirty::DirtyRegion;
-use crate::event::Event;
+use crate::event::{Event, EventCx};
 use crate::layout::{Constraints, Rect, Size};
 use crate::node::ViNode;
 use crate::render_ctx::RenderCtx;
@@ -129,12 +129,12 @@ impl<K: Clone + PartialEq + 'static> ViNode for StackNavigator<K> {
         self.current.paint(cx);
     }
 
-    fn event(&mut self, event: &Event) -> bool {
+    fn event(&mut self, event: &Event, cx: &EventCx<'_>) -> bool {
         // Block input during transitions to avoid double-firing on both pages.
         if self.animating {
             return true;
         }
-        self.current.event(event)
+        self.current.event(event, cx)
     }
 
     fn collect_dirty_handles(&mut self, region: DirtyRegion) -> Vec<SubscriptionHandle> {

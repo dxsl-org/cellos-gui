@@ -5,7 +5,7 @@ extern crate alloc;
 use alloc::{boxed::Box, rc::Rc, vec::Vec};
 
 use crate::dirty::DirtyRegion;
-use crate::event::Event;
+use crate::event::{Event, EventCx};
 use crate::layout::{Constraints, Point, Rect, Size};
 use crate::node::ViNode;
 use crate::render_ctx::RenderCtx;
@@ -89,18 +89,11 @@ impl ViNode for Row {
     }
 
     fn paint(&self, cx: &mut RenderCtx<'_>) {
-        for child in &self.children {
-            child.paint(cx);
-        }
+        crate::node::paint_children(self.children.iter().map(|c| c.as_ref()), cx);
     }
 
-    fn event(&mut self, event: &Event) -> bool {
-        for child in self.children.iter_mut().rev() {
-            if child.event(event) {
-                return true;
-            }
-        }
-        false
+    fn event(&mut self, event: &Event, cx: &EventCx<'_>) -> bool {
+        crate::node::event_children(self.children.iter_mut().map(|c| c.as_mut()), event, cx)
     }
 
     fn collect_focusable_bounds(&mut self) -> alloc::vec::Vec<crate::layout::Rect> {

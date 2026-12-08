@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
-//! ViUI v2 typed widget structs — Layer 2 Rust API.
+//! ViUI typed widget structs — the Rust API over `ViNode`.
 //!
-//! These widgets use `Signal<T>` properties and `Box<dyn Fn()>` callbacks
-//! instead of the Elm rebuild model in `crate::widgets` (v1).
+//! Widgets take `Signal<T>` properties and `Box<dyn Fn()>` callbacks; a signal
+//! change repaints only the widget that reads it.
 
 pub mod bar_chart;
 pub mod button;

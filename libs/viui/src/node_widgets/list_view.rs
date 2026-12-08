@@ -21,7 +21,7 @@ use alloc::{boxed::Box, vec::Vec};
 use core::cell::Cell;
 
 use crate::dirty::DirtyRegion;
-use crate::event::{Event, MouseButton};
+use crate::event::{Event, EventCx, MouseButton};
 use crate::layout::{Constraints, Point, Rect, Size};
 use crate::node::ViNode;
 use crate::render_ctx::RenderCtx;
@@ -343,7 +343,8 @@ impl ViNode for ListView {
         }
     }
 
-    fn event(&mut self, event: &Event) -> bool {
+    fn event(&mut self, event: &Event, cx: &EventCx<'_>) -> bool {
+        let before = (self.scroll_offset.get(), self.hovered_index.get());
         // Apply touch fling decay at the start of every event call.
         // This approximates per-frame decay without requiring a timer.
         let v = self.touch_velocity.get();
@@ -354,7 +355,7 @@ impl ViNode for ListView {
         }
 
         let b = self.bounds_cache.get();
-        match event {
+        let consumed = match event {
             Event::Scroll { pos, delta_y } if b.contains(*pos) => {
                 let new_off = (self.scroll_offset.get() - delta_y * SCROLL_SPEED)
                     .clamp(0.0, self.max_scroll());
@@ -413,7 +414,13 @@ impl ViNode for ListView {
                 true
             }
             _ => false,
+        };
+        // Rows are painted from the scroll offset and hover index; selection
+        // and item changes repaint through their signals.
+        if before != (self.scroll_offset.get(), self.hovered_index.get()) {
+            cx.repaint(b);
         }
+        consumed
     }
 
     /// Subscribe items + selected + (optionally) heights signals; mark bounds dirty on any change.
@@ -746,7 +753,8 @@ impl crate::node::ViNode for VirtualListView {
         }
     }
 
-    fn event(&mut self, event: &crate::event::Event) -> bool {
+    fn event(&mut self, event: &crate::event::Event, cx: &EventCx<'_>) -> bool {
+        let scroll_before = self.scroll_y;
         // Decay touch fling at the start of every event call.
         let v = self.scroll_vel;
         if v.abs() > 0.5 {
@@ -756,67 +764,75 @@ impl crate::node::ViNode for VirtualListView {
         }
 
         let b = self.bounds_cache.get();
-        match event {
-            crate::event::Event::Scroll { pos, delta_y } if b.contains(*pos) => {
-                self.scroll_y -= delta_y * SCROLL_SPEED;
-                self.clamp_scroll();
-                self.rebind_slots();
-                true
-            }
-            crate::event::Event::MousePress {
-                pos,
-                button: crate::event::MouseButton::Left,
-            } => {
-                if !b.contains(*pos) {
-                    return false;
+        let consumed = 'handled: {
+            match event {
+                crate::event::Event::Scroll { pos, delta_y } if b.contains(*pos) => {
+                    self.scroll_y -= delta_y * SCROLL_SPEED;
+                    self.clamp_scroll();
+                    self.rebind_slots();
+                    true
                 }
-                let item_h = self.provider.item_height();
-                if item_h > 0.0 {
-                    let clicked = ((pos.y - b.y + self.scroll_y) / item_h) as usize;
-                    if clicked < self.provider.item_count() {
-                        self.selected.set(Some(clicked));
-                        if let Some(cb) = &self.on_select {
-                            cb(clicked);
+                crate::event::Event::MousePress {
+                    pos,
+                    button: crate::event::MouseButton::Left,
+                } => {
+                    if !b.contains(*pos) {
+                        break 'handled false;
+                    }
+                    let item_h = self.provider.item_height();
+                    if item_h > 0.0 {
+                        let clicked = ((pos.y - b.y + self.scroll_y) / item_h) as usize;
+                        if clicked < self.provider.item_count() {
+                            self.selected.set(Some(clicked));
+                            if let Some(cb) = &self.on_select {
+                                cb(clicked);
+                            }
                         }
                     }
+                    true
                 }
-                true
-            }
-            crate::event::Event::TouchBegin { pos, .. } => {
-                if !b.contains(*pos) {
-                    return false;
-                }
-                self.scroll_vel = 0.0;
-                self.last_touch_y = pos.y;
-                let item_h = self.provider.item_height();
-                if item_h > 0.0 {
-                    let clicked = ((pos.y - b.y + self.scroll_y) / item_h) as usize;
-                    if clicked < self.provider.item_count() {
-                        self.selected.set(Some(clicked));
-                        if let Some(cb) = &self.on_select {
-                            cb(clicked);
+                crate::event::Event::TouchBegin { pos, .. } => {
+                    if !b.contains(*pos) {
+                        break 'handled false;
+                    }
+                    self.scroll_vel = 0.0;
+                    self.last_touch_y = pos.y;
+                    let item_h = self.provider.item_height();
+                    if item_h > 0.0 {
+                        let clicked = ((pos.y - b.y + self.scroll_y) / item_h) as usize;
+                        if clicked < self.provider.item_count() {
+                            self.selected.set(Some(clicked));
+                            if let Some(cb) = &self.on_select {
+                                cb(clicked);
+                            }
                         }
                     }
+                    true
                 }
-                true
+                crate::event::Event::TouchMove { pos, finger_id: 0 } => {
+                    if !b.contains(*pos) {
+                        break 'handled false;
+                    }
+                    let last_y = self.last_touch_y;
+                    let delta = pos.y - last_y;
+                    self.last_touch_y = pos.y;
+                    if last_y != 0.0 {
+                        self.scroll_vel = (-delta * 0.6 + self.scroll_vel * 0.4).clamp(-50.0, 50.0);
+                    }
+                    self.scroll_y -= delta;
+                    self.clamp_scroll();
+                    self.rebind_slots();
+                    true
+                }
+                _ => false,
             }
-            crate::event::Event::TouchMove { pos, finger_id: 0 } => {
-                if !b.contains(*pos) {
-                    return false;
-                }
-                let last_y = self.last_touch_y;
-                let delta = pos.y - last_y;
-                self.last_touch_y = pos.y;
-                if last_y != 0.0 {
-                    self.scroll_vel = (-delta * 0.6 + self.scroll_vel * 0.4).clamp(-50.0, 50.0);
-                }
-                self.scroll_y -= delta;
-                self.clamp_scroll();
-                self.rebind_slots();
-                true
-            }
-            _ => false,
+        };
+        // Slots are positioned and rebound by layout, which also subscribes
+        // freshly built rows.
+        if scroll_before != self.scroll_y {
+            cx.relayout();
         }
+        consumed
     }
 
     fn collect_dirty_handles(&mut self, region: DirtyRegion) -> Vec<SubscriptionHandle> {

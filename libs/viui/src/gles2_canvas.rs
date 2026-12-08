@@ -19,7 +19,6 @@
 //! ```
 
 extern crate alloc;
-use alloc::vec::Vec;
 
 use crate::canvas::{Color, TextStyle, ViCanvas};
 use crate::layout::{Point, Rect};
@@ -56,9 +55,6 @@ pub struct Gles2Canvas<'a> {
     height: u32,
     clip_stack: [Rect; CLIP_DEPTH],
     clip_depth: usize,
-    /// Scratch buffer returned by `pixels_mut()`.
-    /// The v2 `ViNode` paint path never calls `pixels_mut()` — empty is safe.
-    scratch: Vec<u8>,
 }
 
 impl<'a> Gles2Canvas<'a> {
@@ -78,7 +74,6 @@ impl<'a> Gles2Canvas<'a> {
             height,
             clip_stack,
             clip_depth: 0,
-            scratch: Vec::new(),
         }
     }
 
@@ -141,10 +136,6 @@ impl ViCanvas for Gles2Canvas<'_> {
 
     fn clip_rect(&self) -> Option<Rect> {
         Some(self.clip_stack[self.clip_depth])
-    }
-
-    fn pixels_mut(&mut self) -> &mut [u8] {
-        &mut self.scratch
     }
 
     fn stride(&self) -> u32 {

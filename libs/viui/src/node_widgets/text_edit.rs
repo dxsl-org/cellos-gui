@@ -2,11 +2,12 @@
 //! TextEdit — single-line text input with cursor and keyboard editing.
 
 extern crate alloc;
-use alloc::{boxed::Box, string::String, vec::Vec};
-use core::cell::Cell;
+use alloc::{boxed::Box, rc::Rc, string::String, vec::Vec};
+use core::cell::{Cell, RefCell};
 
-use crate::dirty::DirtyRegion;
-use crate::event::{Event, KeyCode};
+use crate::dirty::{DirtyRegion, Measure};
+use crate::event::{Event, EventCx, KeyCode};
+use crate::font_context::FontContext;
 use crate::layout::{Constraints, Point, Rect, Size};
 use crate::node::ViNode;
 use crate::render_ctx::RenderCtx;
@@ -35,10 +36,11 @@ pub struct TextEdit {
     pub placeholder: Signal<String>,
     on_submit: Option<SubmitHandler>,
     /// Byte offset of the cursor in `text`.
-    cursor_pos: Cell<usize>,
+    cursor_pos: Rc<Cell<usize>>,
     focused: Cell<bool>,
     bounds_cache: Cell<Rect>,
-    cursor_positions: Vec<(usize, f32)>,
+    /// Cursor boundaries and their x offsets, for click hit-testing.
+    cursor_positions: Rc<RefCell<Vec<(usize, f32)>>>,
 }
 
 impl TextEdit {
@@ -47,10 +49,10 @@ impl TextEdit {
             text,
             placeholder: Signal::new(String::new()),
             on_submit: None,
-            cursor_pos: Cell::new(0),
+            cursor_pos: Rc::new(Cell::new(0)),
             focused: Cell::new(false),
             bounds_cache: Cell::new(Rect::ZERO),
-            cursor_positions: Vec::new(),
+            cursor_positions: Rc::new(RefCell::new(Vec::new())),
         }
     }
 
@@ -89,20 +91,51 @@ impl TextEdit {
     }
 }
 
+/// Recompute cursor boundaries for `text` and snap the cursor onto one.
+fn refresh_caret(
+    text: &str,
+    font: &mut FontContext,
+    positions: &mut Vec<(usize, f32)>,
+    cursor: &Cell<usize>,
+) {
+    font.cursor_positions(text, positions);
+    let wanted = cursor.get().min(text.len());
+    cursor.set(
+        positions
+            .iter()
+            .rev()
+            .find(|p| p.0 <= wanted)
+            .map_or(0, |p| p.0),
+    );
+}
+
+/// Refreshes the caret after the text changed. The field's size never
+/// depends on its text, so it never asks for a layout.
+struct CaretMeasure {
+    text: Signal<String>,
+    positions: Rc<RefCell<Vec<(usize, f32)>>>,
+    cursor: Rc<Cell<usize>>,
+}
+
+impl Measure for CaretMeasure {
+    fn changed(&self, font: &mut FontContext) -> bool {
+        refresh_caret(
+            &self.text.get(),
+            font,
+            &mut self.positions.borrow_mut(),
+            &self.cursor,
+        );
+        false
+    }
+}
+
 impl ViNode for TextEdit {
-    fn layout(
-        &mut self,
-        constraints: Constraints,
-        font: &mut crate::font_context::FontContext,
-    ) -> Size {
-        font.cursor_positions(&self.text.get(), &mut self.cursor_positions);
-        let cursor = self.cursor_pos.get().min(self.text.get().len());
-        self.cursor_pos.set(
-            self.cursor_positions
-                .iter()
-                .rev()
-                .find(|p| p.0 <= cursor)
-                .map_or(0, |p| p.0),
+    fn layout(&mut self, constraints: Constraints, font: &mut FontContext) -> Size {
+        refresh_caret(
+            &self.text.get(),
+            font,
+            &mut self.cursor_positions.borrow_mut(),
+            &self.cursor_pos,
         );
         let size = constraints.constrain(Size {
             w: constraints.max.w,
@@ -171,8 +204,8 @@ impl ViNode for TextEdit {
         true
     }
 
-    fn event(&mut self, event: &Event) -> bool {
-        match event {
+    fn event(&mut self, event: &Event, cx: &EventCx<'_>) -> bool {
+        let consumed = match event {
             Event::Focus => {
                 self.focused.set(true);
                 true
@@ -266,20 +299,30 @@ impl ViNode for TextEdit {
                 self.focused.set(true);
                 self.cursor_pos
                     .set(crate::font_context::FontContext::hit_position(
-                        &self.cursor_positions,
+                        &self.cursor_positions.borrow(),
                         pos.x - self.bounds_cache.get().x - PADDING,
                     ));
                 true
             }
 
             _ => false,
+        };
+        // Focus, caret and text changes all stay inside the field.
+        if consumed {
+            cx.repaint(self.bounds_cache.get());
         }
+        consumed
     }
 
     fn collect_dirty_handles(&mut self, region: DirtyRegion) -> Vec<SubscriptionHandle> {
         let bounds = self.bounds_cache.get();
+        let probe: Rc<dyn Measure> = Rc::new(CaretMeasure {
+            text: self.text.clone(),
+            positions: self.cursor_positions.clone(),
+            cursor: self.cursor_pos.clone(),
+        });
         let h = self.text.subscribe(move || {
-            region.borrow_mut().mark_layout(bounds);
+            region.borrow_mut().mark_measure(bounds, probe.clone());
         });
         alloc::vec![h]
     }
@@ -289,6 +332,7 @@ impl ViNode for TextEdit {
 mod tests {
     use super::*;
     use crate::font_context::FontContext;
+    use crate::node::send;
     use crate::node_widgets::style::test_support::{fills, lines, paint_node, strokes, text_color};
     use crate::theme::{ViTheme, DARK_THEME, LIGHT_THEME};
 
@@ -303,7 +347,7 @@ mod tests {
             assert_eq!(text_color(&buf, "Search"), Some(theme.text_secondary()));
 
             let mut edit = TextEdit::new(Signal::new(String::from("cellos")));
-            edit.event(&Event::Focus);
+            send(&mut edit, &Event::Focus);
             let buf = paint_node(&mut edit, theme);
             let painted = fills(&buf);
             assert_eq!(painted[0].1, theme.input_focused_bg());
@@ -319,12 +363,15 @@ mod tests {
         let mut edit = TextEdit::new(text.clone());
         let mut font = FontContext::default();
         edit.layout(Constraints::root(Size::new(200.0, 80.0)), &mut font);
-        edit.event(&Event::MousePress {
-            pos: Point::new(PADDING + font.measure("W"), 6.0),
-            button: crate::event::MouseButton::Left,
-        });
+        send(
+            &mut edit,
+            &Event::MousePress {
+                pos: Point::new(PADDING + font.measure("W"), 6.0),
+                button: crate::event::MouseButton::Left,
+            },
+        );
         assert_eq!(edit.cursor_pos.get(), 1);
-        edit.event(&Event::Char('x'));
+        send(&mut edit, &Event::Char('x'));
         assert_eq!(&*text.get(), "Wxiii");
     }
 
@@ -334,10 +381,13 @@ mod tests {
         let mut edit = TextEdit::new(text.clone());
         edit.focused.set(true);
         edit.cursor_pos.set("e\u{0302}\u{0301}".len());
-        edit.event(&Event::KeyPress {
-            key: KeyCode::Backspace,
-            modifiers: crate::event::Modifiers::default(),
-        });
+        send(
+            &mut edit,
+            &Event::KeyPress {
+                key: KeyCode::Backspace,
+                modifiers: crate::event::Modifiers::default(),
+            },
+        );
         assert_eq!(&*text.get(), "W");
         assert_eq!(edit.cursor_pos.get(), 0);
     }

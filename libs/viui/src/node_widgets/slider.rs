@@ -7,7 +7,7 @@ use alloc::{boxed::Box, vec};
 use core::cell::Cell;
 
 use crate::dirty::DirtyRegion;
-use crate::event::{Event, MouseButton};
+use crate::event::{Event, EventCx, MouseButton};
 use crate::layout::{Constraints, Point, Rect, Size};
 use crate::node::ViNode;
 use crate::render_ctx::RenderCtx;
@@ -134,8 +134,9 @@ impl ViNode for Slider {
         true
     }
 
-    fn event(&mut self, event: &Event) -> bool {
+    fn event(&mut self, event: &Event, cx: &EventCx<'_>) -> bool {
         let b = self.bounds_cache.get();
+        let was_dragging = self.dragging.get();
         let track_x = b.x + THUMB_R;
         let track_w = (b.w - THUMB_R * 2.0).max(1.0);
 
@@ -148,7 +149,7 @@ impl ViNode for Slider {
             true
         };
 
-        match event {
+        let consumed = match event {
             Event::MousePress {
                 pos,
                 button: MouseButton::Left,
@@ -171,7 +172,13 @@ impl ViNode for Slider {
                 false
             }
             _ => false,
+        };
+        // The thumb colour follows the drag state; value changes repaint
+        // through the value signal.
+        if was_dragging != self.dragging.get() {
+            cx.repaint(b);
         }
+        consumed
     }
 
     fn collect_dirty_handles(&mut self, region: DirtyRegion) -> Vec<SubscriptionHandle> {

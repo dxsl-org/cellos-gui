@@ -6,7 +6,7 @@ use alloc::{boxed::Box, string::String, vec::Vec};
 use core::cell::Cell;
 
 use crate::dirty::DirtyRegion;
-use crate::event::{Event, MouseButton};
+use crate::event::{Event, EventCx, MouseButton};
 use crate::layout::{Constraints, Point, Rect, Size};
 use crate::node::ViNode;
 use crate::render_ctx::RenderCtx;
@@ -134,7 +134,7 @@ impl ViNode for CheckBox {
         true
     }
 
-    fn event(&mut self, event: &Event) -> bool {
+    fn event(&mut self, event: &Event, _cx: &EventCx<'_>) -> bool {
         let b = self.bounds_cache.get();
 
         let toggled = match event {

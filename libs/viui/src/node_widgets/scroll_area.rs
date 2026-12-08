@@ -21,7 +21,7 @@ use alloc::{boxed::Box, vec::Vec};
 use core::cell::Cell;
 
 use crate::dirty::DirtyRegion;
-use crate::event::Event;
+use crate::event::{Event, EventCx};
 use crate::layout::{Constraints, Point, Rect, Size};
 use crate::node::ViNode;
 use crate::render_ctx::RenderCtx;
@@ -134,7 +134,7 @@ impl ViNode for ScrollArea {
         }
     }
 
-    fn event(&mut self, event: &Event) -> bool {
+    fn event(&mut self, event: &Event, cx: &EventCx<'_>) -> bool {
         let b = self.bounds_cache.get();
 
         match event {
@@ -142,10 +142,14 @@ impl ViNode for ScrollArea {
                 // delta_y: negative = scroll down (conventional mouse wheel direction)
                 let new_y =
                     (self.scroll_y.get() - delta_y * SCROLL_SPEED).clamp(0.0, self.max_scroll());
-                self.scroll_y.set(new_y);
+                if new_y != self.scroll_y.get() {
+                    self.scroll_y.set(new_y);
+                    // The scroll offset is applied by shifting the child's layout origin.
+                    cx.relayout();
+                }
                 true
             }
-            _ => self.child.event(event),
+            _ => self.child.event(event, cx),
         }
     }
 

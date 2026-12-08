@@ -1,14 +1,8 @@
-//! Geometry primitives, Length, Constraints, and LayoutNode.
+//! Geometry primitives, Length and Constraints.
 //!
-//! Two-pass layout (iced + OrbTK ref):
-//!   `ViWidget::layout(constraints)` — builds full LayoutNode tree top-down.
-//!   Container widgets compute children sizes + origins; leaf widgets return their desired size.
-//!
-//! All bounds in LayoutNode are **screen-space** (absolute coords).
-//! `constraints.origin` carries the top-left of the allocated slot.
-
-extern crate alloc;
-use alloc::vec::Vec;
+//! `ViNode::layout(constraints)` returns the size a widget consumes; containers
+//! place children by passing each a `Constraints` whose `origin` is the
+//! top-left of its slot, so all bounds are **screen-space** (absolute coords).
 
 // ─── Geometry ────────────────────────────────────────────────────────────────
 
@@ -224,45 +218,6 @@ impl Constraints {
             min: Size::ZERO,
             max,
         }
-    }
-}
-
-// ─── LayoutNode ──────────────────────────────────────────────────────────────
-
-/// Output of `ViWidget::layout()` — screen-space bounds + children recursively.
-/// Mirrors `iced_core::layout::Node`.
-#[derive(Debug)]
-pub struct LayoutNode {
-    /// Absolute screen-space bounding box of this widget.
-    pub bounds: Rect,
-    pub children: Vec<LayoutNode>,
-}
-
-impl LayoutNode {
-    pub fn leaf(bounds: Rect) -> Self {
-        Self {
-            bounds,
-            children: Vec::new(),
-        }
-    }
-    pub fn with_children(bounds: Rect, children: Vec<LayoutNode>) -> Self {
-        Self { bounds, children }
-    }
-}
-
-/// Read-only view into a LayoutNode sub-tree — used in EventCx for hit testing.
-#[derive(Copy, Clone)]
-pub struct LayoutView<'a>(pub &'a LayoutNode);
-
-impl<'a> LayoutView<'a> {
-    pub fn bounds(self) -> Rect {
-        self.0.bounds
-    }
-    pub fn child(self, i: usize) -> Option<LayoutView<'a>> {
-        self.0.children.get(i).map(LayoutView)
-    }
-    pub fn children_count(self) -> usize {
-        self.0.children.len()
     }
 }
 

@@ -23,7 +23,7 @@ use alloc::{boxed::Box, string::String, vec::Vec};
 use core::cell::Cell;
 
 use crate::dirty::DirtyRegion;
-use crate::event::{Event, MouseButton};
+use crate::event::{Event, EventCx, MouseButton};
 use crate::layout::{Constraints, Point, Rect, Size};
 use crate::node::ViNode;
 use crate::overlay::{OverlayAction, OverlayActionQueue, OverlayEntry};
@@ -128,12 +128,16 @@ impl ViNode for DropDown {
         cx.draw_text(Point::new(b.x + b.w - 18.0, y), "v", theme.text_secondary());
     }
 
-    fn event(&mut self, event: &Event) -> bool {
+    fn event(&mut self, event: &Event, cx: &EventCx<'_>) -> bool {
         match event {
+            // Hover never consumes: siblings must see the pointer leave them.
             Event::MouseMove { pos } => {
                 let was = self.hovered;
                 self.hovered = self.bounds.get().contains(*pos);
-                was != self.hovered // signal dirty only when state changes
+                if was != self.hovered {
+                    cx.repaint(self.bounds.get());
+                }
+                false
             }
             Event::MousePress {
                 pos,
@@ -254,12 +258,13 @@ impl ViNode for DropDownPopup {
         cx.canvas.stroke_round_rect(b, PANEL_RADIUS, theme.border());
     }
 
-    fn event(&mut self, event: &Event) -> bool {
+    fn event(&mut self, event: &Event, cx: &EventCx<'_>) -> bool {
         let item_h = self.item_height;
         let b = self.bounds.get();
 
         match event {
             Event::MouseMove { pos } => {
+                let was = self.hovered;
                 if b.contains(*pos) {
                     let idx = ((pos.y - b.y) / item_h) as usize;
                     self.hovered = if idx < self.items.len() {
@@ -269,6 +274,9 @@ impl ViNode for DropDownPopup {
                     };
                 } else {
                     self.hovered = None;
+                }
+                if was != self.hovered {
+                    cx.repaint(b);
                 }
                 // Don't consume: non-blocking so root still sees moves.
                 false
@@ -308,7 +316,7 @@ mod tests {
 
     use crate::event::Event;
     use crate::layout::{Point, Rect};
-    use crate::node::ViNode;
+    use crate::node::send;
     use crate::node_widgets::style::test_support::{fills, paint_node, strokes, text_color};
     use crate::overlay::new_action_queue;
     use crate::signal::Signal;
@@ -348,9 +356,12 @@ mod tests {
             assert_eq!(text_color(&buf, "One"), Some(theme.text_primary()));
 
             let row0 = popup.bounds.get();
-            popup.event(&Event::MouseMove {
-                pos: Point::new(row0.x + 4.0, row0.y + 4.0),
-            });
+            send(
+                &mut popup,
+                &Event::MouseMove {
+                    pos: Point::new(row0.x + 4.0, row0.y + 4.0),
+                },
+            );
             let buf = paint_node(&mut popup, theme);
             assert_eq!(fills(&buf)[1].1, theme.button_hovered());
         }

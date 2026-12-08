@@ -6,7 +6,7 @@ extern crate alloc;
 use core::cell::Cell;
 
 use crate::dirty::DirtyRegion;
-use crate::event::Event;
+use crate::event::{Event, EventCx};
 use crate::layout::{Constraints, Rect, Size};
 use crate::node::ViNode;
 use crate::render_ctx::RenderCtx;
@@ -65,7 +65,7 @@ impl ViNode for Space {
     fn paint(&self, _cx: &mut RenderCtx<'_>) {}
 
     // Space has no interactive surface.
-    fn event(&mut self, _event: &Event) -> bool {
+    fn event(&mut self, _event: &Event, _cx: &EventCx<'_>) -> bool {
         false
     }
 

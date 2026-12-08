@@ -9,7 +9,7 @@ use alloc::{boxed::Box, vec::Vec};
 use core::cell::Cell;
 
 use crate::dirty::DirtyRegion;
-use crate::event::{Event, MouseButton};
+use crate::event::{Event, EventCx, MouseButton};
 use crate::layout::{Constraints, Point, Rect, Size};
 use crate::node::ViNode;
 use crate::render_ctx::RenderCtx;
@@ -72,7 +72,7 @@ impl ViNode for TouchArea {
         self.child.paint(cx);
     }
 
-    fn event(&mut self, event: &Event) -> bool {
+    fn event(&mut self, event: &Event, cx: &EventCx<'_>) -> bool {
         let bounds = self.child.bounds();
 
         let handle_begin = |pos: Point| -> bool {
@@ -131,7 +131,7 @@ impl ViNode for TouchArea {
             Event::TouchMove { pos, finger_id: 0 } => handle_move(*pos),
             Event::TouchEnd { pos, finger_id: 0 } => handle_end(*pos),
             // Pass remaining events to child
-            other => self.child.event(other),
+            other => self.child.event(other, cx),
         }
     }
 

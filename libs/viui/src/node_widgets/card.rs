@@ -7,7 +7,7 @@ use core::cell::Cell;
 
 use crate::canvas::Color;
 use crate::dirty::DirtyRegion;
-use crate::event::Event;
+use crate::event::{Event, EventCx};
 use crate::layout::{Constraints, Point, Rect, Size};
 use crate::node::ViNode;
 use crate::render_ctx::RenderCtx;
@@ -101,8 +101,8 @@ impl ViNode for Card {
         self.child.paint(cx);
     }
 
-    fn event(&mut self, event: &Event) -> bool {
-        self.child.event(event)
+    fn event(&mut self, event: &Event, cx: &EventCx<'_>) -> bool {
+        self.child.event(event, cx)
     }
 
     fn collect_dirty_handles(&mut self, region: DirtyRegion) -> Vec<SubscriptionHandle> {

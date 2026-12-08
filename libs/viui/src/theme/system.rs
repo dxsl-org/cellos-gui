@@ -1,7 +1,7 @@
 //! The system theme: one palette for every ViUI app in the session.
 //!
 //! The compositor announces the palette chosen in the shell; ostd records it
-//! from whatever path receives compositor frames. Runners, `PaintCx` and the
+//! from whatever path receives compositor frames. Runners, `RenderCtx` and the
 //! surface components default to [`system`] and repaint when [`serial`]
 //! changes. An app that wants its own look passes its theme explicitly
 //! (`ViApp::set_theme`) or draws itself.

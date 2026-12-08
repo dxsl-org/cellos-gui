@@ -1,14 +1,7 @@
-//! Event types and dispatch context.
-//!
-//! Routing strategies (OrbTK ref):
-//!   BottomUp — pointer events: deepest widget first, bubbles to root on Ignored.
-//!   Direct   — keyboard events: dispatched only to the focused widget.
-//!   Global   — MouseRelease also fired globally so Button can clear PRESSED state
-//!              even when the pointer moved outside during drag.
+//! Input event types delivered to `ViNode` widgets.
 
-use crate::layout::{LayoutView, Point, Rect};
-use crate::state_store::{FocusManager, WidgetStateStore};
-use crate::widget::WidgetId;
+use crate::dirty::DirtyRegion;
+use crate::layout::{Point, Rect};
 
 // ─── Input types ─────────────────────────────────────────────────────────────
 
@@ -118,62 +111,45 @@ impl Event {
     pub fn is_global_release(&self) -> bool {
         matches!(self, Self::MouseRelease { .. } | Self::TouchEnd { .. })
     }
-}
 
-// ─── EventStatus ─────────────────────────────────────────────────────────────
-
-#[derive(Copy, Clone, PartialEq, Eq, Debug)]
-pub enum EventStatus {
-    /// Event was handled — stop bubbling.
-    Consumed,
-    /// Event was not handled — continue bubbling toward the root.
-    Ignored,
+    /// Position of an event aimed at whatever lies under the pointer (press,
+    /// touch begin, wheel). Containers deliver these only to children whose
+    /// bounds contain it; moves and releases still reach every child so hover
+    /// and press state can end outside the widget.
+    pub fn press_pos(&self) -> Option<Point> {
+        match self {
+            Self::MousePress { pos, .. }
+            | Self::TouchBegin { pos, .. }
+            | Self::Scroll { pos, .. } => Some(*pos),
+            _ => None,
+        }
+    }
 }
 
 // ─── EventCx ─────────────────────────────────────────────────────────────────
 
-/// Context passed to `ViWidget::event()`.
+/// What an event handler asks of the runner.
 ///
-/// Container widgets create a child EventCx via `cx.for_child()` when recursing.
+/// Returning `true` from `ViNode::event` only stops propagation. A widget
+/// whose look changed asks for `repaint` of the area it paints; one whose
+/// size or structure changed asks for `relayout`. Signal changes need neither:
+/// their subscriptions mark the widget already.
 pub struct EventCx<'a> {
-    pub state: &'a mut WidgetStateStore,
-    pub focus: &'a mut FocusManager,
-    /// Stable hash ID of the widget currently being dispatched to.
-    pub widget_id: WidgetId,
-    /// Screen-space bounds of the current widget (from the layout tree).
-    pub layout: LayoutView<'a>,
-    /// Set to `true` by any widget that needs a repaint this frame.
-    pub needs_repaint: bool,
+    region: &'a DirtyRegion,
 }
 
 impl<'a> EventCx<'a> {
-    /// Screen-space bounds of the current widget.
-    pub fn bounds(&self) -> Rect {
-        self.layout.bounds()
+    pub fn new(region: &'a DirtyRegion) -> Self {
+        Self { region }
     }
 
-    /// Request a repaint this frame.
-    pub fn mark_dirty(&mut self) {
-        self.needs_repaint = true;
+    /// Repaint `rect` this frame; no layout.
+    pub fn repaint(&self, rect: Rect) {
+        self.region.borrow_mut().mark(rect);
     }
 
-    /// True if `id` currently holds keyboard focus.
-    pub fn is_focused(&self, id: WidgetId) -> bool {
-        self.focus.focused() == Some(id)
-    }
-
-    /// Give keyboard focus to `id`.
-    pub fn set_focus(&mut self, id: WidgetId) {
-        self.focus.set_focus(id);
-    }
-
-    /// Release keyboard focus.
-    pub fn release_focus(&mut self) {
-        self.focus.clear_focus();
-    }
-
-    /// True if the pointer event position lies within this widget's bounds.
-    pub fn hit_test(&self, pos: Point) -> bool {
-        self.layout.bounds().contains(pos)
+    /// Lay the tree out again and repaint everything.
+    pub fn relayout(&self) {
+        self.region.borrow_mut().request_layout();
     }
 }

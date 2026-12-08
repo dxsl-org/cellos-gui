@@ -160,9 +160,6 @@ pub trait ViCanvas {
     /// Current clip rectangle, or `None` if no clip is active.
     fn clip_rect(&self) -> Option<Rect>;
 
-    /// Raw pixel buffer — used by `PaintCx::paint_text()` for glyph atlas blitting.
-    fn pixels_mut(&mut self) -> &mut [u8];
-
     /// Bytes per row in the pixel buffer.
     fn stride(&self) -> u32;
 
@@ -610,9 +607,6 @@ impl<'fb> ViCanvas for FramebufferCanvas<'fb> {
         Some(self.active_clip())
     }
 
-    fn pixels_mut(&mut self) -> &mut [u8] {
-        self.pixels
-    }
     fn stride(&self) -> u32 {
         self.stride
     }

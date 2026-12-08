@@ -2,15 +2,39 @@
 //! Label v2 — text widget driven by a `Signal<String>`.
 
 use crate::canvas::Color;
-use crate::dirty::DirtyRegion;
-use crate::event::Event;
+use crate::dirty::{DirtyRegion, Measure};
+use crate::event::{Event, EventCx};
+use crate::font_context::FontContext;
 use crate::layout::{Constraints, Rect, Size};
 use crate::node::ViNode;
 use crate::render_ctx::RenderCtx;
 use crate::signal::{Signal, SubscriptionHandle};
 
 extern crate alloc;
-use alloc::{string::String, vec::Vec};
+use alloc::{rc::Rc, string::String, vec::Vec};
+use core::cell::Cell;
+
+/// Re-measures a text signal after it changed; reports a layout only when the
+/// text asks for a different size than the last layout gave it.
+struct TextMeasure {
+    text: Signal<String>,
+    laid_out: Rc<Cell<Size>>,
+}
+
+impl TextMeasure {
+    fn desired(text: &str, font: &mut FontContext) -> Size {
+        Size {
+            w: font.measure(text),
+            h: font.line_height(),
+        }
+    }
+}
+
+impl Measure for TextMeasure {
+    fn changed(&self, font: &mut FontContext) -> bool {
+        Self::desired(&self.text.get(), font) != self.laid_out.get()
+    }
+}
 
 /// Text display widget.
 ///
@@ -21,6 +45,8 @@ pub struct Label {
     /// Text colour; `None` uses the theme's `text_primary`.
     pub color: Option<Color>,
     bounds: Rect,
+    /// Size the text asked for at the last layout.
+    laid_out: Rc<Cell<Size>>,
 }
 
 impl Label {
@@ -29,6 +55,7 @@ impl Label {
             text,
             color: None,
             bounds: Rect::ZERO,
+            laid_out: Rc::new(Cell::new(Size::ZERO)),
         }
     }
 
@@ -39,15 +66,9 @@ impl Label {
 }
 
 impl ViNode for Label {
-    fn layout(
-        &mut self,
-        constraints: Constraints,
-        font: &mut crate::font_context::FontContext,
-    ) -> Size {
-        let desired = Size {
-            w: font.measure(&self.text.get()),
-            h: font.line_height(),
-        };
+    fn layout(&mut self, constraints: Constraints, font: &mut FontContext) -> Size {
+        let desired = TextMeasure::desired(&self.text.get(), font);
+        self.laid_out.set(desired);
         let size = constraints.constrain(desired);
         self.bounds = Rect::from_origin_size(constraints.origin, size);
         size
@@ -63,14 +84,18 @@ impl ViNode for Label {
         cx.draw_text(pos, &self.text.get(), color);
     }
 
-    fn event(&mut self, _event: &Event) -> bool {
+    fn event(&mut self, _event: &Event, _cx: &EventCx<'_>) -> bool {
         false
     }
 
     fn collect_dirty_handles(&mut self, region: DirtyRegion) -> Vec<SubscriptionHandle> {
         let rect = self.bounds;
+        let probe: Rc<dyn Measure> = Rc::new(TextMeasure {
+            text: self.text.clone(),
+            laid_out: self.laid_out.clone(),
+        });
         let h = self.text.subscribe(move || {
-            region.borrow_mut().mark_layout(rect);
+            region.borrow_mut().mark_measure(rect, probe.clone());
         });
         alloc::vec![h]
     }

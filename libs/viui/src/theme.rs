@@ -505,7 +505,7 @@ impl ViTheme for RobotTheme {
 
 // ─── Default theme instance ──────────────────────────────────────────────────
 
-/// Default dark theme used when no theme is provided to PaintCx.
+/// Default dark theme instance.
 pub static DARK_THEME: DarkTheme = DarkTheme;
 
 /// Default light theme instance.
