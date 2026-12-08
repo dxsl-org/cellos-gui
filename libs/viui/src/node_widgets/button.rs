@@ -34,6 +34,12 @@ impl Button {
             bounds: Rect::ZERO,
         }
     }
+
+    /// What a completed click does, replacing any earlier action.
+    pub fn on_click(mut self, f: impl Fn() + 'static) -> Self {
+        self.on_click = Box::new(f);
+        self
+    }
 }
 
 impl ViNode for Button {

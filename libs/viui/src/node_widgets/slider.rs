@@ -11,7 +11,8 @@ use crate::event::{Event, EventCx, MouseButton};
 use crate::layout::{Constraints, Point, Rect, Size};
 use crate::node::ViNode;
 use crate::render_ctx::RenderCtx;
-use crate::signal::{Signal, SubscriptionHandle};
+use crate::signal::SubscriptionHandle;
+use crate::value::Value;
 
 const HEIGHT: f32 = 24.0; // total widget height (track + thumb headroom)
 const TRACK_H: f32 = 4.0; // track bar height in pixels
@@ -23,7 +24,7 @@ const THUMB_R: f32 = 8.0; // thumb circle radius
 /// Supports both mouse and touch input.
 pub struct Slider {
     /// Current normalized value `[0.0, 1.0]`.
-    pub value: Signal<f32>,
+    pub value: Value<f32>,
     on_change: Option<Box<dyn Fn(f32)>>,
     dragging: Cell<bool>,
     /// Bounds cached from the last `layout()` call, used in `event()`.
@@ -31,9 +32,9 @@ pub struct Slider {
 }
 
 impl Slider {
-    pub fn new(value: Signal<f32>) -> Self {
+    pub fn new(value: impl Into<Value<f32>>) -> Self {
         Self {
-            value,
+            value: value.into(),
             on_change: None,
             dragging: Cell::new(false),
             bounds_cache: Cell::new(Rect::ZERO),

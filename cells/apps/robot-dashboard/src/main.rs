@@ -28,9 +28,8 @@
 //! 2. Pass that `Signal<f32>` clone to widgets.
 //! 3. Move the `AnimatedSignal` into `app.add_animation(Box::new(...))`.
 //!
-//! Derived text signals use `Signal::map(...).into_parts()`.
-//! All `SubscriptionHandle`s from `into_parts()` are stored in `subs` so they
-//! stay alive for the application lifetime.
+//! Derived text is a `Signal::map(...)` handed straight to `text(..)`; the
+//! label keeps the derivation alive for as long as it exists.
 //!
 //! ## unsafe_code note
 //!
@@ -45,7 +44,7 @@
 extern crate alloc;
 extern crate ostd;
 
-use alloc::{boxed::Box, string::String, vec, vec::Vec};
+use alloc::{boxed::Box, string::String, vec::Vec};
 
 use display_proto::PixelFormat;
 
@@ -53,12 +52,7 @@ use viui::{
     animation::AnimatedSignal,
     event::Event,
     managed_surface::{ClosePolicy, ManagedSurfaceApp, ManagedTick},
-    node::ViNode,
-    node_widgets::{
-        button::Button, column::Column, flex_box::FlexBox, label::Label, list_view::ListView,
-        progress_bar::ProgressBar, slider::Slider,
-    },
-    signal::{Signal, SubscriptionHandle},
+    prelude::*,
 };
 
 use ostd::{
@@ -106,93 +100,36 @@ fn cell_main() {
     }
     ostd::io::println("[robot-dashboard] input focus granted");
 
-    // ── Subscription handle storage (keeps derived signals alive) ─────────────
-    let mut subs: Vec<SubscriptionHandle> = Vec::new();
-
     // ── Animated sensor signals ───────────────────────────────────────────────
     // AnimatedSignal is NOT Clone: extract inner Signal before moving into app.
     let battery_anim = AnimatedSignal::new(1.0_f32);
     let cpu_anim = AnimatedSignal::new(0.2_f32);
     let motor_anim = AnimatedSignal::new(0.2_f32);
 
-    let battery_f = battery_anim.signal(); // Signal<f32> clone, shared with widgets
-    let cpu_f = cpu_anim.signal();
-    let motor_f = motor_anim.signal();
-
-    // Keep a second clone of each sensor signal to write updates in the loop.
-    // (The AnimatedSignal owns the primary; we bypass its tween for direct sets.)
-    let battery_w = battery_f.clone();
-    let cpu_w = cpu_f.clone();
-    let motor_w = motor_f.clone();
-
-    // ── Derived text labels ───────────────────────────────────────────────────
-    let (battery_text, s1) = battery_f
-        .map(|v| alloc::format!("Battery {:.0}%", v * 100.0))
-        .into_parts();
-    let (cpu_text, s2) = cpu_f
-        .map(|v| alloc::format!("CPU {:.0}%", v * 100.0))
-        .into_parts();
-    let (motor_text, s3) = motor_f
-        .map(|v| alloc::format!("Motor {:.0}C", 20.0 + v * 80.0))
-        .into_parts();
-    subs.push(s1);
-    subs.push(s2);
-    subs.push(s3);
+    // Signal<f32> clones shared with widgets; the loop writes through them
+    // directly (bypassing the AnimatedSignal tween for demo clarity).
+    let sensors = Sensors {
+        battery: battery_anim.signal(),
+        cpu: cpu_anim.signal(),
+        motor: motor_anim.signal(),
+    };
+    let (battery_w, cpu_w, motor_w) = (
+        sensors.battery.clone(),
+        sensors.cpu.clone(),
+        sensors.motor.clone(),
+    );
 
     // ── Control signals ───────────────────────────────────────────────────────
-    let speed_sig = Signal::new(0.5_f32);
-    let gain_sig = Signal::new(0.3_f32);
-    let running_sig = Signal::new(true);
+    let controls = Controls {
+        speed: Signal::new(0.5_f32),
+        gain: Signal::new(0.3_f32),
+        running: Signal::new(true),
+    };
     let log_sig: Signal<Vec<String>> = Signal::new(Vec::new());
-
-    // Clones for button callbacks and loop writes.
-    let running_stop = running_sig.clone();
-    let running_start = running_sig.clone();
-    // running_sig itself is moved into the status_text map below; no separate write clone needed.
     let log_w = log_sig.clone();
 
-    // Status label: "RUNNING" / "STOPPED"
-    let running_r = running_sig.clone();
-    let (status_text, s4) = running_r
-        .map(|r| {
-            if *r {
-                String::from("RUNNING")
-            } else {
-                String::from("STOPPED")
-            }
-        })
-        .into_parts();
-    subs.push(s4);
-
-    // ── Speed/gain labels (show current slider value) ─────────────────────────
-    let speed_for_lbl = speed_sig.clone();
-    let (speed_text, s5) = speed_for_lbl
-        .map(|v| alloc::format!("{:.2}", v))
-        .into_parts();
-    let gain_for_lbl = gain_sig.clone();
-    let (gain_text, s6) = gain_for_lbl
-        .map(|v| alloc::format!("{:.2}", v))
-        .into_parts();
-    subs.push(s5);
-    subs.push(s6);
-
     // ── Build widget tree ─────────────────────────────────────────────────────
-    let root = build_layout(
-        battery_f,
-        battery_text,
-        cpu_f,
-        cpu_text,
-        motor_f,
-        motor_text,
-        speed_sig,
-        speed_text,
-        gain_sig,
-        gain_text,
-        status_text,
-        log_sig,
-        running_stop,
-        running_start,
-    );
+    let root = build_layout(sensors, controls, log_sig);
 
     // ── Assemble the managed ViApp ────────────────────────────────────────────
     // It follows the window's size, minimize and close like every ViUI window.
@@ -290,89 +227,83 @@ fn cell_main() {
 // ─── Layout builder ───────────────────────────────────────────────────────────
 //
 // Separated from main() to keep each function under 200 lines.
-// All borrowed signals have already been cloned before this call.
-#[allow(clippy::too_many_arguments)]
-fn build_layout(
-    battery_f: Signal<f32>,
-    battery_text: Signal<String>,
-    cpu_f: Signal<f32>,
-    cpu_text: Signal<String>,
-    motor_f: Signal<f32>,
-    motor_text: Signal<String>,
-    speed_sig: Signal<f32>,
-    speed_text: Signal<String>,
-    gain_sig: Signal<f32>,
-    gain_text: Signal<String>,
-    status_text: Signal<String>,
-    log_sig: Signal<Vec<String>>,
-    running_stop: Signal<bool>,
-    running_start: Signal<bool>,
-) -> impl ViNode {
-    // ── Sensors column ────────────────────────────────────────────────────────
-    let sensors = Column::new(vec![
-        Box::new(Label::new(Signal::new(String::from("SENSORS")))) as Box<dyn ViNode>,
-        Box::new(Label::new(battery_text)),
-        Box::new(ProgressBar::new(battery_f).with_label()),
-        Box::new(Label::new(cpu_text)),
-        Box::new(ProgressBar::new(cpu_f).with_label()),
-        Box::new(Label::new(motor_text)),
-        Box::new(ProgressBar::new(motor_f).with_label()),
-    ])
-    .with_spacing(6.0)
-    .with_padding(8.0);
 
-    // ── Controls column ───────────────────────────────────────────────────────
-    let speed_row = FlexBox::row()
+/// Sensor readings in `[0.0, 1.0]`, written by the simulation loop.
+struct Sensors {
+    battery: Signal<f32>,
+    cpu: Signal<f32>,
+    motor: Signal<f32>,
+}
+
+/// Operator inputs.
+struct Controls {
+    speed: Signal<f32>,
+    gain: Signal<f32>,
+    running: Signal<bool>,
+}
+
+fn percent(label: &'static str, signal: &Signal<f32>) -> Computed<String> {
+    signal.map(move |v| alloc::format!("{label} {:.0}%", v * 100.0))
+}
+
+/// `name`, a slider over `value`, and the value as text.
+fn slider_row(name: &'static str, value: &Signal<f32>) -> impl ViNode {
+    flex_row()
         .gap(8.0)
-        .child(Label::new(Signal::new(String::from("Speed"))))
-        .flex_child(Slider::new(speed_sig), 1.0)
-        .child(Label::new(speed_text));
+        .child(text(name))
+        .flex_child(slider(value), 1.0)
+        .child(text(value.map(|v| alloc::format!("{v:.2}"))))
+}
 
-    let gain_row = FlexBox::row()
-        .gap(8.0)
-        .child(Label::new(Signal::new(String::from("Gain"))))
-        .flex_child(Slider::new(gain_sig), 1.0)
-        .child(Label::new(gain_text));
+fn build_layout(sensors: Sensors, controls: Controls, log: Signal<Vec<String>>) -> impl ViNode {
+    let motor_text = sensors
+        .motor
+        .map(|v| alloc::format!("Motor {:.0}C", 20.0 + v * 80.0));
+    let sensor_column = viui::column![
+        text("SENSORS"),
+        text(percent("Battery", &sensors.battery)),
+        progress(sensors.battery).with_label(),
+        text(percent("CPU", &sensors.cpu)),
+        progress(sensors.cpu).with_label(),
+        text(motor_text),
+        progress(sensors.motor).with_label(),
+    ]
+    .spacing(6.0)
+    .padding(8.0);
 
-    let btn_stop = Button::new("STOP", move || {
-        running_stop.set(false);
-        ostd::io::println("[robot-dashboard] STOP clicked");
-    });
-    let btn_start = Button::new("START", move || {
-        running_start.set(true);
-        ostd::io::println("[robot-dashboard] START clicked");
-    });
-    let btn_row = FlexBox::row().gap(12.0).child(btn_stop).child(btn_start);
+    let (stop, start) = (controls.running.clone(), controls.running.clone());
+    let buttons = flex_row()
+        .gap(12.0)
+        .child(button("STOP").on_click(move || {
+            stop.set(false);
+            ostd::io::println("[robot-dashboard] STOP clicked");
+        }))
+        .child(button("START").on_click(move || {
+            start.set(true);
+            ostd::io::println("[robot-dashboard] START clicked");
+        }));
+    let status = controls
+        .running
+        .map(|r| String::from(if *r { "RUNNING" } else { "STOPPED" }));
+    let control_column = viui::column![
+        text("CONTROLS"),
+        slider_row("Speed", &controls.speed),
+        slider_row("Gain", &controls.gain),
+        buttons,
+        text(status),
+    ]
+    .spacing(10.0)
+    .padding(8.0);
 
-    let controls = Column::new(vec![
-        Box::new(Label::new(Signal::new(String::from("CONTROLS")))) as Box<dyn ViNode>,
-        Box::new(speed_row),
-        Box::new(gain_row),
-        Box::new(btn_row),
-        Box::new(Label::new(status_text)),
-    ])
-    .with_spacing(10.0)
-    .with_padding(8.0);
-
-    // ── Top row: sensors | controls ───────────────────────────────────────────
-    let top_row = FlexBox::row()
+    let top_row = flex_row()
         .gap(16.0)
         .padding(8.0)
-        .flex_child(sensors, 1.0)
-        .flex_child(controls, 1.0);
+        .flex_child(sensor_column, 1.0)
+        .flex_child(control_column, 1.0);
 
-    // ── Event log section ─────────────────────────────────────────────────────
-    let log_section = Column::new(vec![
-        Box::new(Label::new(Signal::new(String::from("EVENT LOG")))) as Box<dyn ViNode>,
-        Box::new(ListView::new(log_sig).item_height(22.0)),
-    ])
-    .with_spacing(4.0)
-    .with_padding(8.0);
+    let log_section = viui::column![text("EVENT LOG"), list(log).item_height(22.0)]
+        .spacing(4.0)
+        .padding(8.0);
 
-    // ── Root column ───────────────────────────────────────────────────────────
-    Column::new(vec![
-        Box::new(top_row) as Box<dyn ViNode>,
-        Box::new(log_section),
-    ])
-    .with_spacing(8.0)
+    viui::column![top_row, log_section].spacing(8.0)
 }

@@ -6,6 +6,7 @@
 
 pub mod bar_chart;
 pub mod button;
+pub mod canvas;
 pub mod card;
 pub mod checkbox;
 pub mod column;

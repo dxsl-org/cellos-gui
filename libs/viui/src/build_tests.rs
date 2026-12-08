@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: MIT
+//! The builder produces the same widgets, and pixels, as their constructors.
+
+extern crate alloc;
+use alloc::{boxed::Box, rc::Rc, string::String, vec::Vec};
+use core::cell::RefCell;
+
+use crate::app_runner::ViApp;
+use crate::prelude::*;
+use crate::surface_renderer::ViSurfaceRenderer;
+
+/// Renders `root` once and returns the frame's bytes.
+fn frame(root: impl IntoNode) -> Vec<u8> {
+    struct Capture(ViSurfaceRenderer, Rc<RefCell<Vec<u8>>>);
+    impl crate::renderer::ViRenderer for Capture {
+        fn render(&mut self, damage: Option<Rect>, draw: &mut dyn FnMut(&mut dyn ViCanvas)) {
+            self.0.render(damage, draw);
+            *self.1.borrow_mut() = self.0.pixels().to_vec();
+        }
+        fn size(&self) -> (u32, u32) {
+            self.0.size()
+        }
+    }
+    let pixels = Rc::new(RefCell::new(Vec::new()));
+    let renderer = Capture(ViSurfaceRenderer::new(160, 120), Rc::clone(&pixels));
+    let mut app = ViApp::new(root.into_node(), Box::new(renderer));
+    app.tick(&[]);
+    let bytes = pixels.borrow().clone();
+    bytes
+}
+
+#[test]
+fn constants_signals_and_computed_values_render_alike() {
+    let shared = Signal::new(String::from("Ready"));
+    let source = Signal::new(3);
+    assert_eq!(frame(text("Ready")), frame(text(&shared)));
+    assert_eq!(
+        frame(text("Count: 3")),
+        frame(text(source.map(|n| alloc::format!("Count: {n}"))))
+    );
+    assert_eq!(frame(progress(0.4)), frame(progress(Signal::new(0.4f32))));
+    assert_eq!(
+        frame(checkbox(true).label("Wi-Fi")),
+        frame(checkbox(Signal::new(true)).label(Signal::new(String::from("Wi-Fi"))))
+    );
+}
+
+#[test]
+fn column_and_row_take_widgets_and_boxed_nodes_alike() {
+    let boxed: Box<dyn ViNode> = Box::new(text("b"));
+    let built = crate::column![text("a"), crate::row![boxed, space(4.0, 4.0)]].spacing(6.0);
+    let by_hand = crate::node_widgets::column::Column::new(alloc::vec![
+        Box::new(text("a")) as Box<dyn ViNode>,
+        Box::new(crate::node_widgets::row::Row::new(alloc::vec![
+            Box::new(text("b")) as Box<dyn ViNode>,
+            Box::new(space(4.0, 4.0)),
+        ])),
+    ])
+    .spacing(6.0);
+    assert_eq!(frame(built), frame(by_hand));
+}
+
+#[test]
+fn a_computed_label_keeps_following_its_source() {
+    let count = Signal::new(1);
+    let label = text(count.map(|n| alloc::format!("{n} items")));
+    count.set(2);
+    assert_eq!(&*label.text.get(), "2 items");
+}

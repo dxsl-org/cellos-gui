@@ -12,6 +12,7 @@ use crate::layout::{Constraints, Point, Rect, Size};
 use crate::node::ViNode;
 use crate::render_ctx::RenderCtx;
 use crate::signal::{Signal, SubscriptionHandle};
+use crate::value::Value;
 use ostd::display::linear::CONTROL_RADIUS;
 
 const PADDING: f32 = 4.0;
@@ -31,9 +32,9 @@ type SubmitHandler = Box<dyn Fn(&str)>;
 
 pub struct TextEdit {
     /// Current text content.
-    pub text: Signal<String>,
+    pub text: Value<String>,
     /// Hint shown when the field is empty and unfocused.
-    pub placeholder: Signal<String>,
+    pub placeholder: Value<String>,
     on_submit: Option<SubmitHandler>,
     /// Byte offset of the cursor in `text`.
     cursor_pos: Rc<Cell<usize>>,
@@ -44,10 +45,10 @@ pub struct TextEdit {
 }
 
 impl TextEdit {
-    pub fn new(text: Signal<String>) -> Self {
+    pub fn new(text: impl Into<Value<String>>) -> Self {
         Self {
-            text,
-            placeholder: Signal::new(String::new()),
+            text: text.into(),
+            placeholder: Value::constant(String::new()),
             on_submit: None,
             cursor_pos: Rc::new(Cell::new(0)),
             focused: Cell::new(false),
@@ -56,15 +57,10 @@ impl TextEdit {
         }
     }
 
-    /// Attach a reactive placeholder signal.
-    pub fn placeholder(mut self, s: Signal<String>) -> Self {
-        self.placeholder = s;
+    /// Hint shown while the field is empty and unfocused.
+    pub fn placeholder(mut self, s: impl Into<Value<String>>) -> Self {
+        self.placeholder = s.into();
         self
-    }
-
-    /// Attach a static placeholder string.
-    pub fn placeholder_str(self, s: impl Into<String>) -> Self {
-        self.placeholder(Signal::new(s.into()))
     }
 
     /// Callback fired with the current text when the user presses Enter.
@@ -339,7 +335,7 @@ mod tests {
     #[test]
     fn field_text_placeholder_and_focus_use_theme_tokens() {
         for theme in [&LIGHT_THEME as &dyn ViTheme, &DARK_THEME] {
-            let mut edit = TextEdit::new(Signal::new(String::new())).placeholder_str("Search");
+            let mut edit = TextEdit::new(Signal::new(String::new())).placeholder("Search");
             let buf = paint_node(&mut edit, theme);
             let painted = fills(&buf);
             assert_eq!(painted[0].1, theme.input_bg());

@@ -11,7 +11,8 @@ use crate::event::{Event, EventCx};
 use crate::layout::{Constraints, Point, Rect, Size};
 use crate::node::ViNode;
 use crate::render_ctx::RenderCtx;
-use crate::signal::{Signal, SubscriptionHandle};
+use crate::signal::SubscriptionHandle;
+use crate::value::Value;
 
 const BAR_H: f32 = 20.0; // default horizontal bar height
 const BAR_W: f32 = 20.0; // default vertical bar width
@@ -29,7 +30,7 @@ pub enum Orientation {
 /// Subscribes to the signal so the app runner repaints on change.
 pub struct ProgressBar {
     /// Value signal in `[0.0, 1.0]`.
-    pub value: Signal<f32>,
+    pub value: Value<f32>,
     /// Track (background) color; `None` uses the theme's `slider_track`.
     pub track_color: Option<Color>,
     /// Fill (foreground) color; `None` uses the theme's `progress_fill`.
@@ -43,9 +44,9 @@ pub struct ProgressBar {
 }
 
 impl ProgressBar {
-    pub fn new(value: Signal<f32>) -> Self {
+    pub fn new(value: impl Into<Value<f32>>) -> Self {
         Self {
-            value,
+            value: value.into(),
             track_color: None,
             fill_color: None,
             orientation: Orientation::Horizontal,

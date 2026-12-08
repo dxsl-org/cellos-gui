@@ -23,10 +23,11 @@
 //!
 //! ```rust,ignore
 //! let count = Signal::new(0i32);
-//! let label = Label::new(count.map(|n| format!("Count: {n}")));
-//! let cnt2  = count.clone();
-//! let btn   = Button::new("Increment", move || cnt2.update(|n| *n += 1));
-//! let root  = vstack!(label, btn);
+//! let c = count.clone();
+//! let root = viui::column![
+//!     text(count.map(|n| format!("Count: {n}"))),
+//!     button("Increment").on_click(move || c.update(|n| *n += 1)),
+//! ];
 //!
 //! let mut app = ViApp::new(Box::new(root), Box::new(renderer));
 //! loop {

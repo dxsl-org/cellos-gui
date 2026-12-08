@@ -10,7 +10,8 @@ use crate::event::{Event, EventCx, MouseButton};
 use crate::layout::{Constraints, Point, Rect, Size};
 use crate::node::ViNode;
 use crate::render_ctx::RenderCtx;
-use crate::signal::{Signal, SubscriptionHandle};
+use crate::signal::SubscriptionHandle;
+use crate::value::Value;
 use ostd::display::linear::CONTROL_RADIUS;
 
 /// Total widget height in pixels.
@@ -26,32 +27,27 @@ const LABEL_GAP: f32 = 6.0;
 /// `on_toggle` fires after the state change with the new value.
 pub struct CheckBox {
     /// Current checked state.
-    pub checked: Signal<bool>,
+    pub checked: Value<bool>,
     /// Label shown to the right of the box. Empty string hides the label.
-    pub label: Signal<String>,
+    pub label: Value<String>,
     on_toggle: Option<Box<dyn Fn(bool)>>,
     bounds_cache: Cell<Rect>,
 }
 
 impl CheckBox {
-    pub fn new(checked: Signal<bool>) -> Self {
+    pub fn new(checked: impl Into<Value<bool>>) -> Self {
         Self {
-            checked,
-            label: Signal::new(String::new()),
+            checked: checked.into(),
+            label: Value::constant(String::new()),
             on_toggle: None,
             bounds_cache: Cell::new(Rect::ZERO),
         }
     }
 
-    /// Attach a reactive label signal.
-    pub fn label(mut self, s: Signal<String>) -> Self {
-        self.label = s;
+    /// Label shown next to the box.
+    pub fn label(mut self, s: impl Into<Value<String>>) -> Self {
+        self.label = s.into();
         self
-    }
-
-    /// Attach a static label string.
-    pub fn label_str(self, s: impl Into<String>) -> Self {
-        self.label(Signal::new(s.into()))
     }
 
     /// Callback fired with the new `bool` value after every toggle.
@@ -175,13 +171,12 @@ mod tests {
     use super::CheckBox;
 
     use crate::node_widgets::style::test_support::{fills, lines, paint_node, strokes, text_color};
-    use crate::signal::Signal;
     use crate::theme::{ViTheme, DARK_THEME, LIGHT_THEME};
 
     #[test]
     fn box_check_and_label_use_theme_tokens() {
         for theme in [&LIGHT_THEME as &dyn ViTheme, &DARK_THEME] {
-            let mut cb = CheckBox::new(Signal::new(true)).label_str("Wi-Fi");
+            let mut cb = CheckBox::new(true).label("Wi-Fi");
             let buf = paint_node(&mut cb, theme);
             let painted = fills(&buf);
             assert_eq!(painted[0].1, theme.input_bg());

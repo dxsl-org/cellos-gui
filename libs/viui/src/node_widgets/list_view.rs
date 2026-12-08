@@ -26,6 +26,7 @@ use crate::layout::{Constraints, Point, Rect, Size};
 use crate::node::ViNode;
 use crate::render_ctx::RenderCtx;
 use crate::signal::{Signal, SubscriptionHandle};
+use crate::value::Value;
 
 const DEFAULT_ITEM_H: f32 = 28.0;
 const SCROLL_SPEED: f32 = 3.0;
@@ -71,7 +72,7 @@ fn row_at_offset(prefix: &[f32], offset: f32) -> usize {
 /// - `hovered_index` is set by `MouseMove`; clears to `None` when pointer leaves bounds.
 pub struct ListView {
     /// The list of items to display.
-    pub items: Signal<Vec<alloc::string::String>>,
+    pub items: Value<Vec<alloc::string::String>>,
     /// Currently selected item index, or `None`.
     pub selected: Signal<Option<usize>>,
     on_select: Option<Box<dyn Fn(usize)>>,
@@ -90,9 +91,9 @@ pub struct ListView {
 
 impl ListView {
     /// Create a new `ListView` driven by the given items signal.
-    pub fn new(items: Signal<Vec<alloc::string::String>>) -> Self {
+    pub fn new(items: impl Into<Value<Vec<alloc::string::String>>>) -> Self {
         Self {
-            items,
+            items: items.into(),
             selected: Signal::new(None),
             on_select: None,
             item_height: DEFAULT_ITEM_H,
@@ -126,8 +127,8 @@ impl ListView {
         self
     }
 
-    /// Replace the selection signal (allows external control of selected item).
-    pub fn with_selected(mut self, sel: Signal<Option<usize>>) -> Self {
+    /// Use `sel` as the selection (allows external control of the selected item).
+    pub fn selected(mut self, sel: Signal<Option<usize>>) -> Self {
         self.selected = sel;
         self
     }

@@ -9,6 +9,7 @@ use crate::layout::{Constraints, Rect, Size};
 use crate::node::ViNode;
 use crate::render_ctx::RenderCtx;
 use crate::signal::{Signal, SubscriptionHandle};
+use crate::value::Value;
 
 extern crate alloc;
 use alloc::{rc::Rc, string::String, vec::Vec};
@@ -38,10 +39,10 @@ impl Measure for TextMeasure {
 
 /// Text display widget.
 ///
-/// `text` is a `Signal<String>` — call `signal.set()` from anywhere to update
-/// the displayed text. The app runner will repaint on the next tick.
+/// `text` is a constant, a shared `Signal<String>` or a `Computed<String>`;
+/// setting the signal from anywhere repaints the label on the next tick.
 pub struct Label {
-    pub text: Signal<String>,
+    pub text: Value<String>,
     /// Text colour; `None` uses the theme's `text_primary`.
     pub color: Option<Color>,
     bounds: Rect,
@@ -50,16 +51,16 @@ pub struct Label {
 }
 
 impl Label {
-    pub fn new(text: Signal<String>) -> Self {
+    pub fn new(text: impl Into<Value<String>>) -> Self {
         Self {
-            text,
+            text: text.into(),
             color: None,
             bounds: Rect::ZERO,
             laid_out: Rc::new(Cell::new(Size::ZERO)),
         }
     }
 
-    pub fn with_color(mut self, color: Color) -> Self {
+    pub fn color(mut self, color: Color) -> Self {
         self.color = Some(color);
         self
     }
@@ -120,12 +121,12 @@ mod tests {
     #[test]
     fn text_follows_the_theme_unless_overridden() {
         for theme in [&LIGHT_THEME as &dyn ViTheme, &DARK_THEME] {
-            let mut label = Label::new(Signal::new("Status".into()));
+            let mut label = Label::new("Status");
             let buf = paint_node(&mut label, theme);
             assert_eq!(text_color(&buf, "Status"), Some(theme.text_primary()));
 
             let red = Color::rgb(200, 0, 0);
-            let mut label = Label::new(Signal::new("Status".into())).with_color(red);
+            let mut label = Label::new("Status").color(red);
             let buf = paint_node(&mut label, theme);
             assert_eq!(text_color(&buf, "Status"), Some(red));
         }

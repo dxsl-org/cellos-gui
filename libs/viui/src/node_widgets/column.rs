@@ -32,11 +32,11 @@ impl Column {
         }
     }
 
-    pub fn with_spacing(mut self, s: f32) -> Self {
+    pub fn spacing(mut self, s: f32) -> Self {
         self.spacing = s;
         self
     }
-    pub fn with_padding(mut self, p: f32) -> Self {
+    pub fn padding(mut self, p: f32) -> Self {
         self.padding = p;
         self
     }

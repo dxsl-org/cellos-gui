@@ -535,10 +535,10 @@ impl CodeGen {
 
                 let mut init = format!("{}::new({})", container_ty, vec_expr);
                 if let Some(p) = padding {
-                    init = format!("{}.with_padding({}f32)", init, p);
+                    init = format!("{}.padding({}f32)", init, p);
                 }
                 if let Some(s) = spacing {
-                    init = format!("{}.with_spacing({}f32)", init, s);
+                    init = format!("{}.spacing({}f32)", init, s);
                 }
 
                 stmts.push(format!("        let {} = {};", var, init));
@@ -689,7 +689,7 @@ impl CodeGen {
 
                 let mut init = format!("Label::new({})", text_sig_var);
                 if let Some(ce) = color_expr {
-                    init = format!("{}.with_color({})", init, ce);
+                    init = format!("{}.color({})", init, ce);
                 }
 
                 stmts.push(format!("        let {} = {};", var, init));

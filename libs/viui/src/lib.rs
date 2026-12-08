@@ -25,6 +25,7 @@ extern crate alloc;
 
 pub mod animation;
 pub mod app_runner;
+pub mod build;
 pub mod canvas;
 pub mod dirty;
 pub mod event;
@@ -49,6 +50,7 @@ pub mod signal;
 pub mod surface;
 pub mod surface_renderer;
 pub mod theme;
+pub mod value;
 pub mod window_lifecycle;
 
 // ─── GPU renderer convenience re-exports ─────────────────────────────────────
@@ -61,36 +63,36 @@ pub use gpu_renderer::GpuRenderer;
 // Re-exported from viui-macros so callers need only depend on viui.
 pub use viui_macros::vi_design;
 
-/// Create a `Column` (vertical stack) from widget expressions.
+#[doc(hidden)]
+pub mod __private {
+    pub use alloc::vec;
+}
+
+/// A `Column` (vertical stack) of anything that is a widget.
 ///
 /// ```rust,ignore
-/// let ui = vstack!(label, button, label2);
+/// use viui::prelude::*;
+/// let ui = viui::column![text("Count"), button("+").on_click(|| {})].spacing(8.0);
 /// ```
 #[macro_export]
-macro_rules! vstack {
+macro_rules! column {
     ($($child:expr),* $(,)?) => {
-        $crate::node_widgets::column::Column::new(
-            alloc::vec![
-                $( alloc::boxed::Box::new($child)
-                   as alloc::boxed::Box<dyn $crate::node::ViNode> ),*
-            ]
-        )
+        $crate::node_widgets::column::Column::new($crate::__private::vec![
+            $($crate::build::IntoNode::into_node($child)),*
+        ])
     };
 }
 
-/// Create a `Row` (horizontal stack) from widget expressions.
+/// A `Row` (horizontal stack) of anything that is a widget.
 ///
 /// ```rust,ignore
-/// let toolbar = hstack!(back_btn, title_label, menu_btn);
+/// let toolbar = viui::row![button("Back"), text(title)];
 /// ```
 #[macro_export]
-macro_rules! hstack {
+macro_rules! row {
     ($($child:expr),* $(,)?) => {
-        $crate::node_widgets::row::Row::new(
-            alloc::vec![
-                $( alloc::boxed::Box::new($child)
-                   as alloc::boxed::Box<dyn $crate::node::ViNode> ),*
-            ]
-        )
+        $crate::node_widgets::row::Row::new($crate::__private::vec![
+            $($crate::build::IntoNode::into_node($child)),*
+        ])
     };
 }
