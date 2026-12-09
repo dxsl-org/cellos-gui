@@ -109,7 +109,7 @@ impl ViCanvas for Gles2Canvas<'_> {
         _text: &str,
         _px: f32,
         _color: Color,
-        _atlas: &mut ostd::font_atlas::GlyphAtlas,
+        _atlas: &mut viui_text::font_atlas::GlyphAtlas,
     ) {
         panic!("Gles2Canvas scalable text is not implemented by the GPU backend");
     }

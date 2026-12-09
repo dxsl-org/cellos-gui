@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Shared scalable typography for layout and paint. GUI defaults to bundled Inter 16px.
 
-use ostd::font_atlas::GlyphAtlas;
+use viui_text::font_atlas::GlyphAtlas;
 
 pub struct FontContext {
     pub atlas: GlyphAtlas,
@@ -11,7 +11,7 @@ pub struct FontContext {
 impl Default for FontContext {
     fn default() -> Self {
         Self {
-            atlas: GlyphAtlas::from_static(ostd::typography::INTER_REGULAR)
+            atlas: GlyphAtlas::from_static(viui_fonts::INTER_REGULAR)
                 .expect("bundled Inter must be a valid static TrueType font"),
             size_px: 16.0,
         }
@@ -21,7 +21,7 @@ impl Default for FontContext {
 impl FontContext {
     /// Load a custom font used by both layout and paint.
     pub fn with_font(font_bytes: &[u8], size_px: f32) -> Option<Self> {
-        if !ostd::font_atlas::supported_size(size_px) {
+        if !viui_text::font_atlas::supported_size(size_px) {
             return None;
         }
         GlyphAtlas::new(font_bytes).map(|atlas| Self { atlas, size_px })
@@ -46,7 +46,7 @@ impl FontContext {
         for end in text
             .char_indices()
             .filter_map(|(i, ch)| {
-                if i > 0 && !ostd::typography::is_combining_mark(ch) {
+                if i > 0 && !viui_text::typography::is_combining_mark(ch) {
                     Some(i)
                 } else {
                     None
@@ -54,7 +54,7 @@ impl FontContext {
             })
             .chain(core::iter::once(text.len()))
         {
-            for ch in ostd::typography::normalized_chars(&text[start..end]) {
+            for ch in viui_text::typography::normalized_chars(&text[start..end]) {
                 if let Some(left) = previous {
                     pen += self.atlas.kerning(left, ch, self.size_px);
                 }
@@ -102,7 +102,7 @@ mod tests {
 
     #[test]
     fn custom_size_layout_uses_that_fonts_metrics() {
-        let mut font = FontContext::with_font(ostd::typography::INTER_REGULAR, 24.0).unwrap();
+        let mut font = FontContext::with_font(viui_fonts::INTER_REGULAR, 24.0).unwrap();
         let text = Signal::new(alloc::string::String::from("Tiếng Việt"));
         let mut label = crate::node_widgets::label::Label::new(text);
         let size = label.layout(Constraints::root(Size::new(500.0, 100.0)), &mut font);

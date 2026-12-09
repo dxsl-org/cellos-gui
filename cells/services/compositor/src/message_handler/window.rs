@@ -80,7 +80,7 @@ fn set_icon(
     let Ok(frame) = SetIcon::decode(buf) else {
         return;
     };
-    let Some(icon) = ostd::display::linear::icons::LineIcon::from_u8(frame.icon) else {
+    let Some(icon) = viui_raster::icons::LineIcon::from_u8(frame.icon) else {
         return;
     };
     let Some(surface) = table

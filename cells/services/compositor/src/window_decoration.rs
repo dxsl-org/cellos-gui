@@ -11,7 +11,7 @@
 //! the hairline shared by the tab and the frame body.
 
 use display_proto::Rect;
-use ostd::display::linear::{Radii, RoundRect, PANEL_RADIUS};
+use viui_raster::{Radii, RoundRect, PANEL_RADIUS};
 
 mod menu;
 mod palette;

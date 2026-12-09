@@ -5,7 +5,7 @@ use abi::syscall::service;
 use ostd::display::ViSurface;
 use ostd::service::provider_tid;
 use ostd::syscall::sys_get_time;
-use ostd::typography::{FontFace, TextFonts};
+use viui_text::typography::{FontFace, TextFonts};
 
 use crate::apps::AppRegistry;
 use crate::draw::{

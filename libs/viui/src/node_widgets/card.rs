@@ -12,7 +12,7 @@ use crate::layout::{Constraints, Point, Rect, Size};
 use crate::node::ViNode;
 use crate::render_ctx::RenderCtx;
 use crate::signal::SubscriptionHandle;
-use ostd::display::linear::PANEL_RADIUS;
+use viui_raster::PANEL_RADIUS;
 
 /// Container that draws a tinted panel behind its child widget.
 ///

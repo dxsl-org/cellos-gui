@@ -134,7 +134,7 @@ impl<'buf> ViCanvas for GpuCanvas<'buf> {
         text: &str,
         px: f32,
         color: Color,
-        atlas: &mut ostd::font_atlas::GlyphAtlas,
+        atlas: &mut viui_text::font_atlas::GlyphAtlas,
     ) {
         self.record_text(pos, text, px, color);
         // Pad measured advances for glyph bearings/overhangs; unknown bounds

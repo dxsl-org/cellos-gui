@@ -7,7 +7,7 @@
 //! non-text contrast) against their background in every state.
 
 use display_proto::AppearancePalette;
-use ostd::display::linear::{Bgra, Shadow};
+use viui_raster::{Bgra, Shadow};
 
 /// Colours for one focus state.
 pub(crate) struct FocusColors {

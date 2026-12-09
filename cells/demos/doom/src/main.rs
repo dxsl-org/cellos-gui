@@ -22,10 +22,11 @@ extern crate posix_shim;
 use abi::declare_manifest;
 use alloc::vec::Vec;
 use display_proto::PixelFormat;
-use ostd::display::{linear::icons::LineIcon, wait_for_compositor, ViSurface};
+use ostd::display::{wait_for_compositor, ViSurface};
 use ostd::input::{poll_events, request_focus};
 use ostd::syscall::{sys_exit, sys_get_time};
 use ostd::task::yield_now;
+use viui_raster::icons::LineIcon;
 use wire::input::{InputEvent, KeyState, KeySym};
 
 use core::cell::UnsafeCell;
@@ -168,7 +169,7 @@ pub unsafe extern "C" fn DG_Init() {
     let comp_tid = wait_for_compositor();
     match ViSurface::create(comp_tid, SCREEN_W, SCREEN_H, PixelFormat::Bgra8888) {
         Ok(surf) => {
-            if surf.set_icon(LineIcon::Blocks).is_err() {
+            if surf.set_icon(LineIcon::Blocks as u8).is_err() {
                 ostd::io::println("DOOM: set_icon failed; Cell Tab keeps the generic icon");
             }
             surf.raise(); // own the top of the z-order

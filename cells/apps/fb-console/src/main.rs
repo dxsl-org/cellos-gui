@@ -17,7 +17,7 @@ use alloc::string::String;
 use display_proto::PixelFormat;
 use ostd::display::{wait_for_compositor, ViSurface};
 use ostd::syscall::{sys_exit, sys_read_log, sys_yield};
-use ostd::typography::{is_combining_mark, FontFace, TextFonts};
+use viui_text::typography::{is_combining_mark, FontFace, TextFonts};
 
 abi::declare_manifest!(block_io = false, network = false, spawn = false);
 abi::declare_syscalls![
@@ -361,7 +361,7 @@ mod tests {
         assert!(super::append_combining_mark(&mut cluster, '\u{302}'));
         assert!(super::append_combining_mark(&mut cluster, '\u{301}'));
         assert_eq!(
-            ostd::typography::normalized_chars(&cluster).collect::<String>(),
+            viui_text::typography::normalized_chars(&cluster).collect::<String>(),
             "ấ"
         );
         for _ in 0..10_000 {

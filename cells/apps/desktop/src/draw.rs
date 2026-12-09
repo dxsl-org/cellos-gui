@@ -13,13 +13,13 @@ pub use viui::theme::ViTheme;
 #[inline]
 pub fn draw_label(
     surf: &mut ostd::display::ViSurface,
-    fonts: &mut ostd::typography::TextFonts,
+    fonts: &mut viui_text::typography::TextFonts,
     x: i32,
     y: i32,
     w: u32,
     h: u32,
     text: &str,
-    face: ostd::typography::FontFace,
+    face: viui_text::typography::FontFace,
     size: f32,
     color: Color,
     center: bool,

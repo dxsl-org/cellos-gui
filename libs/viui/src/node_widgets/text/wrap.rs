@@ -13,7 +13,7 @@ use crate::canvas::Color;
 use crate::font_context::FontContext;
 use crate::layout::{Point, Rect, Size};
 use crate::render_ctx::RenderCtx;
-use ostd::font_atlas::MAX_FONT_PX;
+use viui_text::font_atlas::MAX_FONT_PX;
 
 /// One placed word: `spans[span].text[start..end]` at `rect`.
 #[derive(Clone, Debug, PartialEq)]

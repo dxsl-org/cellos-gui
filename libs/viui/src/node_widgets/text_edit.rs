@@ -13,7 +13,7 @@ use crate::node::ViNode;
 use crate::render_ctx::RenderCtx;
 use crate::signal::{SubscriptionHandle, WeakSignal};
 use crate::value::Value;
-use ostd::display::linear::CONTROL_RADIUS;
+use viui_raster::CONTROL_RADIUS;
 
 const PADDING: f32 = 4.0;
 
@@ -74,7 +74,7 @@ impl TextEdit {
         text[pos..]
             .char_indices()
             .skip(1)
-            .find(|(_, ch)| !ostd::typography::is_combining_mark(*ch))
+            .find(|(_, ch)| !viui_text::typography::is_combining_mark(*ch))
             .map_or(text.len(), |(i, _)| pos + i)
     }
 
@@ -82,7 +82,7 @@ impl TextEdit {
         text[..pos]
             .char_indices()
             .rev()
-            .find(|(_, ch)| !ostd::typography::is_combining_mark(*ch))
+            .find(|(_, ch)| !viui_text::typography::is_combining_mark(*ch))
             .map_or(0, |(i, _)| i)
     }
 }

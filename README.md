@@ -26,7 +26,8 @@ skip the graphical cells.
 ## Layout
 
 ```text
-libs/            viui, viui-macros, dom-arena, ocel-pdf-proto, ocel-service-proto
+libs/            viui, viui-raster, viui-text, viui-fonts, viui-macros, dom-arena,
+                 ocel-pdf-proto, ocel-service-proto
 cells/services/  compositor, activator, ocel-js, ocel-quickjs, ocel-pdf
 cells/apps/      desktop, terminal, files, ocel, chrome, fb-console, robot-dashboard
 cells/demos/     doom, tetris, tetris-c, tetris-lua, viui-demo
@@ -40,7 +41,7 @@ tools/           vi-compiler, viui-build (standalone host workspaces, excluded
 Edges point one way only: GUI → core.
 
 - GUI crates use core crates through path dependencies on `../libs/*`: `ostd`
-  with its `display`/`fonts` features, `abi`, `wire`, `display-proto`,
+  with its `display` feature, `abi`, `wire`, `display-proto`,
   `text-engine`, `terminal` (the terminal SDK), `vitui` and the others.
   `tetris-lua` also compiles the core's Lua sources
   (`cells/runtimes/lua`), and the C demos use the core's `tools/` wrappers.

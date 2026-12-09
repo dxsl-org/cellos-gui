@@ -4,7 +4,7 @@
 //! This matches BGRA8888 little-endian framebuffer byte order (B at lowest address).
 
 use crate::layout::{Point, Rect};
-use ostd::display::linear::{self, Radii, RoundRect};
+use viui_raster::{self as linear, Radii, RoundRect};
 
 // ─── Color ───────────────────────────────────────────────────────────────────
 
@@ -143,7 +143,7 @@ pub trait ViCanvas {
         text: &str,
         px: f32,
         color: Color,
-        atlas: &mut ostd::font_atlas::GlyphAtlas,
+        atlas: &mut viui_text::font_atlas::GlyphAtlas,
     );
 
     /// Blit raw BGRA pixels from `pixels` into `dest`.
@@ -427,9 +427,9 @@ impl<'fb> ViCanvas for FramebufferCanvas<'fb> {
     }
 
     fn draw_text(&mut self, pos: Point, text: &str, style: TextStyle) {
-        // Reads FONT8X8 directly — ostd::font::draw_text uses a different byte-order
+        // Reads FONT8X8 directly — viui_raster::font8x8::draw_text uses a different byte-order
         // convention and cannot be used here without producing incorrect colours.
-        use ostd::font::FONT8X8;
+        use viui_raster::font8x8::FONT8X8;
         let mut cx = pos.x as i32;
         let cy = pos.y as i32;
         let w = self.width as i32;
@@ -502,7 +502,7 @@ impl<'fb> ViCanvas for FramebufferCanvas<'fb> {
         text: &str,
         px: f32,
         color: Color,
-        atlas: &mut ostd::font_atlas::GlyphAtlas,
+        atlas: &mut viui_text::font_atlas::GlyphAtlas,
     ) {
         let clip = self.active_clip();
         atlas.draw_text(
@@ -636,7 +636,7 @@ mod tests {
 
     use super::{Color, FramebufferCanvas, ViCanvas};
     use crate::layout::Rect;
-    use ostd::display::linear::{Radii, RoundRect, PANEL_RADIUS};
+    use viui_raster::{Radii, RoundRect, PANEL_RADIUS};
 
     const W: u32 = 32;
     const H: u32 = 24;

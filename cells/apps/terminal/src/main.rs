@@ -22,14 +22,14 @@ mod session;
 mod sink;
 
 use display_proto::PixelFormat;
-use ostd::display::linear::icons::LineIcon;
 use ostd::display::{poll_surface_events, SurfaceEvent, ViSurface};
 use ostd::input::{InputEvent, KeyState, MouseButton};
 use ostd::syscall::{sys_get_resolution, sys_set_timer, sys_yield};
-use ostd::typography::{FontFace, TextFonts};
 use viui::canvas::Color;
 use viui::surface::fill_rect;
 use viui::theme::{self, ViTheme};
+use viui_raster::icons::LineIcon;
+use viui_text::typography::{FontFace, TextFonts};
 
 use crate::grid::{Color as GridColor, TerminalCell, Width};
 use crate::keymap::{clip_chord, ClipChord};
@@ -336,7 +336,7 @@ fn open_window(comp_tid: usize, width: u32, height: u32) -> ViSurface {
     let surf = ViSurface::create(comp_tid, width, height, PixelFormat::Bgra8888)
         .expect("create terminal surface");
     let _ = surf.set_title("Terminal — CellOS Shell");
-    if surf.set_icon(LineIcon::Terminal).is_err() {
+    if surf.set_icon(LineIcon::Terminal as u8).is_err() {
         ostd::io::println("[terminal] set_icon failed; Cell Tab keeps the generic icon");
     }
     surf.move_to(140, 100);

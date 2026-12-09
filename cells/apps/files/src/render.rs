@@ -9,7 +9,6 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use ostd::display::ViSurface;
-use ostd::typography::{FontFace, TextFonts};
 use viui::canvas::Color;
 use viui::surface::components::{
     GridItemDef, GridView, ListView, ListViewItemDef, PlacesItemDef, PlacesSidebar,
@@ -17,6 +16,7 @@ use viui::surface::components::{
 };
 use viui::surface::LineIcon;
 use viui::theme::{self, ViTheme};
+use viui_text::typography::{FontFace, TextFonts};
 
 use crate::app::FilesApp;
 use crate::draw::{draw_label, fill_rect, stroke_rect};

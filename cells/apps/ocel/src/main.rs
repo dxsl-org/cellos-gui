@@ -39,8 +39,8 @@ use display_proto::PixelFormat;
 use ostd::display::ViSurface;
 use ostd::input::{InputEvent, KeyState, KeySym, Modifiers, MouseButton};
 use ostd::syscall::{sys_get_resolution, sys_yield};
-use ostd::typography::{FontFace, TextFonts};
 use viui::window_lifecycle::{ClosePolicy, WindowEvent, WindowLifecycle};
+use viui_text::typography::{FontFace, TextFonts};
 
 abi::declare_manifest!(block_io = false, network = false, spawn = false);
 
@@ -446,7 +446,7 @@ impl OcelViewer {
     fn new(comp_tid: usize, width: u32, height: u32, initial_url: &str) -> Option<Self> {
         let surface = ViSurface::create(comp_tid, width, height, PixelFormat::Bgra8888).ok()?;
         let _ = surface.set_title("Ocel Document Viewer");
-        if surface.set_icon(LineIcon::Document).is_err() {
+        if surface.set_icon(LineIcon::Document as u8).is_err() {
             ostd::io::println("[ocel] set_icon failed; Cell Tab keeps the generic icon");
         }
 

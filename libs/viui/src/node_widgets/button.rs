@@ -8,7 +8,7 @@ use crate::event::{Event, EventCx, MouseButton};
 use crate::layout::{Constraints, Point, Rect, Size};
 use crate::node::ViNode;
 use crate::render_ctx::RenderCtx;
-use ostd::display::linear::CONTROL_RADIUS;
+use viui_raster::CONTROL_RADIUS;
 
 const PAD: f32 = 6.0;
 

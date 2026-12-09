@@ -3,15 +3,15 @@
 
 use crate::canvas::Color;
 use crate::theme::ViTheme;
-use ostd::display::linear::{Bgra, Canvas, Radii, RoundRect};
 use ostd::display::ViSurface;
-use ostd::typography::{FontFace, TextFonts};
+use viui_raster::{Bgra, Canvas, Radii, RoundRect};
+use viui_text::typography::{FontFace, TextFonts};
 pub mod components;
 pub mod icons;
 pub use components::*;
-pub use icons::{draw_icon, draw_icon_centered, paint_icon, LineIcon, ICON_SIZE};
+pub use icons::{draw_icon, draw_icon_centered, icon_for_mime, paint_icon, LineIcon, ICON_SIZE};
 
-pub use ostd::display::linear::{CONTROL_RADIUS, PANEL_RADIUS};
+pub use viui_raster::{CONTROL_RADIUS, PANEL_RADIUS};
 
 pub(crate) fn bgra(color: Color) -> Bgra {
     [color.b(), color.g(), color.r(), color.a()]

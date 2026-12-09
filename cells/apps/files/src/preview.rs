@@ -8,9 +8,9 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use ostd::display::ViSurface;
-use ostd::typography::{FontFace, TextFonts};
 use viui::canvas::Color;
 use viui::theme::ViTheme;
+use viui_text::typography::{FontFace, TextFonts};
 
 use crate::draw::{draw_label, fill_rect, stroke_rect};
 use crate::fs::FsResult;

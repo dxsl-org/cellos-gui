@@ -4,11 +4,11 @@
 //! lies on a screen edge, so a docked bar stays flush with the screen while a
 //! floating popover reads as a box. Only a floating Panel (touching no screen
 //! edge) casts a shadow. The shell outlines its panel with the same radius
-//! (`ostd::display::linear::PANEL_RADIUS`), so the clipped corner and its
+//! (`viui_raster::PANEL_RADIUS`), so the clipped corner and its
 //! 1px border coincide.
 
 use display_proto::Rect;
-use ostd::display::linear::{Radii, RoundRect};
+use viui_raster::{Radii, RoundRect};
 
 use super::{end, RADIUS, SHADOW_MARGIN};
 

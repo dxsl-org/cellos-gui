@@ -14,7 +14,9 @@ default = []
 desktop = []
 
 [dependencies]
-ostd = { path = "../../../../libs/ostd", version = "0.2.0", features = ["display", "fonts"] }
+ostd = { path = "../../../../libs/ostd", version = "0.2.0", features = ["display"] }
+viui-raster = { path = "../../../libs/viui-raster", version = "0.1.0" }
+viui-text = { path = "../../../libs/viui-text", version = "0.1.0" }
 abi = { path = "../../../../libs/abi", version = "0.1.0" }
 wire = { path = "../../../../libs/wire", version = "0.1.0" }
 display-proto = { path = "../../../../libs/display-proto", version = "0.1.0" }

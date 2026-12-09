@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 //! Drawing primitives for Ocel Document Viewer.
 
-use ostd::display::linear::{Canvas, Radii, RoundRect};
 use ostd::display::ViSurface;
-use ostd::typography::{FontFace, TextFonts};
 use viui::theme::SystemPalette;
+use viui_raster::{Canvas, Radii, RoundRect};
+use viui_text::typography::{FontFace, TextFonts};
 
 pub use viui::canvas::Color;
 pub use viui::surface::components::*;

@@ -12,7 +12,7 @@ use crate::node::ViNode;
 use crate::render_ctx::RenderCtx;
 use crate::signal::SubscriptionHandle;
 use crate::value::Value;
-use ostd::display::linear::CONTROL_RADIUS;
+use viui_raster::CONTROL_RADIUS;
 
 /// Total widget height in pixels.
 const HEIGHT: f32 = 24.0;

@@ -1,12 +1,13 @@
 //! ViSurface wrappers over the CellOS Linear icon set
-//! (`ostd::display::linear::icons`).
+//! (`viui_raster::icons`).
 
 use ostd::display::ViSurface;
 
-pub use ostd::display::linear::icons::{paint_icon, LineIcon, ICON_SIZE};
+pub use viui_raster::icons::{paint_icon, LineIcon, ICON_SIZE};
 
 use super::{bgra, linear_canvas};
 use crate::canvas::Color;
+use wire::mime::MimeType;
 
 /// Draw `icon` with its grid's top-left at `(x, y)`.
 pub fn draw_icon(surf: &mut ViSurface, icon: LineIcon, x: i32, y: i32, color: Color) {
@@ -23,4 +24,19 @@ pub fn draw_icon_centered(
     let left = x + (w.saturating_sub(ICON_SIZE) / 2) as i32;
     let top = y + (h.saturating_sub(ICON_SIZE) / 2) as i32;
     draw_icon(surf, icon, left, top, color);
+}
+
+/// The icon that stands for files of type `mime` (launcher results, file lists).
+pub const fn icon_for_mime(mime: MimeType) -> LineIcon {
+    match mime {
+        MimeType::TextHtml => LineIcon::Globe,
+        MimeType::TextSource => LineIcon::Code,
+        MimeType::ImagePng | MimeType::ImageJpeg | MimeType::ImagePpm => LineIcon::Image,
+        MimeType::ApplicationElf => LineIcon::Application,
+        MimeType::InodeDirectory => LineIcon::Folder,
+        MimeType::TextPlain
+        | MimeType::TextMarkdown
+        | MimeType::ApplicationPdf
+        | MimeType::Unknown => LineIcon::Document,
+    }
 }

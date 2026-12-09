@@ -26,12 +26,13 @@ extern crate posix_shim;
 use abi::declare_manifest;
 use alloc::vec::Vec;
 use display_proto::PixelFormat;
-use ostd::display::{linear::icons::LineIcon, wait_for_compositor, ViSurface};
-use ostd::font::FONT8X8;
+use ostd::display::{wait_for_compositor, ViSurface};
 use ostd::input::{poll_events, request_focus};
 use ostd::io::println;
 use ostd::syscall::sys_exit;
 use ostd::task::yield_now;
+use viui_raster::font8x8::FONT8X8;
+use viui_raster::icons::LineIcon;
 use wire::input::{InputEvent, KeyState, KeySym};
 
 // ── Screen geometry ───────────────────────────────────────────────────────
@@ -83,7 +84,7 @@ pub extern "C" fn main() {
     unsafe {
         match ViSurface::create(comp_tid, SURF_W, SURF_H, PixelFormat::Bgra8888) {
             Ok(surf) => {
-                if surf.set_icon(LineIcon::Blocks).is_err() {
+                if surf.set_icon(LineIcon::Blocks as u8).is_err() {
                     println("[tetris-c] set_icon failed; Cell Tab keeps the generic icon");
                 }
                 surf.raise();

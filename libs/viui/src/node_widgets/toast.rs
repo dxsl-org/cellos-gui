@@ -17,7 +17,7 @@ use crate::node::ViNode;
 use crate::render_ctx::RenderCtx;
 use crate::signal::SubscriptionHandle;
 use crate::theme::ViTheme;
-use ostd::display::linear::PANEL_RADIUS;
+use viui_raster::PANEL_RADIUS;
 
 /// Severity stripe: a small pill inset from the left edge, clear of the
 /// panel's rounded corners.

@@ -31,14 +31,14 @@ use crate::app::{FilesApp, PromptKind};
 use crate::fs::FileSystem;
 use crate::model::ViewMode;
 use display_proto::PixelFormat;
-use ostd::display::linear::icons::LineIcon;
 use ostd::display::ViSurface;
 use ostd::input::{InputEvent, KeyState, KeySym, Modifiers, MouseButton};
 use ostd::syscall::{
     sys_get_resolution, sys_spawn_from_path, sys_spawn_from_path_raw, sys_yield, SyscallResult,
 };
-use ostd::typography::TextFonts;
 use viui::window_lifecycle::{ClosePolicy, WindowEvent, WindowLifecycle};
+use viui_raster::icons::LineIcon;
+use viui_text::typography::TextFonts;
 abi::declare_manifest!(block_io = false, network = false, spawn = true);
 abi::declare_syscalls![
     Log,
@@ -112,7 +112,7 @@ fn cell_main() {
     let mut app = FilesApp::new(fs::Vfs::new(), "/data", win_w, win_h);
     let mut title_path = app.current_path.clone();
     let _ = surf.set_title(&format!("Files — {}", title_path));
-    if surf.set_icon(LineIcon::Folder).is_err() {
+    if surf.set_icon(LineIcon::Folder as u8).is_err() {
         ostd::io::println("[files] set_icon failed; Cell Tab keeps the generic icon");
     }
     let mut fonts = TextFonts::new();

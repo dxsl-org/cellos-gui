@@ -6,7 +6,7 @@ use alloc::string::String;
 
 use ostd::display::ViSurface;
 use ostd::input::KeySym;
-use ostd::typography::{FontFace, TextFonts};
+use viui_text::typography::{FontFace, TextFonts};
 
 use crate::apps::AppRegistry;
 use crate::draw::{
@@ -319,7 +319,7 @@ fn render_applications(
 
         draw_icon_centered(
             surf,
-            LineIcon::for_mime(intent.mime),
+            viui::surface::icon_for_mime(intent.mime),
             (24, row_y, 34, ROW_HEIGHT),
             theme.accent(),
         );

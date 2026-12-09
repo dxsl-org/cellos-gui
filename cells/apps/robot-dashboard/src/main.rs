@@ -56,10 +56,11 @@ use viui::{
 };
 
 use ostd::{
-    display::{linear::icons::LineIcon, wait_for_compositor, ViSurface},
+    display::{wait_for_compositor, ViSurface},
     syscall::{sys_get_time, sys_heartbeat, sys_yield},
     MTIME_TICKS_PER_MS,
 };
+use viui_raster::icons::LineIcon;
 
 mod sim;
 use sim::{SimState, SIM_TICK_MS};
@@ -88,7 +89,7 @@ fn cell_main() {
             ostd::syscall::sys_exit(1);
         }
     };
-    if surf.set_icon(LineIcon::Dashboard).is_err() {
+    if surf.set_icon(LineIcon::Dashboard as u8).is_err() {
         ostd::io::println("[robot-dashboard] set_icon failed; Cell Tab keeps the generic icon");
     }
 

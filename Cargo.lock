@@ -72,6 +72,8 @@ dependencies = [
  "display-proto",
  "ostd",
  "viui",
+ "viui-raster",
+ "viui-text",
  "wire",
 ]
 
@@ -198,6 +200,7 @@ dependencies = [
  "ostd",
  "text-engine",
  "viui",
+ "viui-text",
  "wire",
 ]
 
@@ -227,6 +230,7 @@ dependencies = [
  "display-proto",
  "ostd",
  "posix-shim",
+ "viui-raster",
  "wire",
 ]
 
@@ -268,6 +272,7 @@ dependencies = [
  "cell-build",
  "display-proto",
  "ostd",
+ "viui-text",
  "wire",
 ]
 
@@ -281,6 +286,8 @@ dependencies = [
  "ostd",
  "text-engine",
  "viui",
+ "viui-raster",
+ "viui-text",
  "wire",
 ]
 
@@ -490,6 +497,8 @@ dependencies = [
  "postcard",
  "taffy",
  "viui",
+ "viui-raster",
+ "viui-text",
  "wire",
  "zune-core",
  "zune-jpeg",
@@ -550,7 +559,6 @@ version = "0.1.0"
 name = "ostd"
 version = "0.2.0"
 dependencies = [
- "ab_glyph",
  "abi",
  "display-proto",
  "embedded-io 0.7.1",
@@ -561,7 +569,6 @@ dependencies = [
  "serde",
  "spin",
  "types",
- "unicode-normalization",
  "wire",
 ]
 
@@ -695,6 +702,7 @@ dependencies = [
  "display-proto",
  "ostd",
  "viui",
+ "viui-raster",
  "wire",
 ]
 
@@ -768,6 +776,9 @@ dependencies = [
  "display-proto",
  "ostd",
  "types",
+ "viui-fonts",
+ "viui-raster",
+ "viui-text",
  "wire",
 ]
 
@@ -899,6 +910,8 @@ dependencies = [
  "unicode-width",
  "vitui",
  "viui",
+ "viui-raster",
+ "viui-text",
  "wire",
 ]
 
@@ -920,6 +933,7 @@ dependencies = [
  "cell-build",
  "display-proto",
  "ostd",
+ "viui-raster",
  "wire",
 ]
 
@@ -934,6 +948,7 @@ dependencies = [
  "ostd",
  "port-platform",
  "posix-shim",
+ "viui-raster",
  "wire",
 ]
 
@@ -947,6 +962,7 @@ dependencies = [
  "display-proto",
  "ostd",
  "posix-shim",
+ "viui-raster",
  "wire",
 ]
 
@@ -1061,7 +1077,10 @@ version = "0.2.0"
 dependencies = [
  "display-proto",
  "ostd",
+ "viui-fonts",
  "viui-macros",
+ "viui-raster",
+ "viui-text",
  "wire",
 ]
 
@@ -1082,14 +1101,32 @@ dependencies = [
  "ostd",
  "viui",
  "viui-build",
+ "viui-raster",
  "wire",
 ]
+
+[[package]]
+name = "viui-fonts"
+version = "0.1.0"
 
 [[package]]
 name = "viui-macros"
 version = "0.2.0"
 dependencies = [
  "vi-compiler",
+]
+
+[[package]]
+name = "viui-raster"
+version = "0.1.0"
+
+[[package]]
+name = "viui-text"
+version = "0.1.0"
+dependencies = [
+ "ab_glyph",
+ "unicode-normalization",
+ "viui-fonts",
 ]
 
 [[package]]

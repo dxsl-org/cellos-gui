@@ -11,8 +11,8 @@ use crate::draw::code_ink::CodePalette;
 use crate::draw::{self, code_ink, ink, Color, CONTROL_RADIUS, PANEL_RADIUS};
 use crate::parser::web::{paint_lines, paint_lines_themed, wrap_runs, TextLine, TextRun};
 use ostd::display::ViSurface;
-use ostd::typography::{FontFace, TextFonts};
 use viui::theme::{SystemPalette, ViTheme};
+use viui_text::typography::{FontFace, TextFonts};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StyledSpan {
@@ -240,7 +240,7 @@ pub struct TocEntry {
 }
 
 pub fn fold_text(text: &str) -> String {
-    ostd::typography::normalized_chars(text)
+    viui_text::typography::normalized_chars(text)
         .flat_map(char::to_lowercase)
         .collect()
 }

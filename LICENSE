@@ -16,6 +16,18 @@ UTILITY LIBRARIES (permissive)
   libs/viui/         — MIT License
   libs/viui-macros/  — MIT License
 
+VIUI RASTER AND TEXT (file-level copyleft)
+  libs/viui-raster/  — Mozilla Public License 2.0 (see libs/viui-raster/LICENSE)
+  libs/viui-text/    — Mozilla Public License 2.0 (see libs/viui-text/LICENSE)
+  Moved from the core's ostd unchanged. They are plain MPL-2.0: the Cellos Cell
+  Linking Exception covers only libs/ostd/ in the core and does not extend to
+  them. MPL applies per file: code that links them keeps its own licence;
+  changes to these files stay MPL-2.0.
+
+BUNDLED FONTS
+  libs/viui-fonts/   — SIL Open Font License 1.1 (fonts/*/OFL.txt):
+                       Inter 4.1, JetBrains Mono 2.304
+
 CELL APPLICATIONS, SERVICES AND DEMOS
   cells/  — MIT License OR Apache License 2.0 (default)
             Individual cells may declare their own license in their

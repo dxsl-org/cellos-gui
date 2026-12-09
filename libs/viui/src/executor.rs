@@ -172,7 +172,7 @@ mod tests {
 
     #[test]
     fn recorded_round_rects_replay_pixel_identical_to_direct_drawing() {
-        use ostd::display::linear::PANEL_RADIUS;
+        use viui_raster::PANEL_RADIUS;
 
         let (w, h) = (48u32, 32u32);
         let rect = Rect::new(4.0, 3.0, 36.0, 24.0);

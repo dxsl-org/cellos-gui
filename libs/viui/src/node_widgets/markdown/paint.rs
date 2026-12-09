@@ -6,7 +6,7 @@ use super::parse::MarkdownBlock;
 use crate::layout::{Point, Rect};
 use crate::node_widgets::text::wrap::paint_words;
 use crate::render_ctx::RenderCtx;
-use ostd::display::linear::PANEL_RADIUS;
+use viui_raster::PANEL_RADIUS;
 
 /// Paint `blocks` laid out as `laid` inside `b`; blocks outside the clip are
 /// skipped. `px` is the body text size (list bullets).

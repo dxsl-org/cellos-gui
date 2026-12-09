@@ -5,7 +5,7 @@ use crate::game::{
     TEXT_COLOR,
 };
 use ostd::display::ViSurface;
-use ostd::font::FONT8X8;
+use viui_raster::font8x8::FONT8X8;
 
 const CELL_PX: u32 = 30;
 

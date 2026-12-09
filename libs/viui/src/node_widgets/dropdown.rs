@@ -29,7 +29,7 @@ use crate::node::ViNode;
 use crate::overlay::{OverlayAction, OverlayActionQueue, OverlayEntry};
 use crate::render_ctx::RenderCtx;
 use crate::signal::{Signal, SubscriptionHandle};
-use ostd::display::linear::{CONTROL_RADIUS, PANEL_RADIUS};
+use viui_raster::{CONTROL_RADIUS, PANEL_RADIUS};
 
 /// Inset of popup row highlights from the panel edge.
 const ROW_INSET: f32 = 2.0;

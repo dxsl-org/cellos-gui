@@ -3,7 +3,7 @@
 # The Cellos core (kernel, HAL, CLI cells, terminal SDK) is the root workspace and
 # never depends on anything here; scripts/check-gui-boundary.py enforces that.
 # This workspace depends on the core only through path dependencies on
-# ../libs/* (ostd with features `display`/`fonts`, abi, wire, display-proto, …).
+# ../libs/* (ostd with feature `display`, abi, wire, display-proto, …).
 #
 # Build from the repository root with the shared target directory, so artifacts
 # land where the image scripts read them (target/<triple>/release/<bin>):
@@ -24,6 +24,9 @@ exclude = [
 members = [
     # Toolkit and GUI-only protocol crates
     "libs/viui",
+    "libs/viui-raster",
+    "libs/viui-text",
+    "libs/viui-fonts",
     "libs/viui-macros",
     "libs/dom-arena",
     "libs/ocel-pdf-proto",

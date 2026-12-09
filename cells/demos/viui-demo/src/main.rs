@@ -7,7 +7,7 @@ extern crate ostd;
 
 use display_proto::PixelFormat;
 use ostd::{
-    display::{linear::icons::LineIcon, wait_for_compositor, ViSurface},
+    display::{wait_for_compositor, ViSurface},
     syscall::sys_exit,
     task::yield_now,
 };
@@ -17,6 +17,7 @@ use viui::{
     input_bridge::collect_input_events,
     managed_surface::{ClosePolicy, ManagedSurfaceApp, ManagedTick},
 };
+use viui_raster::icons::LineIcon;
 
 // Counter is generated from counter.vi by viui-build into OUT_DIR.
 include!(concat!(env!("OUT_DIR"), "/counter.rs"));
@@ -63,7 +64,7 @@ fn cell_main() {
         ostd::io::println("[viui-demo] ERROR: could not set surface title");
         sys_exit(1);
     }
-    if surface.set_icon(LineIcon::Counter).is_err() {
+    if surface.set_icon(LineIcon::Counter as u8).is_err() {
         ostd::io::println("[viui-demo] set_icon failed; Cell Tab keeps the generic icon");
     }
     surface.move_to(SURFACE_X, SURFACE_Y);

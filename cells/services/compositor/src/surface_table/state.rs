@@ -32,7 +32,7 @@ pub struct SurfaceState {
     /// UTF-8 window title, kept separate from client pixel storage.
     title: alloc::string::String,
     /// Icon on the Cell Tab (`SET_ICON`); generic until the owner names one.
-    icon: ostd::display::linear::icons::LineIcon,
+    icon: viui_raster::icons::LineIcon,
     /// What the pointer looks like over the content (`SET_POINTER_IMAGE`);
     /// the arrow until the owner names another.
     pub pointer: crate::pointer_look::PointerLook,
@@ -66,7 +66,7 @@ impl SurfaceState {
             owner,
             role,
             title: alloc::string::String::new(),
-            icon: ostd::display::linear::icons::LineIcon::Application,
+            icon: viui_raster::icons::LineIcon::Application,
             pointer: crate::pointer_look::PointerLook::Arrow,
             state: display_proto::WindowState::Normal,
             minimized_from: display_proto::WindowState::Normal,
@@ -85,11 +85,11 @@ impl SurfaceState {
         &self.title
     }
 
-    pub const fn icon(&self) -> ostd::display::linear::icons::LineIcon {
+    pub const fn icon(&self) -> viui_raster::icons::LineIcon {
         self.icon
     }
 
-    pub fn set_icon(&mut self, icon: ostd::display::linear::icons::LineIcon) {
+    pub fn set_icon(&mut self, icon: viui_raster::icons::LineIcon) {
         self.icon = icon;
     }
 

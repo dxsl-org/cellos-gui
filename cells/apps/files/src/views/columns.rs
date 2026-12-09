@@ -2,8 +2,8 @@
 //! Miller Columns View renderer for Files application (hierarchical cascading column browsing).
 
 use ostd::display::ViSurface;
-use ostd::typography::{FontFace, TextFonts};
 use viui::theme::ViTheme;
+use viui_text::typography::{FontFace, TextFonts};
 
 use crate::draw::{draw_icon_centered, draw_label, fill_rect, fill_round_rect, PANEL_RADIUS};
 use crate::model::FileItem;

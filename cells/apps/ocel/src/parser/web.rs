@@ -5,7 +5,6 @@ use super::css::{ComputedStyle, CssPosition, Stylesheet};
 use crate::{doc::StyledSpan, draw::Color};
 use alloc::{rc::Rc, string::String, vec::Vec};
 use dom_arena::{DocumentArena, NodeData, NodeId};
-use ostd::typography::{normalized_chars, FontFace, TextFonts};
 use taffy::geometry::Point;
 use taffy::prelude::*;
 use taffy::tree::traits::CacheTree;
@@ -14,6 +13,7 @@ use taffy::tree::{
     LayoutOutput, LayoutPartialTree, RoundTree, RunMode, TraversePartialTree, TraverseTree,
 };
 use viui::theme::{SystemPalette, ViTheme};
+use viui_text::typography::{normalized_chars, FontFace, TextFonts};
 
 #[derive(Clone, Debug)]
 pub struct TextRun {

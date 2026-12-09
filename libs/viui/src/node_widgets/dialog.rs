@@ -23,7 +23,7 @@ use crate::node_widgets::style::{self, HOVER_TINT, PRESSED_TINT};
 use crate::overlay::{OverlayAction, OverlayActionQueue};
 use crate::render_ctx::RenderCtx;
 use crate::signal::SubscriptionHandle;
-use ostd::display::linear::{CONTROL_RADIUS, PANEL_RADIUS};
+use viui_raster::{CONTROL_RADIUS, PANEL_RADIUS};
 
 // ─── DialogButton ────────────────────────────────────────────────────────────
 

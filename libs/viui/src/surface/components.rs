@@ -13,7 +13,7 @@ use crate::surface::{
 };
 use crate::theme::ViTheme;
 use ostd::display::ViSurface;
-use ostd::typography::{FontFace, TextFonts};
+use viui_text::typography::{FontFace, TextFonts};
 
 // ─── 1. Toolbar Component ────────────────────────────────────────────────────
 

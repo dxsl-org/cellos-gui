@@ -21,8 +21,8 @@ use ostd::syscall::{
     sys_get_resolution, sys_get_time, sys_spawn_from_path, sys_spawn_from_path_raw, sys_yield,
     SyscallResult,
 };
-use ostd::typography::TextFonts;
 use viui::theme::{ThemePreferenceState, ViTheme};
+use viui_text::typography::TextFonts;
 
 use crate::apps::AppRegistry;
 use crate::spotlight::{SpotlightAction, SpotlightState};
