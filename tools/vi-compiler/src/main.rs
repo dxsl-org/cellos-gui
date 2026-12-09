@@ -1,29 +1,47 @@
-use std::{env, fs};
-use vi_compiler::codegen::CodeGen;
+//! `vi-compiler [--emit rust] <file.vi> [-o <out.rs>]`
+//!
+//! Prints (or writes) the builder code a `.vi` file compiles to. The output is
+//! ordinary Rust: commit it and delete the `.vi` file to eject from the DSL.
+
+use std::{env, fs, process};
+
+const USAGE: &str = "usage: vi-compiler [--emit rust] <file.vi> [-o <out.rs>]";
+
+fn fail(msg: &str) -> ! {
+    eprintln!("{msg}");
+    process::exit(1);
+}
 
 fn main() {
-    let path = match env::args().nth(1) {
-        Some(p) => p,
-        None => {
-            eprintln!("usage: vi-compiler <file.vi>");
-            std::process::exit(1);
+    let mut input = None;
+    let mut output = None;
+    let mut args = env::args().skip(1);
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--emit" => match args.next().as_deref() {
+                Some("rust") => {}
+                Some(other) => fail(&format!(
+                    "unsupported --emit target '{other}' (only 'rust')"
+                )),
+                None => fail(USAGE),
+            },
+            "-o" => output = Some(args.next().unwrap_or_else(|| fail(USAGE))),
+            "-h" | "--help" => {
+                println!("{USAGE}");
+                return;
+            }
+            _ if input.is_none() && !arg.starts_with('-') => input = Some(arg),
+            _ => fail(USAGE),
         }
-    };
-    let src = match fs::read_to_string(&path) {
-        Ok(s) => s,
-        Err(e) => {
-            eprintln!("error reading {}: {}", path, e);
-            std::process::exit(1);
+    }
+    let path = input.unwrap_or_else(|| fail(USAGE));
+    let src =
+        fs::read_to_string(&path).unwrap_or_else(|e| fail(&format!("error reading {path}: {e}")));
+    let rust = vi_compiler::compile(&src).unwrap_or_else(|e| fail(&format!("{path}: {e}")));
+    match output {
+        Some(out) => {
+            fs::write(&out, rust).unwrap_or_else(|e| fail(&format!("error writing {out}: {e}")))
         }
-    };
-    match vi_compiler::compile_str(&src) {
-        Ok(file) => {
-            let rust_src = CodeGen::new().generate(&file);
-            println!("{}", rust_src);
-        }
-        Err(e) => {
-            eprintln!("error: {}", e);
-            std::process::exit(1);
-        }
+        None => print!("{rust}"),
     }
 }

@@ -11,13 +11,13 @@ use std::prelude::v1::*;
 /// Context in which a typed `Expr` is compiled to Rust source.
 ///
 /// This controls how `SelfProp` references are rendered:
-/// - `BuildFn`: inside `static build()` where properties are local `Signal<T>` variables.
+/// - `BuildFn`: inside a component's `new()`, where properties are local `Signal<T>` variables.
 ///   A `SelfProp("x")` dereferences the local signal with `*x.get()`.
 /// - `Reactive`: inside a `Signal::map()` closure where the closure arg shadows the
 ///   local variable — `SelfProp("x")` renders as the plain identifier `x`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum ExprCtx {
-    /// Inside `static build()` — properties are local `Signal<T>` vars; dereference with `.get()`.
+    /// Inside `new()` — properties are local `Signal<T>` vars; dereference with `.get()`.
     BuildFn,
     /// Inside a reactive `map()` closure — closure arg is already the dereferenced value.
     Reactive,
@@ -43,7 +43,7 @@ pub fn compile_expr(expr: &Expr, ctx: ExprCtx) -> String {
         Expr::Ident(name) => name.clone(),
 
         Expr::SelfProp(name) => match ctx {
-            // In build(): properties are local Signal<T> vars — deref to get the value.
+            // In new(): properties are local Signal<T> vars — deref to get the value.
             ExprCtx::BuildFn => format!("*{}.get()", name),
             // In a map closure: the closure argument already holds the dereferenced value.
             ExprCtx::Reactive => name.clone(),
@@ -237,6 +237,27 @@ pub fn eval_callback(raw: &str) -> TypedExpr {
 
 // ─── Internal helpers ─────────────────────────────────────────────────────────
 
+/// The text a `.vi` string literal stands for: `\"`, `\\`, `\n`, `\t` and
+/// `\r` are escapes; any other escaped character stands for itself.
+pub fn unescape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut chars = s.chars();
+    while let Some(c) = chars.next() {
+        if c != '\\' {
+            out.push(c);
+            continue;
+        }
+        match chars.next() {
+            Some('n') => out.push('\n'),
+            Some('t') => out.push('\t'),
+            Some('r') => out.push('\r'),
+            Some(other) => out.push(other),
+            None => out.push('\\'),
+        }
+    }
+    out
+}
+
 /// Strip surrounding `"..."` and return the inner text, or `None` if not quoted.
 fn strip_quotes(s: &str) -> Option<&str> {
     let b = s.as_bytes();
@@ -261,7 +282,7 @@ fn parse_string_content(s: &str) -> TypedExpr {
         if i + 1 < bytes.len() && bytes[i] == b'\\' && bytes[i + 1] == b'{' {
             // Flush accumulated literal
             if i > lit_start {
-                parts.push(InterpolPart::Literal(s[lit_start..i].to_string()));
+                parts.push(InterpolPart::Literal(unescape(&s[lit_start..i])));
             }
             i += 2; // skip `\{`
             let var_start = i;
@@ -275,18 +296,20 @@ fn parse_string_content(s: &str) -> TypedExpr {
             } // skip `}`
             lit_start = i;
             has_interp = true;
+        } else if bytes[i] == b'\\' {
+            i += 2; // an escape (`\\{` is a backslash, then a brace)
         } else {
             i += 1;
         }
     }
 
     if !has_interp {
-        return TypedExpr::StringLit(s.to_string());
+        return TypedExpr::StringLit(unescape(s));
     }
 
     // Flush trailing literal
     if lit_start < bytes.len() {
-        parts.push(InterpolPart::Literal(s[lit_start..].to_string()));
+        parts.push(InterpolPart::Literal(unescape(&s[lit_start..])));
     }
 
     TypedExpr::Interpolated(parts)

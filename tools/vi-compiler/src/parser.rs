@@ -3,6 +3,7 @@ use crate::ast::{
     Literal, RawExpr, UnaryOp, ViFile,
 };
 use crate::error::ParseError;
+use crate::eval::unescape;
 use crate::token::{Span, Token, TokenKind};
 use std::prelude::v1::*;
 
@@ -673,7 +674,7 @@ impl Parser {
     fn parse_string_lit(&self, content: &str, _span: Span) -> Expr {
         // Check for interpolation markers `\{`
         if !content.contains("\\{") {
-            return Expr::Literal(Literal::Str(content.to_string()));
+            return Expr::Literal(Literal::Str(unescape(content)));
         }
 
         // Split into parts: text and \{...} segments
@@ -686,7 +687,7 @@ impl Parser {
             if i + 1 < bytes.len() && bytes[i] == b'\\' && bytes[i + 1] == b'{' {
                 // Flush accumulated literal
                 if i > lit_start {
-                    parts.push(InterpPart::Lit(content[lit_start..i].to_string()));
+                    parts.push(InterpPart::Lit(unescape(&content[lit_start..i])));
                 }
                 i += 2; // skip `\{`
                 let var_start = i;
@@ -705,6 +706,8 @@ impl Parser {
                     Expr::Ident(var_name)
                 };
                 parts.push(InterpPart::Expr(Box::new(expr)));
+            } else if bytes[i] == b'\\' {
+                i += 2; // an escape (`\\{` is a backslash, then a brace)
             } else {
                 i += 1;
             }
@@ -712,12 +715,12 @@ impl Parser {
 
         // Flush trailing literal
         if lit_start < bytes.len() {
-            parts.push(InterpPart::Lit(content[lit_start..].to_string()));
+            parts.push(InterpPart::Lit(unescape(&content[lit_start..])));
         }
 
         if parts.iter().all(|p| matches!(p, InterpPart::Lit(_))) {
             // Only literal parts — no real interpolation found
-            Expr::Literal(Literal::Str(content.to_string()))
+            Expr::Literal(Literal::Str(unescape(content)))
         } else {
             Expr::Interpolated(parts)
         }

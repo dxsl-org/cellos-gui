@@ -22,6 +22,9 @@
 #![forbid(unsafe_code)]
 
 extern crate alloc;
+// `.vi` output names the crate `viui::`; vi_eject_tests compiles it in-crate.
+#[cfg(test)]
+extern crate self as viui;
 
 pub mod animation;
 pub mod app_runner;

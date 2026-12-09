@@ -14,7 +14,10 @@
 //! separate event queue or schedule the set after the current frame.
 
 extern crate alloc;
-use alloc::{rc::Rc, vec::Vec};
+use alloc::{
+    rc::{Rc, Weak},
+    vec::Vec,
+};
 use core::cell::{Cell, Ref, RefCell};
 
 // ─── SubscriptionHandle ───────────────────────────────────────────────────────
@@ -24,7 +27,8 @@ use core::cell::{Cell, Ref, RefCell};
 /// Store in a struct field for the subscription to remain active.
 pub struct SubscriptionHandle {
     // Holds external strong ref to the Rc<dyn Fn()> inside SignalInner::subs.
-    // Drop → strong_count on inner Rc falls to 1 → pruned on next notify().
+    // Drop → strong_count on inner Rc falls to 1 → pruned on the next
+    // notify() or subscribe().
     _rc: Rc<dyn Fn()>,
 }
 
@@ -51,6 +55,20 @@ impl<T: 'static> Clone for Signal<T> {
         Self {
             inner: Rc::clone(&self.inner),
         }
+    }
+}
+
+/// A `Signal` reference that does not keep the value alive: for observers
+/// stored in the signal's own subscriptions, where a strong clone would form
+/// a cycle that outlives the widget.
+pub struct WeakSignal<T: 'static> {
+    inner: Weak<SignalInner<T>>,
+}
+
+impl<T: 'static> WeakSignal<T> {
+    /// The signal, unless every `Signal` clone has been dropped.
+    pub fn upgrade(&self) -> Option<Signal<T>> {
+        self.inner.upgrade().map(|inner| Signal { inner })
     }
 }
 
@@ -83,11 +101,26 @@ impl<T: 'static> Signal<T> {
     }
 
     /// Register a callback; returns a handle that keeps the subscription alive.
+    ///
+    /// Drops the entries of dropped handles first, so a signal that is
+    /// re-subscribed on every layout but never set stays bounded.
     pub fn subscribe<F: Fn() + 'static>(&self, f: F) -> SubscriptionHandle {
         let rc: Rc<dyn Fn()> = Rc::new(f);
         let handle_rc = Rc::clone(&rc);
-        self.inner.subs.borrow_mut().push(rc);
+        let mut subs = self.inner.subs.borrow_mut();
+        // notify() walks `subs` by index; pruning under it would skip entries.
+        if !self.inner.notifying.get() {
+            subs.retain(|rc| Rc::strong_count(rc) > 1);
+        }
+        subs.push(rc);
         SubscriptionHandle { _rc: handle_rc }
+    }
+
+    /// A reference that does not keep this signal alive.
+    pub fn downgrade(&self) -> WeakSignal<T> {
+        WeakSignal {
+            inner: Rc::downgrade(&self.inner),
+        }
     }
 
     /// Derive a `Computed<U>` that updates whenever this signal changes.
@@ -95,10 +128,13 @@ impl<T: 'static> Signal<T> {
         let initial = f(&self.inner.value.borrow());
         let out = Signal::new(initial);
         let out_clone = out.clone();
-        let self_clone = self.clone();
+        // Weak: the closure lives in this signal's own subscriptions.
+        let source = self.downgrade();
         let handle = self.subscribe(move || {
-            let new_val = f(&self_clone.inner.value.borrow());
-            out_clone.set(new_val);
+            if let Some(source) = source.upgrade() {
+                let new_val = f(&source.inner.value.borrow());
+                out_clone.set(new_val);
+            }
         });
         Computed {
             signal: out,

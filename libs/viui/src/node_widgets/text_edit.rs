@@ -11,7 +11,7 @@ use crate::font_context::FontContext;
 use crate::layout::{Constraints, Point, Rect, Size};
 use crate::node::ViNode;
 use crate::render_ctx::RenderCtx;
-use crate::signal::{Signal, SubscriptionHandle};
+use crate::signal::{SubscriptionHandle, WeakSignal};
 use crate::value::Value;
 use ostd::display::linear::CONTROL_RADIUS;
 
@@ -108,19 +108,22 @@ fn refresh_caret(
 /// Refreshes the caret after the text changed. The field's size never
 /// depends on its text, so it never asks for a layout.
 struct CaretMeasure {
-    text: Signal<String>,
+    // Weak: the probe lives in this signal's subscriptions.
+    text: WeakSignal<String>,
     positions: Rc<RefCell<Vec<(usize, f32)>>>,
     cursor: Rc<Cell<usize>>,
 }
 
 impl Measure for CaretMeasure {
     fn changed(&self, font: &mut FontContext) -> bool {
-        refresh_caret(
-            &self.text.get(),
-            font,
-            &mut self.positions.borrow_mut(),
-            &self.cursor,
-        );
+        if let Some(text) = self.text.upgrade() {
+            refresh_caret(
+                &text.get(),
+                font,
+                &mut self.positions.borrow_mut(),
+                &self.cursor,
+            );
+        }
         false
     }
 }
@@ -313,7 +316,7 @@ impl ViNode for TextEdit {
     fn collect_dirty_handles(&mut self, region: DirtyRegion) -> Vec<SubscriptionHandle> {
         let bounds = self.bounds_cache.get();
         let probe: Rc<dyn Measure> = Rc::new(CaretMeasure {
-            text: self.text.clone(),
+            text: self.text.downgrade(),
             positions: self.cursor_positions.clone(),
             cursor: self.cursor_pos.clone(),
         });
@@ -330,6 +333,7 @@ mod tests {
     use crate::font_context::FontContext;
     use crate::node::send;
     use crate::node_widgets::style::test_support::{fills, lines, paint_node, strokes, text_color};
+    use crate::signal::Signal;
     use crate::theme::{ViTheme, DARK_THEME, LIGHT_THEME};
 
     #[test]

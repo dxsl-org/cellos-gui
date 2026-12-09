@@ -33,6 +33,10 @@ use crate::render_ctx::RenderCtx;
 use crate::signal::Signal;
 use crate::value::Value;
 
+/// `ui::column![..]` / `ui::row![..]` when the module is imported as
+/// `use viui::build as ui;` (as `.vi` output does).
+pub use crate::{column, row};
+
 /// Anything that can sit in a container: every widget, or an already boxed one.
 pub trait IntoNode {
     fn into_node(self) -> Box<dyn ViNode>;
@@ -141,3 +145,7 @@ pub fn canvas(paint: impl Fn(&mut RenderCtx<'_>, Rect) + 'static) -> Canvas {
 #[cfg(test)]
 #[path = "build_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "vi_eject_tests.rs"]
+mod vi_eject_tests;

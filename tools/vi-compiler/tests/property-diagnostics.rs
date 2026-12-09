@@ -43,7 +43,7 @@ fn constructor_and_builder_properties_remain_valid() {
 
     assert!(!rust.contains("unknown property"));
     assert!(rust.contains(".color(Color::rgb(0, 255, 0))"));
-    assert!(rust.contains(".item_height(20.5_f32)"));
+    assert!(rust.contains(".item_height(20.5)"));
     syn::parse_str::<syn::File>(&rust)
         .unwrap_or_else(|error| panic!("valid properties generated invalid Rust: {error}\n{rust}"));
 }
@@ -53,5 +53,5 @@ fn builder_property_is_rejected_on_the_wrong_widget() {
     let rust = generate("component Broken { Slider { value: 0.5; color: #ffffff; } }");
 
     assert!(rust.contains("unknown property 'color' on widget 'Slider'"));
-    assert!(!rust.contains("Slider::new(signal_slider_0).color("));
+    assert!(!rust.contains("ui::slider(0.5).color("));
 }

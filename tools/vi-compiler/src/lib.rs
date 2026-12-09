@@ -4,7 +4,7 @@
 //!           → [`codegen::CodeGen::generate`] → Rust source string.
 //!
 //! P03: lexer + parser producing a structural AST.
-//! P04: expression evaluator + Rust codegen from AST.
+//! P04: expression evaluator + builder-code generation from AST.
 
 pub mod ast;
 pub mod codegen;

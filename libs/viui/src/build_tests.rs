@@ -10,7 +10,7 @@ use crate::prelude::*;
 use crate::surface_renderer::ViSurfaceRenderer;
 
 /// Renders `root` once and returns the frame's bytes.
-fn frame(root: impl IntoNode) -> Vec<u8> {
+pub(super) fn frame(root: impl IntoNode) -> Vec<u8> {
     struct Capture(ViSurfaceRenderer, Rc<RefCell<Vec<u8>>>);
     impl crate::renderer::ViRenderer for Capture {
         fn render(&mut self, damage: Option<Rect>, draw: &mut dyn FnMut(&mut dyn ViCanvas)) {

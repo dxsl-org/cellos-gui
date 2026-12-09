@@ -31,8 +31,8 @@ cells/services/  compositor, activator, ocel-js, ocel-quickjs, ocel-pdf
 cells/apps/      desktop, terminal, files, ocel, chrome, fb-console, robot-dashboard
 cells/demos/     doom, tetris, tetris-c, tetris-lua, viui-demo
 cells/tests/     window-policy-probe
-tools/           vi-compiler, viui-build, vi-build, vi-build-test (standalone host
-                 workspaces, excluded from Cargo.toml)
+tools/           vi-compiler, viui-build (standalone host workspaces, excluded
+                 from Cargo.toml)
 ```
 
 ## Dependency rule

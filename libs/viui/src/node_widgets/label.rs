@@ -8,7 +8,7 @@ use crate::font_context::FontContext;
 use crate::layout::{Constraints, Rect, Size};
 use crate::node::ViNode;
 use crate::render_ctx::RenderCtx;
-use crate::signal::{Signal, SubscriptionHandle};
+use crate::signal::{SubscriptionHandle, WeakSignal};
 use crate::value::Value;
 
 extern crate alloc;
@@ -18,7 +18,8 @@ use core::cell::Cell;
 /// Re-measures a text signal after it changed; reports a layout only when the
 /// text asks for a different size than the last layout gave it.
 struct TextMeasure {
-    text: Signal<String>,
+    // Weak: the probe lives in this signal's subscriptions.
+    text: WeakSignal<String>,
     laid_out: Rc<Cell<Size>>,
 }
 
@@ -33,7 +34,9 @@ impl TextMeasure {
 
 impl Measure for TextMeasure {
     fn changed(&self, font: &mut FontContext) -> bool {
-        Self::desired(&self.text.get(), font) != self.laid_out.get()
+        self.text
+            .upgrade()
+            .is_some_and(|text| Self::desired(&text.get(), font) != self.laid_out.get())
     }
 }
 
@@ -92,7 +95,7 @@ impl ViNode for Label {
     fn collect_dirty_handles(&mut self, region: DirtyRegion) -> Vec<SubscriptionHandle> {
         let rect = self.bounds;
         let probe: Rc<dyn Measure> = Rc::new(TextMeasure {
-            text: self.text.clone(),
+            text: self.text.downgrade(),
             laid_out: self.laid_out.clone(),
         });
         let h = self.text.subscribe(move || {
@@ -146,5 +149,21 @@ mod tests {
         text.set(alloc::string::String::from("ready"));
 
         assert_eq!(dirty.borrow_mut().take(), Some(label.bounds()));
+    }
+
+    #[test]
+    fn a_dropped_label_frees_its_text_signal() {
+        let text = Signal::new(alloc::string::String::from("SENSORS"));
+        let weak = text.downgrade();
+        let mut label = Label::new(text);
+        let dirty = Rc::new(RefCell::new(DirtyRect::new()));
+        // Each relayout re-subscribes a measure probe to the label's own text.
+        for _ in 0..3 {
+            drop(label.collect_dirty_handles(Rc::clone(&dirty)));
+        }
+        let handles = label.collect_dirty_handles(Rc::clone(&dirty));
+        drop(handles);
+        drop(label);
+        assert!(weak.upgrade().is_none(), "probe kept the signal alive");
     }
 }

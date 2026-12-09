@@ -3,12 +3,12 @@ use proc_macro::{TokenStream, TokenTree};
 /// Inline `.vi` DSL component declaration.
 ///
 /// Accepts a raw string literal containing ViUI v2 `.vi` syntax and expands
-/// it to the equivalent Rust struct + `impl` block — identical output to what
-/// `viui-build` generates via `build.rs` + `include!()`.
+/// it to builder code (`pub struct`, `new()`, `impl IntoNode`) — identical
+/// output to what `viui-build` generates via `build.rs` + `include!()`.
 ///
 /// # Requirements
-/// The calling crate must have `extern crate alloc` in scope; the generated
-/// code uses `alloc::format!` and `alloc::vec!`.
+/// The calling crate must have `extern crate alloc` in scope and depend on
+/// `viui`; the generated code uses `alloc::` paths and `viui::build`.
 ///
 /// # Example
 /// ```ignore
@@ -24,7 +24,8 @@ use proc_macro::{TokenStream, TokenTree};
 /// }
 /// "#);
 ///
-/// let (state, ui) = Counter::build();
+/// let counter = Counter::new(); // `counter.count` is the shared signal
+/// let root = counter.into_node();
 /// ```
 ///
 /// # String interpolation

@@ -5,7 +5,6 @@
 extern crate alloc;
 extern crate ostd;
 
-use alloc::boxed::Box;
 use display_proto::PixelFormat;
 use ostd::{
     display::{linear::icons::LineIcon, wait_for_compositor, ViSurface},
@@ -13,6 +12,7 @@ use ostd::{
     task::yield_now,
 };
 use viui::{
+    build::IntoNode,
     event::{Event, KeyCode},
     input_bridge::collect_input_events,
     managed_surface::{ClosePolicy, ManagedSurfaceApp, ManagedTick},
@@ -68,15 +68,14 @@ fn cell_main() {
     }
     surface.move_to(SURFACE_X, SURFACE_Y);
 
-    // Keep generated state alive so its signal subscriptions serve the live tree.
-    let (counter_state, counter_root) = Counter::build();
-    let count_for_log = counter_state.count.clone();
-    let _count_log = counter_state.count.subscribe(move || {
+    let counter = Counter::new();
+    let count_for_log = counter.count.clone();
+    let _count_log = counter.count.subscribe(move || {
         let count = *count_for_log.get();
         ostd::io::println(&alloc::format!("[viui-demo] count={count}"));
     });
     let mut ready = false;
-    let mut app = ManagedSurfaceApp::new(Box::new(counter_root), surface);
+    let mut app = ManagedSurfaceApp::new(counter.into_node(), surface);
     app.set_close_policy(ClosePolicy::Accept);
 
     loop {

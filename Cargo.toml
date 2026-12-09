@@ -20,8 +20,6 @@ resolver = "2"
 exclude = [
     "tools/vi-compiler",
     "tools/viui-build",
-    "tools/vi-build",
-    "tools/vi-build-test",
 ]
 members = [
     # Toolkit and GUI-only protocol crates

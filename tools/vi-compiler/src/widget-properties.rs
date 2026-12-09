@@ -26,8 +26,7 @@ pub(crate) fn supported_properties(widget: &str) -> Option<&'static [&'static st
             "justify",
         ]),
         "Space" => Some(&["width", "height"]),
-        "Dialog" => Some(&["title", "message"]),
-        "DropDown" | "Dropdown" => Some(&["selected"]),
+        "Canvas" => Some(&["paint", "width", "height", "redraw"]),
         _ => None,
     }
 }
