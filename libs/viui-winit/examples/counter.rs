@@ -1,15 +1,33 @@
-//! The Cellos `viui-demo` counter (same `.vi` source) above a Markdown pane,
-//! in a desktop window: `cargo run --example counter`.
+//! The Cellos `viui-demo` counter (the same `.vi` markup, here inline through
+//! `vi_design!`) above a Markdown pane: `cargo run --example counter`.
 
 extern crate alloc;
 
 use viui::prelude::*;
+use viui::vi_design;
 
-include!(concat!(env!("OUT_DIR"), "/counter.rs"));
+vi_design!(
+    r#"
+component Counter {
+    in-out property <int> count: 0;
+
+    VerticalLayout {
+        padding: 16px;
+        spacing: 8px;
+
+        Text { text: "Count: \{count}"; }
+        Button {
+            text: "Increment";
+            clicked => { count += 1; }
+        }
+    }
+}
+"#
+);
 
 const NOTES: &str = "# viUI on the desktop\n\n\
-The counter above is compiled from `counter.vi`, the same file the \
-Cellos demo cell uses. This pane is **Markdown**.\n\n\
+The counter above is `.vi` markup, the same as the Cellos demo cell's. \
+This pane is **Markdown**.\n\n\
 - winit owns the window and the event loop\n\
 - softbuffer presents the CPU frame\n";
 

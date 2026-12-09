@@ -1,10 +1,12 @@
 # Build artifacts (the image scripts build into the core's target/ instead)
 /target
 target/
-# Only the workspace lockfile is tracked; the standalone tools under tools/ pin
-# nothing (each is its own [workspace] root, built on demand).
+# Only the workspace lockfile and viui-winit's are tracked: CI builds
+# viui-winit with --locked (winit/softbuffer trees are pinned). The standalone
+# tools under tools/ pin nothing (each is its own [workspace] root).
 Cargo.lock
 !/Cargo.lock
+!/libs/viui-winit/Cargo.lock
 
 # Disassembly / scratch dumps (tetris-c's boot.asm is a local build input)
 *.asm

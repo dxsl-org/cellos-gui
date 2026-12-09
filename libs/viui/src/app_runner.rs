@@ -230,6 +230,20 @@ impl ViApp {
         Rc::clone(&self.action_queue)
     }
 
+    /// Use `queue` (from `overlay::new_action_queue`) as this app's action
+    /// queue, so a tree built before the app (e.g. with a `dropdown`) can
+    /// already hold it.
+    pub fn with_action_queue(mut self, queue: OverlayActionQueue) -> Self {
+        self.action_queue = queue;
+        self
+    }
+
+    /// Whether ticks must keep coming without input: an animation is
+    /// registered or a toast is counting down.
+    pub fn has_timers(&self) -> bool {
+        !self.animations.is_empty() || !self.toast_entries.is_empty()
+    }
+
     /// Push a widget as a blocking or non-blocking overlay.
     ///
     /// `blocking = true` — modal: all input is consumed by the overlay, the
@@ -468,7 +482,10 @@ impl ViApp {
         // Platforms that send hardware repeat events (a `Repeated` key state)
         // already inject repeats through their adapter, so this path fires only when
         // held_ms crosses the thresholds without hardware-repeat interruption.
-        if dt_ms > 0 {
+        // A tick that delivers the press itself starts the hold: its `dt` is time
+        // spent before the press (an idle wait), not time the key was held.
+        let pressed_now = events.iter().any(|e| matches!(e, Event::KeyPress { .. }));
+        if dt_ms > 0 && !pressed_now {
             if let Some(key) = self.key_repeat.held_key {
                 self.key_repeat.held_ms += dt_ms as u64;
                 self.key_repeat.since_last_ms += dt_ms as u64;
@@ -715,7 +732,7 @@ mod tests {
     use core::cell::Cell;
 
     use crate::dirty::DirtyRegion;
-    use crate::event::{Event, EventCx};
+    use crate::event::{Event, EventCx, KeyCode, Modifiers};
     use crate::layout::{Constraints, Point, Rect, Size};
     use crate::node::ViNode;
     use crate::render_ctx::RenderCtx;
@@ -814,6 +831,22 @@ mod tests {
             Box::new(ProbeNode::new(signal, stats, reaction)),
             Box::new(TargetRenderer::new(BufferTarget::new(32, 24))),
         )
+    }
+
+    #[test]
+    fn a_press_after_an_idle_wait_is_not_repeated_in_the_same_tick() {
+        let stats = stats();
+        let mut app = app_with_probe(Signal::new(0), stats.clone(), Reaction::Consume);
+        app.tick(&[]);
+        let press = Event::KeyPress {
+            key: KeyCode::Backspace,
+            modifiers: Modifiers::default(),
+        };
+        app.tick_with_dt(&[press], 900);
+        assert_eq!(stats.events.get(), 1, "the press alone, no software repeat");
+        // Still held 600 ms later: past the repeat delay, so one repeat fires.
+        app.tick_with_dt(&[], 600);
+        assert_eq!(stats.events.get(), 2);
     }
 
     #[test]

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 //! winit input → `viui::event::Event`, with the same conventions as the Cellos
 //! adapter: a pressed key yields `KeyPress` for named keys plus `Char` for
-//! typed text (not while Ctrl or Alt is held); pointer events carry the last
-//! cursor position.
+//! typed text; pointer events carry the last cursor position. Text typed with
+//! Ctrl alone is a shortcut and dropped; Ctrl+Alt (Windows AltGr) and Alt
+//! (macOS Option) still type characters such as `@` or `{`.
 
 use viui::event::{Event, KeyCode, Modifiers, MouseButton};
 use viui::layout::Point;
@@ -39,7 +40,7 @@ pub fn key(key: &Key, state: ElementState, text: Option<&str>, mods: Modifiers) 
                 })
                 .into_iter()
                 .collect();
-            if !mods.ctrl && !mods.alt {
+            if !(mods.ctrl && !mods.alt) {
                 let typed = text.unwrap_or_default().chars().filter(|c| !c.is_control());
                 events.extend(typed.map(Event::Char));
             }

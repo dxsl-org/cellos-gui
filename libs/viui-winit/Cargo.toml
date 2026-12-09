@@ -16,5 +16,3 @@ viui-fonts = { path = "../viui-fonts", version = "0.1.0" }
 winit = "0.30"
 softbuffer = "0.4"
 
-[build-dependencies]
-viui-build = { path = "../../tools/viui-build", version = "0.1.0" }

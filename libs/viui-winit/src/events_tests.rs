@@ -47,13 +47,24 @@ fn named_keys_press_and_release() {
 }
 
 #[test]
-fn typed_text_becomes_chars_except_under_ctrl_or_alt() {
+fn typed_text_becomes_chars_except_ctrl_shortcuts() {
     let a = Key::Character(SmolStr::new("ế"));
     assert_eq!(chars(&key(&a, ElementState::Pressed, Some("ế"), NONE)), "ế");
     let ctrl = Modifiers { ctrl: true, ..NONE };
     assert!(key(&a, ElementState::Pressed, Some("ế"), ctrl).is_empty());
+    // macOS Option and Windows AltGr (Ctrl+Alt) compose characters.
+    let at = Key::Character(SmolStr::new("@"));
     let alt = Modifiers { alt: true, ..NONE };
-    assert!(key(&a, ElementState::Pressed, Some("ế"), alt).is_empty());
+    assert_eq!(chars(&key(&at, ElementState::Pressed, Some("@"), alt)), "@");
+    let altgr = Modifiers {
+        ctrl: true,
+        alt: true,
+        ..NONE
+    };
+    assert_eq!(
+        chars(&key(&at, ElementState::Pressed, Some("@"), altgr)),
+        "@"
+    );
     let shift = Modifiers {
         shift: true,
         ..NONE

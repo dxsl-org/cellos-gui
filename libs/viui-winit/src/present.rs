@@ -2,9 +2,11 @@
 //! Copies viUI's back buffer to the window through softbuffer.
 //!
 //! viUI repaints only dirty regions, so it needs a buffer that keeps the last
-//! frame; softbuffer's buffers may not (`Buffer::age() == 0`). viUI therefore
-//! draws into its own `BufferTarget` and only the damaged rows are copied
-//! out, converting BGRA bytes to softbuffer's `0RGB` words.
+//! frame; softbuffer's may not. viUI therefore draws into its own
+//! `BufferTarget`. Only a buffer that holds exactly the previous frame
+//! (`Buffer::age() == 1`) gets just the damaged rows; any other age (0 =
+//! undefined, 2+ = an older frame, e.g. Wayland double buffering) gets the
+//! whole frame. Pixels go out as softbuffer's `0RGB` words.
 
 use std::num::NonZeroU32;
 use std::rc::Rc;
@@ -48,15 +50,25 @@ impl Presenter {
         true
     }
 
-    /// Show what viUI damaged since the last call (all of it on a fresh buffer).
+    /// Show what viUI damaged since the last call; nothing when it damaged nothing.
     pub fn present(&mut self) -> Result<(), softbuffer::SoftBufferError> {
-        let mut back = self.back.borrow_mut();
-        let Some(damage) = back.take_damage() else {
-            return Ok(());
-        };
+        let damage = self.back.borrow_mut().take_damage();
+        match damage {
+            Some(rect) => self.copy_out(Some(rect)),
+            None => Ok(()),
+        }
+    }
+
+    /// Show the whole back buffer again (the window system lost the contents,
+    /// e.g. an X11 expose), plus anything damaged meanwhile.
+    pub fn present_all(&mut self) -> Result<(), softbuffer::SoftBufferError> {
+        self.back.borrow_mut().take_damage();
+        self.copy_out(None)
+    }
+
+    fn copy_out(&mut self, damage: Option<PixelRect>) -> Result<(), softbuffer::SoftBufferError> {
         let (width, height) = self.size;
-        let (w, h) = (NonZeroU32::new(width), NonZeroU32::new(height));
-        let (Some(w), Some(h)) = (w, h) else {
+        let (Some(w), Some(h)) = (NonZeroU32::new(width), NonZeroU32::new(height)) else {
             return Ok(());
         };
         self.surface.resize(w, h)?;
@@ -67,8 +79,11 @@ impl Presenter {
             w: width,
             h: height,
         };
-        let rect = if buffer.age() == 0 { full } else { damage };
-        copy_rect(back.pixels(), &mut buffer, width, rect);
+        let rect = match damage {
+            Some(rect) if buffer.age() == 1 => rect,
+            _ => full,
+        };
+        copy_rect(self.back.borrow().pixels(), &mut buffer, width, rect);
         buffer.present_with_damage(&[softbuffer::Rect {
             x: rect.x.max(0) as u32,
             y: rect.y.max(0) as u32,
