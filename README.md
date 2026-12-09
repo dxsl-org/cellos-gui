@@ -26,7 +26,8 @@ skip the graphical cells.
 ## Layout
 
 ```text
-libs/            viui, viui-raster, viui-text, viui-fonts, viui-cellos, viui-macros, dom-arena,
+libs/            viui, viui-raster, viui-text, viui-fonts, viui-cellos, viui-winit (desktop,
+                 own std workspace), viui-macros, dom-arena,
                  ocel-pdf-proto, ocel-service-proto
 cells/services/  compositor, activator, ocel-js, ocel-quickjs, ocel-pdf
 cells/apps/      desktop, terminal, files, ocel, chrome, fb-console, robot-dashboard
