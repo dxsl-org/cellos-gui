@@ -54,8 +54,8 @@ window and runs until it closes. `run_app` lets the app build its `ViApp`,
 for a shared action queue, animations, toasts or its own theme.
 
 Frames are drawn on the CPU, and only the damaged region is copied to the
-window. Layout is in physical pixels; the default font size is set from the
-DPI scale when the window opens.
+window. Layout is in physical pixels; `run` sizes the default font from the
+DPI scale, and again when the scale changes.
 
 ## Licenses
 

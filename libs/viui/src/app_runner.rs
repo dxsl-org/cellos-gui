@@ -287,11 +287,17 @@ impl ViApp {
     /// `size_px`: default text height in pixels.
     /// Returns `self` unchanged when the font bytes are invalid.
     pub fn with_font(mut self, font_bytes: &[u8], size_px: f32) -> Self {
+        self.set_font(font_bytes, size_px);
+        self
+    }
+
+    /// Replace the default font (e.g. after a DPI change); the next tick lays
+    /// out and repaints everything. Invalid bytes keep the current font.
+    pub fn set_font(&mut self, font_bytes: &[u8], size_px: f32) {
         if let Some(ctx) = FontContext::with_font(font_bytes, size_px) {
             self.font_ctx = ctx;
             self.layout_dirty = true;
         }
-        self
     }
 
     /// Draw with `theme` instead of the system theme. The next frame will

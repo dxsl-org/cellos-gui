@@ -86,3 +86,23 @@ fn a_computed_label_keeps_following_its_source() {
     count.set(2);
     assert_eq!(&*label.text.get(), "2 items");
 }
+
+#[test]
+fn a_flex_row_gives_a_growing_pane_room_beside_a_boxed_column() {
+    // A `.vi` component's `into_node()` is a `Box<dyn ViNode>`; a column fills
+    // the width it is offered, so the pane beside it needs `flex_child`.
+    let side = || crate::column![text("A")].into_node();
+    let with_pane = flex_row()
+        .child(side())
+        .flex_child(scroll(markdown("Hello")), 1.0);
+    assert_ne!(frame(with_pane), frame(flex_row().child(side())));
+}
+
+#[test]
+fn a_row_in_a_column_is_as_tall_as_its_content() {
+    // The widget below a one-line row sits where it would below the line itself.
+    assert_eq!(
+        frame(crate::column![crate::row![text("a")], text("below")]),
+        frame(crate::column![text("a"), text("below")])
+    );
+}

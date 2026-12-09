@@ -8,8 +8,8 @@
 //! viui_winit::run("Hello", (480, 320), || text("Hello from viUI").into_node()).unwrap();
 //! ```
 //!
-//! Layout is in physical pixels. [`run`] sets the default font size from the
-//! window's DPI scale when the window opens; a later scale change keeps it.
+//! Layout is in physical pixels. [`run`] sizes the default font from the
+//! window's DPI scale, and again when the scale changes.
 
 mod app;
 pub mod events;
@@ -35,9 +35,13 @@ pub fn run<F>(title: &str, size: (u32, u32), root: F) -> Result<(), String>
 where
     F: FnOnce() -> Box<dyn ViNode> + 'static,
 {
-    run_app(title, size, move |renderer, scale| {
+    let make = move |renderer, scale| {
         ViApp::new(root(), renderer).with_font(viui_fonts::INTER_REGULAR, TEXT_PX * scale)
-    })
+    };
+    let rescale = |app: &mut ViApp, scale: f32| {
+        app.set_font(viui_fonts::INTER_REGULAR, TEXT_PX * scale);
+    };
+    start(title, size, Box::new(make), Some(Box::new(rescale)))
 }
 
 /// Like [`run`], but `make` builds the `ViApp` itself from the window's
@@ -48,12 +52,21 @@ pub fn run_app<F>(title: &str, size: (u32, u32), make: F) -> Result<(), String>
 where
     F: FnOnce(Box<dyn ViRenderer>, f32) -> ViApp + 'static,
 {
+    start(title, size, Box::new(make), None)
+}
+
+fn start(
+    title: &str,
+    size: (u32, u32),
+    make: Box<app::MakeApp>,
+    rescale: Option<Box<app::Rescale>>,
+) -> Result<(), String> {
     let event_loop = EventLoop::new().map_err(|e| format!("event loop: {e}"))?;
     event_loop.set_control_flow(ControlFlow::Wait);
     let attributes = Window::default_attributes()
         .with_title(title)
         .with_inner_size(LogicalSize::new(size.0, size.1));
-    let mut app = app::App::new(attributes, Box::new(make));
+    let mut app = app::App::new(attributes, make, rescale);
     event_loop
         .run_app(&mut app)
         .map_err(|e| format!("event loop: {e}"))?;

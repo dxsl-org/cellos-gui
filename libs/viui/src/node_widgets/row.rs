@@ -54,6 +54,7 @@ impl ViNode for Row {
         let y = constraints.origin.y + pad;
         let inner_h = (constraints.max.h - 2.0 * pad).max(0.0);
         let mut used_w = pad;
+        let mut content_h = 0.0f32;
 
         for child in &mut self.children {
             let avail_w = (constraints.max.w - used_w - pad).max(0.0);
@@ -69,6 +70,7 @@ impl ViNode for Row {
             );
             x += child_size.w + sp;
             used_w += child_size.w + sp;
+            content_h = content_h.max(child_size.h);
         }
 
         if !self.children.is_empty() {
@@ -76,9 +78,11 @@ impl ViNode for Row {
         }
         used_w += pad;
 
+        // As tall as the tallest child, so widgets below it in a column keep
+        // their room; a filling child still fills.
         let size = constraints.constrain(Size {
             w: used_w,
-            h: constraints.max.h,
+            h: content_h + 2.0 * pad,
         });
         self.bounds = Rect::from_origin_size(constraints.origin, size);
         size

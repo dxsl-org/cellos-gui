@@ -31,10 +31,13 @@ use crate::present::Presenter;
 const FRAME: Duration = Duration::from_millis(16);
 
 pub type MakeApp = dyn FnOnce(Box<dyn ViRenderer>, f32) -> ViApp;
+/// Applied to the app when the window's DPI scale changes.
+pub type Rescale = dyn Fn(&mut ViApp, f32);
 
 pub struct App {
     attributes: WindowAttributes,
     make: Option<Box<MakeApp>>,
+    rescale: Option<Box<Rescale>>,
     running: Option<Running>,
     pub error: Option<String>,
 }
@@ -53,10 +56,15 @@ struct Running {
 }
 
 impl App {
-    pub fn new(attributes: WindowAttributes, make: Box<MakeApp>) -> Self {
+    pub fn new(
+        attributes: WindowAttributes,
+        make: Box<MakeApp>,
+        rescale: Option<Box<Rescale>>,
+    ) -> Self {
         Self {
             attributes,
             make: Some(make),
+            rescale,
             running: None,
             error: None,
         }
@@ -152,6 +160,12 @@ impl ApplicationHandler for App {
             WindowEvent::Resized(size) => {
                 if run.presenter.resize(size.width, size.height) {
                     run.app.mark_dirty();
+                    run.redraw();
+                }
+            }
+            WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
+                if let Some(rescale) = &self.rescale {
+                    rescale(&mut run.app, scale_factor as f32);
                     run.redraw();
                 }
             }

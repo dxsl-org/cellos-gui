@@ -54,6 +54,7 @@ impl ViNode for Column {
         let x = constraints.origin.x + pad;
         let inner_w = (constraints.max.w - 2.0 * pad).max(0.0);
         let mut used_h = pad;
+        let mut content_w = 0.0f32;
 
         for child in &mut self.children {
             let avail_h = (constraints.max.h - used_h - pad).max(0.0);
@@ -69,6 +70,7 @@ impl ViNode for Column {
             );
             y += child_size.h + sp;
             used_h += child_size.h + sp;
+            content_w = content_w.max(child_size.w);
         }
 
         if !self.children.is_empty() {
@@ -76,8 +78,10 @@ impl ViNode for Column {
         }
         used_h += pad;
 
+        // As wide as the widest child: a column of fixed-size widgets leaves
+        // the rest of a row to its siblings; a filling child still fills.
         let size = constraints.constrain(Size {
-            w: constraints.max.w,
+            w: content_w + 2.0 * pad,
             h: used_h,
         });
         self.bounds = Rect::from_origin_size(constraints.origin, size);

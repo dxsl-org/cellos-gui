@@ -19,6 +19,7 @@ extern crate alloc;
 use alloc::{boxed::Box, rc::Rc, vec, vec::Vec};
 use core::cell::Cell;
 
+use crate::build::IntoNode;
 use crate::dirty::DirtyRegion;
 use crate::event::{Event, EventCx};
 use crate::layout::{Constraints, Point, Rect, Size};
@@ -121,9 +122,9 @@ pub struct FlexItem {
 
 impl FlexItem {
     /// Create a fixed-size item with default shrink/min/max/align.
-    pub fn fixed(node: impl ViNode + 'static) -> Self {
+    pub fn fixed(node: impl IntoNode) -> Self {
         Self {
-            node: Box::new(node),
+            node: node.into_node(),
             flex_grow: 0.0,
             flex_shrink: 1.0,
             min_size: 0.0,
@@ -133,9 +134,9 @@ impl FlexItem {
     }
 
     /// Create a flex item with grow weight and default shrink/min/max/align.
-    pub fn grow(node: impl ViNode + 'static, grow: f32) -> Self {
+    pub fn grow(node: impl IntoNode, grow: f32) -> Self {
         Self {
-            node: Box::new(node),
+            node: node.into_node(),
             flex_grow: grow.max(0.0),
             flex_shrink: 1.0,
             min_size: 0.0,
@@ -278,9 +279,9 @@ impl FlexBox {
     }
 
     /// Add a fixed-size child (`flex_grow = 0.0`).
-    pub fn child(mut self, node: impl ViNode + 'static) -> Self {
+    pub fn child(mut self, node: impl IntoNode) -> Self {
         self.children.push(FlexItem {
-            node: Box::new(node),
+            node: node.into_node(),
             flex_grow: 0.0,
             flex_shrink: 1.0,
             min_size: 0.0,
@@ -291,9 +292,9 @@ impl FlexBox {
     }
 
     /// Add a flex child with a proportional grow weight.
-    pub fn flex_child(mut self, node: impl ViNode + 'static, grow: f32) -> Self {
+    pub fn flex_child(mut self, node: impl IntoNode, grow: f32) -> Self {
         self.children.push(FlexItem {
-            node: Box::new(node),
+            node: node.into_node(),
             flex_grow: grow.max(0.0),
             flex_shrink: 1.0,
             min_size: 0.0,
@@ -304,9 +305,9 @@ impl FlexBox {
     }
 
     /// Add a flex child with a grow weight and a minimum main-axis size.
-    pub fn min_child(mut self, node: impl ViNode + 'static, grow: f32, min: f32) -> Self {
+    pub fn min_child(mut self, node: impl IntoNode, grow: f32, min: f32) -> Self {
         self.children.push(FlexItem {
-            node: Box::new(node),
+            node: node.into_node(),
             flex_grow: grow.max(0.0),
             flex_shrink: 1.0,
             min_size: min,

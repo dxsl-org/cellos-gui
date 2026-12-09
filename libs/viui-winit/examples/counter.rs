@@ -1,5 +1,5 @@
 //! The Cellos `viui-demo` counter (the same `.vi` markup, here inline through
-//! `vi_design!`) above a Markdown pane: `cargo run --example counter`.
+//! `vi_design!`) beside a Markdown pane: `cargo run --example counter`.
 
 extern crate alloc;
 
@@ -26,15 +26,15 @@ component Counter {
 );
 
 const NOTES: &str = "# viUI on the desktop\n\n\
-The counter above is `.vi` markup, the same as the Cellos demo cell's. \
+The counter on the left is `.vi` markup, the same as the Cellos demo cell's. \
 This pane is **Markdown**.\n\n\
 - winit owns the window and the event loop\n\
 - softbuffer presents the CPU frame\n";
 
 fn main() {
     let result = viui_winit::run("viUI counter", (720, 360), || {
-        viui::column![Counter::new(), markdown(NOTES)]
-            .spacing(8.0)
+        viui::row![Counter::new(), scroll(markdown(NOTES))]
+            .spacing(16.0)
             .into_node()
     });
     if let Err(error) = result {
