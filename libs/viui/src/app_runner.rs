@@ -181,10 +181,6 @@ pub struct ViApp {
     key_repeat: KeyRepeatState,
     /// Tab-order focus state. Rebuilt after every layout pass.
     focus: FocusState,
-    /// Last known mouse position, updated on every MouseMove.
-    /// Injected into MousePress/MouseRelease events whose pos is (0,0) because
-    /// the input service encodes button events without position (caller must track).
-    mouse_pos: crate::layout::Point,
     /// Stack of overlay widgets (dialogs, drop-down popups). Rendered and
     /// dispatched on top of `root`; topmost entry wins events first.
     overlays: Vec<OverlayEntry>,
@@ -213,7 +209,6 @@ impl ViApp {
             theme_serial: crate::theme::system_serial(),
             key_repeat: KeyRepeatState::new(),
             focus: FocusState::new(),
-            mouse_pos: crate::layout::Point::new(0.0, 0.0),
             overlays: Vec::new(),
             action_queue: new_action_queue(),
             toast_entries: VecDeque::new(),
@@ -238,10 +233,10 @@ impl ViApp {
         self
     }
 
-    /// Whether ticks must keep coming without input: an animation is
-    /// registered or a toast is counting down.
+    /// Whether ticks must keep coming without input: an animation is running
+    /// or a toast is counting down. Idle animations do not count.
     pub fn has_timers(&self) -> bool {
-        !self.animations.is_empty() || !self.toast_entries.is_empty()
+        self.animations.iter().any(|anim| anim.is_active()) || !self.toast_entries.is_empty()
     }
 
     /// Push a widget as a blocking or non-blocking overlay.
@@ -392,43 +387,7 @@ impl ViApp {
                 continue;
             }
 
-            // Track mouse position for button-event injection.
-            // The platform adapter (Cellos: `viui_cellos::input`) sets pos=(0,0) because the
-            // input service encodes button events without coordinates — we inject the last
-            // known position here so hit-testing in Button/Slider works correctly.
-            if let Event::MouseMove { pos } = e {
-                self.mouse_pos = *pos;
-            }
-
-            // Patch mouse events that arrive with pos=(0,0) — substitute the last
-            // tracked position so widget hit-testing is correct.
-            // The platform adapter (Cellos: `viui_cellos::input`) sets pos=(0,0) on buttons and
-            // scrolls because the input service encodes those events without coordinates.
-            let patched;
-            let ev: &Event = match e {
-                Event::MousePress { pos, button } if pos.x == 0.0 && pos.y == 0.0 => {
-                    patched = Event::MousePress {
-                        pos: self.mouse_pos,
-                        button: *button,
-                    };
-                    &patched
-                }
-                Event::MouseRelease { pos, button } if pos.x == 0.0 && pos.y == 0.0 => {
-                    patched = Event::MouseRelease {
-                        pos: self.mouse_pos,
-                        button: *button,
-                    };
-                    &patched
-                }
-                Event::Scroll { pos, delta_y } if pos.x == 0.0 && pos.y == 0.0 => {
-                    patched = Event::Scroll {
-                        pos: self.mouse_pos,
-                        delta_y: *delta_y,
-                    };
-                    &patched
-                }
-                other => other,
-            };
+            let ev = e;
 
             if let Event::MousePress {
                 pos,
@@ -455,32 +414,28 @@ impl ViApp {
                 _ => {}
             }
 
-            // Route event: topmost overlay wins, then falls through if non-blocking.
-            // Snapshot overlay metadata before the mutable borrow for event().
-            let overlay_meta = self
-                .overlays
-                .last()
-                .map(|t| (t.blocking, t.dismiss_outside, t.widget.bounds()));
-
-            self.dispatch(ev);
-
-            // Enforce dismiss_outside: if the topmost non-blocking overlay has
-            // dismiss_outside=true and a press/touch landed outside its bounds,
-            // pop it now. The popup's own event() intentionally returns false for
-            // outside clicks (it cannot pop itself during the borrow), so this is
-            // the only place the dismiss is enforced.
-            if let Some((blocking, dismiss_outside, overlay_bounds)) = overlay_meta {
-                if !blocking && dismiss_outside {
-                    let outside_press = match ev {
-                        Event::MousePress { pos, .. } => !overlay_bounds.contains(*pos),
-                        Event::TouchBegin { pos, .. } => !overlay_bounds.contains(*pos),
+            // A press outside the topmost dismissable (non-blocking) overlay closes
+            // it *before* the press is routed, so the press reaches what is under
+            // it: clicking another dropdown's trigger opens that one instead of
+            // its push being undone by a later pop. The popup's own event()
+            // ignores outside presses; this is the only place they dismiss it.
+            if self.overlays.last().is_some_and(|top| {
+                !top.blocking && top.dismiss_outside && {
+                    let bounds = top.widget.bounds();
+                    match ev {
+                        Event::MousePress { pos, .. } | Event::TouchBegin { pos, .. } => {
+                            !bounds.contains(*pos)
+                        }
                         _ => false,
-                    };
-                    if outside_press {
-                        self.action_queue.borrow_mut().push(OverlayAction::Pop);
                     }
                 }
+            }) {
+                self.overlays.pop();
+                self.layout_dirty = true;
             }
+
+            // Route event: topmost overlay wins, then falls through if non-blocking.
+            self.dispatch(ev);
         }
 
         // ── Software key-repeat injection ─────────────────────────────────────
@@ -837,6 +792,58 @@ mod tests {
             Box::new(ProbeNode::new(signal, stats, reaction)),
             Box::new(TargetRenderer::new(BufferTarget::new(32, 24))),
         )
+    }
+
+    #[test]
+    fn a_press_on_another_dropdown_opens_it_instead_of_reselecting_the_first() {
+        use crate::build::{dropdown, IntoNode};
+        use alloc::string::String;
+        let queue = crate::overlay::new_action_queue();
+        let items = || alloc::vec![String::from("one"), String::from("two")];
+        let (a, b) = (
+            Signal::new(String::from("one")),
+            Signal::new(String::from("one")),
+        );
+        let root = crate::row![
+            dropdown(a.clone(), items(), queue.clone()),
+            dropdown(b.clone(), items(), queue.clone())
+        ];
+        let mut app = ViApp::new(
+            root.into_node(),
+            Box::new(TargetRenderer::new(BufferTarget::new(500, 300))),
+        )
+        .with_action_queue(queue);
+        let click = |app: &mut ViApp, x: f32, y: f32| {
+            let pos = Point::new(x, y);
+            let button = crate::event::MouseButton::Left;
+            app.tick(&[
+                Event::MousePress { pos, button },
+                Event::MouseRelease { pos, button },
+            ]);
+            app.tick(&[]);
+        };
+        app.tick(&[]);
+        click(&mut app, 10.0, 10.0); // open A
+        click(&mut app, 210.0, 10.0); // B's trigger: closes A, opens B
+        click(&mut app, 250.0, 89.0); // B's second row
+        assert_eq!(&*b.get(), "two");
+        assert_eq!(&*a.get(), "one");
+    }
+
+    #[test]
+    fn timers_end_when_the_animation_does() {
+        let mut app = app_with_probe(Signal::new(0), stats(), Reaction::Ignore);
+        let anim = crate::animation::AnimatedSignal::new(0.0);
+        app.add_animation(Box::new(anim.clone()));
+        assert!(!app.has_timers(), "an idle animation needs no ticks");
+        anim.animate_to(1.0, 100);
+        assert!(app.has_timers());
+        app.tick_with_dt(&[], 100);
+        assert!(
+            !app.has_timers(),
+            "a finished animation lets the loop sleep"
+        );
+        assert_eq!(*anim.signal().get(), 1.0);
     }
 
     #[test]

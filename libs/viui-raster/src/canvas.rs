@@ -63,8 +63,14 @@ impl<'a> Canvas<'a> {
 
     /// 1px Bresenham segment, both endpoints inclusive.
     pub fn line(&mut self, x0: i32, y0: i32, x1: i32, y1: i32, color: Bgra) {
-        let (mut x, mut y) = (i64::from(x0), i64::from(y0));
-        let (x1, y1) = (i64::from(x1), i64::from(y1));
+        let Some(((mut x, mut y), (x1, y1))) = super::clip_segment(
+            (i64::from(x0), i64::from(y0)),
+            (i64::from(x1), i64::from(y1)),
+            (self.x0, self.y0),
+            (self.x1 - 1, self.y1 - 1),
+        ) else {
+            return;
+        };
         let (dx, dy) = ((x1 - x).abs(), -(y1 - y).abs());
         let (sx, sy) = (if x < x1 { 1 } else { -1 }, if y < y1 { 1 } else { -1 });
         let mut err = dx + dy;

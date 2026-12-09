@@ -45,6 +45,11 @@ pub struct TextEdit {
 }
 
 impl TextEdit {
+    /// The cursor, valid for the current text.
+    fn snapped_cursor(&self) -> usize {
+        char_floor(&self.text.get(), self.cursor_pos.get())
+    }
+
     pub fn new(text: impl Into<Value<String>>) -> Self {
         Self {
             text: text.into(),
@@ -186,7 +191,7 @@ impl ViNode for TextEdit {
 
             // Draw cursor bar while focused
             if self.focused.get() {
-                let cursor_byte = self.cursor_pos.get().min(text.len());
+                let cursor_byte = char_floor(&text, self.cursor_pos.get());
                 let cursor_x = b.x + PADDING + cx.measure(&text[..cursor_byte]);
                 cx.canvas.draw_line(
                     Point::new(cursor_x, b.y + 3.0),
@@ -216,7 +221,7 @@ impl ViNode for TextEdit {
 
             // Character input — insert at cursor
             Event::Char(ch) if self.focused.get() => {
-                let pos = self.cursor_pos.get();
+                let pos = self.snapped_cursor();
                 let byte_len = ch.len_utf8();
                 self.text.update(|s| {
                     s.insert(pos, *ch);
@@ -229,7 +234,7 @@ impl ViNode for TextEdit {
             Event::KeyPress { key, .. } if self.focused.get() => {
                 match key {
                     KeyCode::Backspace => {
-                        let pos = self.cursor_pos.get();
+                        let pos = self.snapped_cursor();
                         if pos > 0 {
                             // Need a snapshot for retreat calculation before mutating
                             let new_pos = {
@@ -244,7 +249,7 @@ impl ViNode for TextEdit {
                         true
                     }
                     KeyCode::Delete => {
-                        let pos = self.cursor_pos.get();
+                        let pos = self.snapped_cursor();
                         let len = self.text.get().len();
                         if pos < len {
                             let end = Self::advance_cursor(&self.text.get(), pos);
@@ -255,7 +260,7 @@ impl ViNode for TextEdit {
                         true
                     }
                     KeyCode::Left => {
-                        let pos = self.cursor_pos.get();
+                        let pos = self.snapped_cursor();
                         let new_pos = {
                             let text = self.text.get();
                             Self::retreat_cursor(&text, pos)
@@ -264,7 +269,7 @@ impl ViNode for TextEdit {
                         true
                     }
                     KeyCode::Right => {
-                        let pos = self.cursor_pos.get();
+                        let pos = self.snapped_cursor();
                         let new_pos = {
                             let text = self.text.get();
                             Self::advance_cursor(&text, pos)
@@ -327,6 +332,17 @@ impl ViNode for TextEdit {
     }
 }
 
+/// The last char boundary at or before `pos` in `text` (clamped to its end).
+/// The cursor can be stale: the text may have been replaced (e.g. cleared by a
+/// button) earlier in the same tick.
+fn char_floor(text: &str, pos: usize) -> usize {
+    let mut pos = pos.min(text.len());
+    while !text.is_char_boundary(pos) {
+        pos -= 1;
+    }
+    pos
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -335,6 +351,42 @@ mod tests {
     use crate::node_widgets::style::test_support::{fills, lines, paint_node, strokes, text_color};
     use crate::signal::Signal;
     use crate::theme::{ViTheme, DARK_THEME, LIGHT_THEME};
+
+    #[test]
+    fn typing_after_the_text_was_replaced_in_the_same_tick_does_not_panic() {
+        let text = Signal::new(String::from("héllo"));
+        let mut edit = TextEdit::new(text.clone());
+        send(&mut edit, &Event::Focus);
+        send(
+            &mut edit,
+            &Event::KeyPress {
+                key: KeyCode::End,
+                modifiers: Default::default(),
+            },
+        );
+        // A "Clear" button runs earlier in the same event batch.
+        text.set(String::new());
+        send(&mut edit, &Event::Char('x'));
+        assert_eq!(&*text.get(), "x");
+        // A cursor left inside a multi-byte char snaps back to its start.
+        text.set(String::from("é"));
+        edit.cursor_pos.set(1);
+        send(
+            &mut edit,
+            &Event::KeyPress {
+                key: KeyCode::Backspace,
+                modifiers: Default::default(),
+            },
+        );
+        send(
+            &mut edit,
+            &Event::KeyPress {
+                key: KeyCode::Delete,
+                modifiers: Default::default(),
+            },
+        );
+        assert_eq!(&*text.get(), "");
+    }
 
     #[test]
     fn field_text_placeholder_and_focus_use_theme_tokens() {

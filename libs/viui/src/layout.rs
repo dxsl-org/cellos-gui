@@ -198,10 +198,13 @@ impl Constraints {
     }
 
     /// Clamp `desired` to fit within these constraints.
+    ///
+    /// Never panics: when `min > max` the minimum wins, and a NaN bound or
+    /// size is ignored (`f32::max`/`min` return the other operand).
     pub fn constrain(self, desired: Size) -> Size {
         Size {
-            w: desired.w.clamp(self.min.w, self.max.w),
-            h: desired.h.clamp(self.min.h, self.max.h),
+            w: desired.w.min(self.max.w).max(self.min.w),
+            h: desired.h.min(self.max.h).max(self.min.h),
         }
     }
 
@@ -267,4 +270,18 @@ impl Padding {
 pub enum Axis {
     Horizontal,
     Vertical,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn constrain_never_panics_on_nan_or_inverted_bounds() {
+        let mut c = Constraints::new(Point::new(0.0, 0.0), Size::new(10.0, 10.0));
+        c.min = Size::new(20.0, f32::NAN);
+        let s = c.constrain(Size::new(f32::NAN, 5.0));
+        assert_eq!(s.w, 20.0, "min wins over max");
+        assert_eq!(s.h, 5.0, "a NaN bound is ignored");
+    }
 }

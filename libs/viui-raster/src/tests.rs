@@ -145,3 +145,32 @@ fn drop_shadow_darkens_smoothly_with_distance_and_spares_the_caster() {
         }
     }
 }
+
+#[test]
+fn a_line_with_a_far_endpoint_draws_only_its_visible_pixels_quickly() {
+    // Unclipped, this walks ~1e9 steps; clipped it touches only the buffer.
+    let mut far = buffer();
+    Canvas::new(&mut far, W, H, W as usize * 4).line(0, 0, i32::MAX, 0, INK);
+    for x in 0..i64::from(W) {
+        assert!(inked(&far, x, 0), "row 0 is fully inked at x={x}");
+    }
+    assert!(!inked(&far, 0, 1));
+    let mut off = buffer();
+    Canvas::new(&mut off, W, H, W as usize * 4).line(-500, -9, 900, -1, INK);
+    assert!(
+        off.iter().all(|&b| b == 0),
+        "a segment outside draws nothing"
+    );
+}
+
+#[test]
+fn a_line_inside_the_canvas_is_unchanged_by_clipping() {
+    let mut drawn = buffer();
+    Canvas::new(&mut drawn, W, H, W as usize * 4).line(3, 5, 40, 31, INK);
+    // Bresenham's own endpoints and a midpoint are where they always were.
+    assert!(inked(&drawn, 3, 5) && inked(&drawn, 40, 31));
+    assert_eq!(
+        clip_segment((3, 5), (40, 31), (0, 0), (47, 39)),
+        Some(((3, 5), (40, 31)))
+    );
+}

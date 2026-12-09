@@ -16,6 +16,7 @@
 extern crate alloc;
 
 mod canvas;
+mod clip;
 pub mod font8x8;
 pub mod icons;
 mod shadow;
@@ -23,6 +24,7 @@ mod shadow;
 mod tests;
 
 pub use canvas::Canvas;
+pub use clip::clip_segment;
 pub use shadow::Shadow;
 
 /// One pixel in buffer byte order: blue, green, red, alpha.

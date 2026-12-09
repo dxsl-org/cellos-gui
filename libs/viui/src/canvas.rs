@@ -248,6 +248,9 @@ pub struct FramebufferCanvas<'fb> {
     height: u32,
     clip_stack: [Rect; CLIP_STACK_DEPTH],
     clip_depth: usize,
+    /// Pushes past `CLIP_STACK_DEPTH` (not stored); their pops are absorbed so
+    /// the stored stack stays balanced.
+    clip_overflow: usize,
     // Integer (x0,y0,x1,y1) shadow of clip_stack — avoids f32 casts in put_pixel hot path.
     clip_stack_i: [(i32, i32, i32, i32); CLIP_STACK_DEPTH],
 }
@@ -279,6 +282,7 @@ impl<'fb> FramebufferCanvas<'fb> {
             height,
             clip_stack,
             clip_depth: 0,
+            clip_overflow: 0,
             clip_stack_i,
         }
     }
@@ -408,18 +412,25 @@ impl<'fb> ViCanvas for FramebufferCanvas<'fb> {
     }
 
     fn draw_line(&mut self, a: Point, b: Point, color: Color) {
-        // Bresenham integer line
-        let mut x0 = a.x as i32;
-        let mut y0 = a.y as i32;
-        let x1 = b.x as i32;
-        let y1 = b.y as i32;
+        // Clip to the active clip (and buffer) first, so a far-off endpoint costs
+        // nothing; then 1px Bresenham over the visible part. `as` saturates.
+        let (cx0, cy0, cx1, cy1) = self.clip_stack_i[self.clip_depth];
+        let (cx1, cy1) = (cx1.min(self.width as i32), cy1.min(self.height as i32));
+        let Some(((mut x0, mut y0), (x1, y1))) = viui_raster::clip_segment(
+            (a.x as i64, a.y as i64),
+            (b.x as i64, b.y as i64),
+            (i64::from(cx0.max(0)), i64::from(cy0.max(0))),
+            (i64::from(cx1) - 1, i64::from(cy1) - 1),
+        ) else {
+            return;
+        };
         let dx = (x1 - x0).abs();
         let dy = -(y1 - y0).abs();
-        let sx = if x0 < x1 { 1i32 } else { -1 };
-        let sy = if y0 < y1 { 1i32 } else { -1 };
+        let sx = if x0 < x1 { 1i64 } else { -1 };
+        let sy = if y0 < y1 { 1i64 } else { -1 };
         let mut err = dx + dy;
         loop {
-            self.put_pixel(x0, y0, color);
+            self.put_pixel(x0 as i32, y0 as i32, color);
             if x0 == x1 && y0 == y1 {
                 break;
             }
@@ -603,11 +614,16 @@ impl<'fb> ViCanvas for FramebufferCanvas<'fb> {
                 (new_clip.x + new_clip.w) as i32,
                 (new_clip.y + new_clip.h) as i32,
             );
+        } else {
+            // Too deep: keep drawing in the current clip (wider than asked).
+            self.clip_overflow += 1;
         }
     }
 
     fn clip_pop(&mut self) {
-        if self.clip_depth > 0 {
+        if self.clip_overflow > 0 {
+            self.clip_overflow -= 1;
+        } else if self.clip_depth > 0 {
             self.clip_depth -= 1;
         }
     }
@@ -650,6 +666,36 @@ mod tests {
     const W: u32 = 32;
     const H: u32 = 24;
     const BG: Color = Color::rgb(1, 2, 3);
+
+    #[test]
+    fn a_chart_outlier_line_is_clipped_before_it_is_walked() {
+        let mut pixels = alloc::vec![0u8; (W * H * 4) as usize];
+        let mut canvas = FramebufferCanvas::new(&mut pixels, W * 4, W, H);
+        canvas.clip_push(Rect::new(0.0, 0.0, 16.0, 16.0));
+        // Without clipping this is ~1e7 steps (and overflowed i32 before).
+        canvas.draw_line(
+            crate::layout::Point::new(0.0, 5.0),
+            crate::layout::Point::new(3.0e9, 5.0),
+            Color::WHITE,
+        );
+        canvas.clip_pop();
+        assert_eq!(pixel(&pixels, 15, 5), Color::WHITE);
+        assert_ne!(pixel(&pixels, 16, 5), Color::WHITE, "the clip holds");
+    }
+
+    #[test]
+    fn clip_pushes_past_the_stack_depth_stay_balanced() {
+        let mut pixels = alloc::vec![0u8; (W * H * 4) as usize];
+        let mut canvas = FramebufferCanvas::new(&mut pixels, W * 4, W, H);
+        canvas.clip_push(Rect::new(0.0, 0.0, 8.0, 8.0));
+        for _ in 0..40 {
+            canvas.clip_push(Rect::new(0.0, 0.0, 4.0, 4.0));
+        }
+        for _ in 0..40 {
+            canvas.clip_pop();
+        }
+        assert_eq!(canvas.clip_rect(), Some(Rect::new(0.0, 0.0, 8.0, 8.0)));
+    }
 
     fn pixel(pixels: &[u8], x: u32, y: u32) -> Color {
         let off = ((y * W + x) * 4) as usize;

@@ -46,17 +46,22 @@ struct CachedGlyph {
 const MAX_CACHED_GLYPHS: usize = 512;
 const MAX_CACHE_BYTES: usize = 256 * 1024;
 pub const MAX_FONT_PX: f32 = 128.0;
+/// Coverage budget of one glyph bitmap; larger outlines are skipped.
+const MAX_GLYPH_PIXELS: usize = 64 * 1024;
 
 pub fn supported_size(px: f32) -> bool {
     px.is_finite() && px > 0.0 && px <= MAX_FONT_PX
 }
 
-#[track_caller]
-fn require_supported_size(px: f32) {
-    assert!(
-        supported_size(px),
-        "font size must be finite and in (0, 128] pixels"
-    );
+/// The size actually used for `px`: clamped to `MAX_FONT_PX`; 0 (draws and
+/// measures nothing) for a non-finite or non-positive request. Sizes come from
+/// layout arithmetic and app input, so they are normalized, never asserted.
+fn usable_px(px: f32) -> f32 {
+    if px.is_finite() && px > 0.0 {
+        px.min(MAX_FONT_PX)
+    } else {
+        0.0
+    }
 }
 
 /// Scalable outline rasterizer with an application-owned glyph bitmap cache.
@@ -107,9 +112,7 @@ impl GlyphAtlas {
         })
     }
 
-    #[track_caller]
     fn scale(&self, px: f32) -> f32 {
-        require_supported_size(px);
         // API sizes are pixels per em, whereas ab_glyph uses ascent-descent.
         px * self.font.height_unscaled() / self.units_per_em
     }
@@ -119,8 +122,8 @@ impl GlyphAtlas {
     /// Returns `(GlyphMetrics, coverage_bitmap)`.  The bitmap is 1 byte per pixel
     /// stored row-major, top-left origin, width × height bytes total.
     /// Repeated calls for the same `(c, px)` return the cached result.
-    #[track_caller]
     pub fn rasterize(&mut self, c: char, px: f32) -> (GlyphMetrics, &[u8]) {
+        let px = usable_px(px);
         // Unsupported scalars share the font's missing-glyph cache entry.
         let key = (self.font.glyph_id(c).0 as u32, px.to_bits());
         if !self.cache.contains_key(&key)
@@ -156,13 +159,18 @@ impl GlyphAtlas {
                     let pixel_count = metrics
                         .width
                         .checked_mul(metrics.height)
-                        .filter(|&count| count <= 64 * 1024)
-                        .expect("glyph exceeds the 64KiB rasterization budget");
-                    bitmap.resize(pixel_count, 0);
-                    outlined.draw(|x, y, coverage| {
-                        bitmap[y as usize * metrics.width + x as usize] =
-                            (coverage * 255.0 + 0.5) as u8;
-                    });
+                        .filter(|&count| count <= MAX_GLYPH_PIXELS);
+                    if let Some(pixel_count) = pixel_count {
+                        bitmap.resize(pixel_count, 0);
+                        outlined.draw(|x, y, coverage| {
+                            bitmap[y as usize * metrics.width + x as usize] =
+                                (coverage * 255.0 + 0.5) as u8;
+                        });
+                    } else {
+                        // A crafted or extreme outline: keep the advance, draw nothing.
+                        metrics.width = 0;
+                        metrics.height = 0;
+                    }
                 }
             }
             *cache_bytes += bitmap.len() + core::mem::size_of::<CachedGlyph>();
@@ -174,30 +182,26 @@ impl GlyphAtlas {
     /// Distance from baseline to the ascender line in screen pixels (positive, y-down).
     ///
     /// Use as: `baseline_screen_y = origin_y + atlas.ascender(px)`.
-    #[track_caller]
     pub fn ascender(&self, px: f32) -> f32 {
-        require_supported_size(px);
+        let px = usable_px(px);
         self.font.ascent_unscaled() * px / self.units_per_em
     }
 
     /// Total line height (ascent − descent + line_gap) in pixels.
-    #[track_caller]
     pub fn line_height(&self, px: f32) -> f32 {
-        require_supported_size(px);
+        let px = usable_px(px);
         (self.font.height_unscaled() + self.font.line_gap_unscaled()) * px / self.units_per_em
     }
 
     /// Horizontal advance without outlining or allocating.
-    #[track_caller]
     pub fn advance(&self, c: char, px: f32) -> f32 {
-        require_supported_size(px);
+        let px = usable_px(px);
         self.font.h_advance_unscaled(self.font.glyph_id(c)) * px / self.units_per_em
     }
 
     /// Pair adjustment in pixels; identical in measuring and painting.
-    #[track_caller]
     pub fn kerning(&self, left: char, right: char, px: f32) -> f32 {
-        require_supported_size(px);
+        let px = usable_px(px);
         self.font
             .kern_unscaled(self.font.glyph_id(left), self.font.glyph_id(right))
             * px
@@ -205,7 +209,6 @@ impl GlyphAtlas {
     }
 
     /// Advance of one NFC-normalized line, including pair kerning.
-    #[track_caller]
     pub fn measure(&self, text: &str, px: f32) -> f32 {
         let mut width = 0.0;
         let mut previous = None;
@@ -222,7 +225,6 @@ impl GlyphAtlas {
     /// Paint a normalized line using cached grayscale coverage and BGRA
     /// source-over compositing. `y` is the line top, not the glyph top.
     /// Returns the same pen advance as `measure`.
-    #[track_caller]
     #[allow(clippy::too_many_arguments)]
     pub fn draw_text(
         &mut self,
@@ -485,15 +487,29 @@ mod size_tests {
     use viui_fonts::INTER_REGULAR;
 
     #[test]
-    fn invalid_sizes_are_rejected_before_raster_allocation() {
-        for px in [0.0, -1.0, f32::NAN, f32::INFINITY, 100_000.0] {
-            let mut atlas = GlyphAtlas::from_static(INTER_REGULAR).unwrap();
-            assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                atlas.rasterize('A', px);
-            }))
-            .is_err());
-            assert!(atlas.cache.is_empty());
+    fn invalid_sizes_draw_and_measure_nothing() {
+        let mut atlas = GlyphAtlas::from_static(INTER_REGULAR).unwrap();
+        for px in [0.0, -1.0, f32::NAN, f32::NEG_INFINITY, f32::INFINITY] {
+            let (metrics, bitmap) = atlas.rasterize('A', px);
+            assert!(bitmap.is_empty() && metrics.advance_width == 0.0, "{px}");
+            assert_eq!(atlas.measure("Abc", px), 0.0);
+            assert_eq!(atlas.line_height(px), 0.0);
         }
+    }
+
+    #[test]
+    fn oversized_requests_render_at_the_maximum_size() {
+        let mut atlas = GlyphAtlas::from_static(INTER_REGULAR).unwrap();
+        let huge = atlas.rasterize('A', 100_000.0).0.width;
+        assert_eq!(huge, atlas.rasterize('A', MAX_FONT_PX).0.width);
+        assert_eq!(
+            atlas.measure("A", 100_000.0),
+            atlas.measure("A", MAX_FONT_PX)
+        );
+    }
+
+    #[test]
+    fn maximum_size_glyphs_stay_within_the_bitmap_budget() {
         let mut atlas = GlyphAtlas::from_static(INTER_REGULAR).unwrap();
         let (metrics, bitmap) = atlas.rasterize('ế', MAX_FONT_PX);
         assert_eq!(bitmap.len(), metrics.width * metrics.height);

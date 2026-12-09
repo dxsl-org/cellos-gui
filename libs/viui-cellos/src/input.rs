@@ -11,6 +11,7 @@
 
 extern crate alloc;
 use alloc::vec::Vec;
+use core::sync::atomic::{AtomicU64, Ordering};
 
 use viui::event::{Event, KeyCode, Modifiers, MouseButton};
 use viui::layout::Point;
@@ -38,23 +39,47 @@ pub fn request_input_focus() -> bool {
 /// Calls `ostd::input::poll_events(max_events)` then maps each
 /// `wire::input::InputEvent` to the equivalent `viui::Event`(s).
 /// Typically called once per frame before `ViApp::tick_with_dt`.
+///
+/// The input service sends buttons and wheel steps without a position; they
+/// get the pointer position of the last move seen in this cell.
 pub fn collect_input_events(max_events: usize) -> Vec<Event> {
+    let mut cursor = load_cursor();
     let events = ostd::input::poll_events(max_events)
         .iter()
-        .flat_map(input_event_to_viui)
+        .flat_map(|ev| input_event_to_viui(ev, &mut cursor))
         .collect();
+    store_cursor(cursor);
     crate::appearance::sync();
     events
 }
 
+/// Last pointer position (`x << 32 | y`, both clamped to >= 0).
+static CURSOR: AtomicU64 = AtomicU64::new(0);
+
+fn load_cursor() -> Point {
+    let packed = CURSOR.load(Ordering::Relaxed);
+    Point::new((packed >> 32) as u32 as f32, packed as u32 as f32)
+}
+
+fn store_cursor(pos: Point) {
+    let packed = (u64::from(pos.x as u32) << 32) | u64::from(pos.y as u32);
+    CURSOR.store(packed, Ordering::Relaxed);
+}
+
 // ─── wire::input::InputEvent → viui::Event conversion ────────────────────────
 
-fn input_event_to_viui(ev: &InputEvent) -> Vec<Event> {
+fn input_event_to_viui(ev: &InputEvent, cursor: &mut Point) -> Vec<Event> {
     match ev {
         InputEvent::Key(k) => convert_key(k),
-        InputEvent::MouseMove { x, y, .. } => convert_mouse_move(*x, *y),
-        InputEvent::MouseButton { button, state } => convert_mouse_button(button, state),
-        InputEvent::MouseScroll { dy, .. } => convert_mouse_scroll(*dy),
+        InputEvent::MouseMove { x, y, .. } => {
+            *cursor = Point::new((*x).max(0) as f32, (*y).max(0) as f32);
+            alloc::vec![Event::MouseMove { pos: *cursor }]
+        }
+        InputEvent::MouseButton { button, state } => convert_mouse_button(button, state, *cursor),
+        InputEvent::MouseScroll { dy, .. } => alloc::vec![Event::Scroll {
+            pos: *cursor,
+            delta_y: *dy as f32,
+        }],
     }
 }
 
@@ -92,12 +117,11 @@ fn convert_key(k: &KeyEvent) -> Vec<Event> {
     }
 }
 
-fn convert_mouse_move(x: i32, y: i32) -> Vec<Event> {
-    let pos = Point::new(x.max(0) as f32, y.max(0) as f32);
-    alloc::vec![Event::MouseMove { pos }]
-}
-
-fn convert_mouse_button(button: &wire::input::MouseButton, state: &KeyState) -> Vec<Event> {
+fn convert_mouse_button(
+    button: &wire::input::MouseButton,
+    state: &KeyState,
+    pos: Point,
+) -> Vec<Event> {
     let btn = match button {
         wire::input::MouseButton::Left => MouseButton::Left,
         wire::input::MouseButton::Right => MouseButton::Right,
@@ -105,21 +129,12 @@ fn convert_mouse_button(button: &wire::input::MouseButton, state: &KeyState) -> 
         // Back/Forward have no viui::MouseButton equivalent — drop silently.
         _ => return Vec::new(),
     };
-    let pos = Point::new(0.0, 0.0); // position unknown; callers must track separately
     let ev = match state {
         KeyState::Released => Event::MouseRelease { pos, button: btn },
         KeyState::Pressed => Event::MousePress { pos, button: btn },
         _ => return Vec::new(),
     };
     alloc::vec![ev]
-}
-
-fn convert_mouse_scroll(dy: i32) -> Vec<Event> {
-    let pos = Point::new(0.0, 0.0);
-    alloc::vec![Event::Scroll {
-        pos,
-        delta_y: dy as f32
-    }]
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -150,5 +165,56 @@ fn keysym_to_keycode(keysym: u32) -> Option<KeyCode> {
         k if k > 0x0100 && k <= 0x010C => Some(KeyCode::F((k - 0x0100) as u8)),
         0x8000 => None, // Printable — Char emitted by the caller
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn buttons_and_wheel_take_the_last_move_position_including_the_origin() {
+        let mut cursor = Point::new(0.0, 0.0);
+        let moved = input_event_to_viui(
+            &InputEvent::MouseMove {
+                x: 40,
+                y: 7,
+                dx: 0,
+                dy: 0,
+            },
+            &mut cursor,
+        );
+        assert!(matches!(moved[..], [Event::MouseMove { pos }] if pos == Point::new(40.0, 7.0)));
+        let press = InputEvent::MouseButton {
+            button: wire::input::MouseButton::Left,
+            state: KeyState::Pressed,
+        };
+        let pressed = input_event_to_viui(&press, &mut cursor);
+        assert!(
+            matches!(pressed[..], [Event::MousePress { pos, .. }] if pos == Point::new(40.0, 7.0))
+        );
+        let scrolled = input_event_to_viui(&InputEvent::MouseScroll { dx: 0, dy: -2 }, &mut cursor);
+        assert!(matches!(scrolled[..], [Event::Scroll { pos, delta_y }]
+            if pos == Point::new(40.0, 7.0) && delta_y == -2.0));
+        // A real click at the origin stays at the origin.
+        input_event_to_viui(
+            &InputEvent::MouseMove {
+                x: -3,
+                y: 0,
+                dx: 0,
+                dy: 0,
+            },
+            &mut cursor,
+        );
+        let at_origin = input_event_to_viui(&press, &mut cursor);
+        assert!(
+            matches!(at_origin[..], [Event::MousePress { pos, .. }] if pos == Point::new(0.0, 0.0))
+        );
+    }
+
+    #[test]
+    fn the_cursor_survives_between_batches() {
+        store_cursor(Point::new(123.0, 456.0));
+        assert_eq!(load_cursor(), Point::new(123.0, 456.0));
     }
 }

@@ -23,6 +23,9 @@
 
 extern crate alloc;
 
+use alloc::rc::Rc;
+use core::cell::RefCell;
+
 use crate::signal::Signal;
 
 // ─── Animatable ──────────────────────────────────────────────────────────────
@@ -121,28 +124,30 @@ impl Tween {
 
 /// Combines a `Signal<f32>` with an active `Tween` to produce smooth value transitions.
 ///
-/// Register with `ViApp::add_animation()`. Animate to new values via
-/// `animate_to()`. Pass `signal()` to widgets — they observe the signal
-/// normally, unaware of the underlying animation.
+/// Register a clone with `ViApp::add_animation()` and keep another: clones
+/// share the value and the running tween, so `animate_to()` on the kept handle
+/// drives what the app ticks. Pass `signal()` to widgets — they observe the
+/// signal normally, unaware of the underlying animation.
 ///
 /// # Example
 ///
 /// ```rust,ignore
-/// let mut battery_anim = AnimatedSignal::new(0.0_f32);
-/// let bar = ProgressBar::new(battery_anim.signal());
-/// app.add_animation(Box::new(battery_anim));
-/// // Signal ref is in ProgressBar; drive updates through a shared Signal clone.
+/// let battery = AnimatedSignal::new(0.0_f32);
+/// let bar = ProgressBar::new(battery.signal());
+/// app.add_animation(Box::new(battery.clone()));
+/// battery.animate_to(0.8, 300);
 /// ```
+#[derive(Clone)]
 pub struct AnimatedSignal {
     signal: Signal<f32>,
-    tween: Option<Tween>,
+    tween: Rc<RefCell<Option<Tween>>>,
 }
 
 impl AnimatedSignal {
     pub fn new(initial: f32) -> Self {
         Self {
             signal: Signal::new(initial),
-            tween: None,
+            tween: Rc::new(RefCell::new(None)),
         }
     }
 
@@ -159,39 +164,43 @@ impl AnimatedSignal {
     /// Start a smooth transition to `target` over `duration_ms` milliseconds.
     ///
     /// Cancels any in-progress animation and starts from the current value.
-    pub fn animate_to(&mut self, target: f32, duration_ms: u32) {
+    pub fn animate_to(&self, target: f32, duration_ms: u32) {
         let start = *self.signal.get();
-        self.tween = Some(Tween::new(start, target, duration_ms));
+        *self.tween.borrow_mut() = Some(Tween::new(start, target, duration_ms));
     }
 
     /// Start animation with explicit start value (useful when resetting mid-animation).
-    pub fn animate_from_to(&mut self, from: f32, to: f32, duration_ms: u32) {
+    pub fn animate_from_to(&self, from: f32, to: f32, duration_ms: u32) {
         self.signal.set(from);
-        self.tween = Some(Tween::new(from, to, duration_ms));
+        *self.tween.borrow_mut() = Some(Tween::new(from, to, duration_ms));
     }
 
     /// True when an animation is currently running.
     pub fn animating(&self) -> bool {
-        self.tween.is_some()
+        self.tween.borrow().is_some()
     }
 }
 
 impl Animatable for AnimatedSignal {
     fn tick(&mut self, dt_ms: u32) -> bool {
-        if let Some(tween) = &mut self.tween {
-            let v = tween.tick(dt_ms);
-            self.signal.set(v);
+        // Release the tween borrow before `set`: a subscriber may restart it.
+        let value = {
+            let mut slot = self.tween.borrow_mut();
+            let Some(tween) = slot.as_mut() else {
+                return false;
+            };
+            let value = tween.tick(dt_ms);
             if tween.is_done() {
-                self.tween = None;
+                *slot = None;
             }
-            true
-        } else {
-            false
-        }
+            value
+        };
+        self.signal.set(value);
+        true
     }
 
     fn is_active(&self) -> bool {
-        self.tween.is_some()
+        self.animating()
     }
 }
 
@@ -216,6 +225,19 @@ mod tests {
         tw.tick(300); // overshoot by 200ms
         assert!(tw.is_done());
         assert!((tw.current() - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_kept_clone_drives_the_registered_animation() {
+        let kept = AnimatedSignal::new(0.0_f32);
+        let mut registered: alloc::boxed::Box<dyn Animatable> =
+            alloc::boxed::Box::new(kept.clone());
+        assert!(!registered.is_active());
+        kept.animate_to(1.0, 100);
+        assert!(registered.is_active());
+        registered.tick(100);
+        assert_eq!(*kept.signal().get(), 1.0);
+        assert!(!registered.is_active() && !kept.animating());
     }
 
     #[test]

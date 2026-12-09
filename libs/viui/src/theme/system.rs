@@ -6,12 +6,13 @@
 //! changes. An app that wants its own look passes its theme explicitly
 //! (`ViApp::set_theme`) or draws itself.
 
-use core::sync::atomic::{AtomicU32, AtomicU8, Ordering};
+use core::sync::atomic::{AtomicU32, Ordering};
 
 use super::{SystemPalette, ViTheme, DARK_THEME, LIGHT_THEME, PAPER_THEME};
 
-static PALETTE: AtomicU8 = AtomicU8::new(SystemPalette::Light as u8);
-static SERIAL: AtomicU32 = AtomicU32::new(0);
+/// Palette (low 8 bits) and serial (high 24 bits) in one word, so a reader can
+/// never pair a new serial with an old palette (it would never repaint again).
+static SYSTEM: AtomicU32 = AtomicU32::new(SystemPalette::Light as u32);
 
 impl SystemPalette {
     /// The shared theme instance for this palette.
@@ -25,17 +26,17 @@ impl SystemPalette {
 }
 
 /// Record the session palette; `serial` must change whenever `palette` does.
-///
-/// Single-threaded contract: readers may see the new serial with the old
-/// palette for one call at most, which only delays a repaint by one frame.
+/// Only the low 24 bits of `serial` are kept (it wraps).
 pub fn set_system(palette: SystemPalette, serial: u32) {
-    PALETTE.store(palette.as_u8(), Ordering::Relaxed);
-    SERIAL.store(serial, Ordering::Relaxed);
+    SYSTEM.store(
+        (serial << 8) | u32::from(palette.as_u8()),
+        Ordering::Release,
+    );
 }
 
 /// Palette currently chosen for the session (Light before any report).
 pub fn system_palette() -> SystemPalette {
-    SystemPalette::from_u8(PALETTE.load(Ordering::Relaxed))
+    SystemPalette::from_u8(SYSTEM.load(Ordering::Acquire) as u8)
 }
 
 /// Theme for the session palette.
@@ -46,5 +47,5 @@ pub fn system() -> &'static dyn ViTheme {
 /// Changes whenever the session palette changes; compare with the value seen
 /// at the last paint to know when to repaint.
 pub fn serial() -> u32 {
-    SERIAL.load(Ordering::Relaxed)
+    SYSTEM.load(Ordering::Acquire) >> 8
 }

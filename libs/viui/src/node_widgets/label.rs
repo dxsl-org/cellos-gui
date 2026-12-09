@@ -85,7 +85,11 @@ impl ViNode for Label {
     fn paint(&self, cx: &mut RenderCtx<'_>) {
         let pos = crate::layout::Point::new(self.bounds.x, self.bounds.y);
         let color = self.color.unwrap_or_else(|| cx.theme.text_primary());
+        // Text wider than the laid-out bounds stays inside them: a repaint of
+        // just these bounds must be able to erase everything this drew.
+        cx.canvas.clip_push(self.bounds);
         cx.draw_text(pos, &self.text.get(), color);
+        cx.canvas.clip_pop();
     }
 
     fn event(&mut self, _event: &Event, _cx: &EventCx<'_>) -> bool {

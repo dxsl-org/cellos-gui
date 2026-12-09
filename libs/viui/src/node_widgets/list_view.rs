@@ -513,12 +513,10 @@ impl<T: Clone + 'static> ListDataProvider for VecProvider<T> {
     }
 }
 
-/// One recycled display slot inside [`VirtualListView`].
+/// One recycled display slot inside [`VirtualListView`]: the data index it
+/// renders and its widget, or `None` while the slot is past the last item.
 struct VirtualSlot {
-    /// The widget currently occupying this slot.
-    widget: Box<dyn crate::node::ViNode>,
-    /// Which data index the widget is currently rendering, or `None` if empty.
-    bound_idx: Option<usize>,
+    bound: Option<(usize, Box<dyn crate::node::ViNode>)>,
 }
 
 /// Virtual scrolling list — allocates only O(visible) slots regardless of item count.
@@ -601,34 +599,21 @@ impl VirtualListView {
     /// Called from `layout()` — only resizes if slot count changed.
     fn ensure_slots(&mut self, viewport_h: f32) {
         let item_h = self.provider.item_height();
-        if item_h <= 0.0 {
-            return;
-        }
-        // +2: one partially visible slot at each edge.
-        // No f32::ceil in no_std — compute ceiling via integer division.
-        let needed =
-            (viewport_h as usize + item_h as usize).saturating_sub(1) / item_h as usize + 2;
+        let count = self.provider.item_count();
+        // +2: one partially visible slot at each edge. Never more rows than items,
+        // so an unbounded viewport (inside a ScrollArea) or a tiny/NaN item height
+        // cannot overflow or allocate without bound.
+        let needed = visible_rows(viewport_h, item_h).min(count) + 2;
         if self.slot_count == needed {
             return;
         }
 
         self.slot_count = needed;
         self.slots.clear();
-        let count = self.provider.item_count();
+        // Sequential bootstrap, so slots do not all start bound to row 0.
         for i in 0..needed {
-            // Bootstrap with sequential indices so slots are pre-populated
-            // and don't all start at idx 0 (avoids duplicate binding on first pass).
-            let idx = if i < count { Some(i) } else { None };
-            let widget = if i < count {
-                self.provider.build_item(i)
-            } else {
-                // Placeholder for out-of-range slots — never painted.
-                self.provider.build_item(0)
-            };
-            self.slots.push(VirtualSlot {
-                widget,
-                bound_idx: idx,
-            });
+            let bound = (i < count).then(|| (i, self.provider.build_item(i)));
+            self.slots.push(VirtualSlot { bound });
         }
     }
 
@@ -640,17 +625,26 @@ impl VirtualListView {
         let first = self.first_visible_idx();
         let count = self.provider.item_count();
         for (i, slot) in self.slots.iter_mut().enumerate() {
-            let target = first + i;
+            let target = first.saturating_add(i);
             if target >= count {
-                slot.bound_idx = None;
-                continue;
-            }
-            if slot.bound_idx != Some(target) {
-                slot.widget = self.provider.build_item(target);
-                slot.bound_idx = Some(target);
+                slot.bound = None;
+            } else if slot.bound.as_ref().map(|(idx, _)| *idx) != Some(target) {
+                slot.bound = Some((target, self.provider.build_item(target)));
             }
         }
     }
+}
+
+/// Rows of height `item_h` needed to cover `viewport_h` (rounded up); `usize::MAX`
+/// for an unbounded viewport, 0 for a non-positive or NaN item height.
+fn visible_rows(viewport_h: f32, item_h: f32) -> usize {
+    if item_h.is_nan() || item_h <= 0.0 {
+        return 0;
+    }
+    let rows = viewport_h.max(0.0) / item_h;
+    // `as` saturates: infinity -> usize::MAX, NaN -> 0.
+    let whole = rows as usize;
+    whole.saturating_add(usize::from((whole as f32) < rows))
 }
 
 impl crate::node::ViNode for VirtualListView {
@@ -673,13 +667,13 @@ impl crate::node::ViNode for VirtualListView {
         let item_h = self.provider.item_height();
         let first = self.first_visible_idx();
         for (i, slot) in self.slots.iter_mut().enumerate() {
-            if slot.bound_idx.is_none() {
+            let Some((_, widget)) = slot.bound.as_mut() else {
                 continue;
-            }
+            };
             let slot_y = b.y + (first + i) as f32 * item_h - self.scroll_y;
             let slot_constraints =
                 Constraints::new(Point::new(b.x, slot_y), Size::new(b.w, item_h));
-            slot.widget.layout(slot_constraints, font);
+            widget.layout(slot_constraints, font);
         }
 
         size
@@ -699,11 +693,11 @@ impl crate::node::ViNode for VirtualListView {
 
         let sel = *self.selected.get();
         for slot in &self.slots {
-            let idx = match slot.bound_idx {
-                Some(i) => i,
-                None => continue,
+            let Some((idx, widget)) = slot.bound.as_ref() else {
+                continue;
             };
-            let sb = slot.widget.bounds();
+            let idx = *idx;
+            let sb = widget.bounds();
             // Skip slots scrolled fully outside the viewport.
             if sb.y + sb.h < b.y || sb.y > b.y + b.h {
                 continue;
@@ -712,7 +706,7 @@ impl crate::node::ViNode for VirtualListView {
             if sel == Some(idx) {
                 cx.canvas.fill_rect(sb, cx.theme.list_selected_bg());
             }
-            slot.widget.paint(cx);
+            widget.paint(cx);
         }
 
         cx.canvas.clip_pop();
@@ -850,7 +844,48 @@ impl crate::node::ViNode for VirtualListView {
 
 #[cfg(test)]
 mod tests {
-    use super::{prefix_sum, row_at_offset};
+    use super::{prefix_sum, row_at_offset, visible_rows, VecProvider, VirtualListView};
+    use crate::font_context::FontContext;
+    use crate::layout::{Constraints, Point, Size};
+    use crate::node::ViNode;
+    use crate::signal::Signal;
+
+    fn list(items: usize, item_h: f32) -> VirtualListView {
+        let rows = Signal::new((0..items).collect::<alloc::vec::Vec<usize>>());
+        VirtualListView::new(alloc::boxed::Box::new(VecProvider::new(
+            rows,
+            item_h,
+            |_, _| alloc::boxed::Box::new(crate::build::text("row")),
+        )))
+    }
+
+    #[test]
+    fn an_empty_list_lays_out_and_paints_nothing() {
+        let mut empty = list(0, 20.0);
+        let c = Constraints::new(Point::new(0.0, 0.0), Size::new(100.0, 100.0));
+        empty.layout(c, &mut FontContext::default());
+    }
+
+    #[test]
+    fn an_unbounded_or_degenerate_viewport_does_not_overflow() {
+        let mut font = FontContext::default();
+        for (h, item_h) in [
+            (f32::MAX, 20.0),
+            (f32::INFINITY, 20.0),
+            (100.0, 0.5),
+            (100.0, f32::NAN),
+        ] {
+            let mut l = list(3, item_h);
+            l.layout(
+                Constraints::new(Point::new(0.0, 0.0), Size::new(100.0, h)),
+                &mut font,
+            );
+        }
+        assert_eq!(visible_rows(100.0, 20.0), 5);
+        assert_eq!(visible_rows(101.0, 20.0), 6);
+        assert_eq!(visible_rows(f32::INFINITY, 20.0), usize::MAX);
+        assert_eq!(visible_rows(100.0, f32::NAN), 0);
+    }
 
     #[test]
     fn prefix_sum_empty() {

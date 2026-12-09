@@ -22,11 +22,10 @@
 //!
 //! ## Signal ownership contract
 //!
-//! `AnimatedSignal` is NOT Clone.  For each animated sensor:
-//! 1. Call `.signal()` to clone the inner `Signal<f32>` while `AnimatedSignal`
-//!    is still owned.
-//! 2. Pass that `Signal<f32>` clone to widgets.
-//! 3. Move the `AnimatedSignal` into `app.add_animation(Box::new(...))`.
+//! For each animated sensor:
+//! 1. Pass `.signal()` (the inner `Signal<f32>`) to widgets.
+//! 2. Register the `AnimatedSignal` with `app.add_animation(Box::new(...))`;
+//!    keep a clone to call `animate_to` later (clones share the tween).
 //!
 //! Derived text is a `Signal::map(...)` handed straight to `text(..)`; the
 //! label keeps the derivation alive for as long as it exists.
@@ -98,7 +97,6 @@ fn cell_main() {
     ostd::io::println("[robot-dashboard] input focus granted");
 
     // ── Animated sensor signals ───────────────────────────────────────────────
-    // AnimatedSignal is NOT Clone: extract inner Signal before moving into app.
     let battery_anim = AnimatedSignal::new(1.0_f32);
     let cpu_anim = AnimatedSignal::new(0.2_f32);
     let motor_anim = AnimatedSignal::new(0.2_f32);

@@ -9,9 +9,11 @@
 //!
 //! # Re-entrancy
 //!
-//! Calling `Signal::set` from within a subscriber is safe but silently skipped
-//! (the `notifying` guard prevents an infinite loop). To chain updates, use a
-//! separate event queue or schedule the set after the current frame.
+//! Calling `Signal::set` from within a subscriber (e.g. clamping the value)
+//! stores the value and schedules one more notification pass once the current
+//! pass ends, so every subscriber — and every `Computed` — ends on the final
+//! value. Extra passes are capped at `MAX_RENOTIFY` (8) to stop subscribers that keep
+//! changing the value from looping forever.
 
 extern crate alloc;
 use alloc::{
@@ -38,7 +40,12 @@ struct SignalInner<T: 'static> {
     value: RefCell<T>,
     subs: RefCell<Vec<Rc<dyn Fn()>>>,
     notifying: Cell<bool>,
+    /// The value changed during a notification pass: run another one.
+    renotify: Cell<bool>,
 }
+
+/// Extra notification passes after re-entrant sets (see module docs).
+const MAX_RENOTIFY: u32 = 8;
 
 // ─── Signal<T> ───────────────────────────────────────────────────────────────
 
@@ -79,6 +86,7 @@ impl<T: 'static> Signal<T> {
                 value: RefCell::new(value),
                 subs: RefCell::new(Vec::new()),
                 notifying: Cell::new(false),
+                renotify: Cell::new(false),
             }),
         }
     }
@@ -144,9 +152,23 @@ impl<T: 'static> Signal<T> {
 
     fn notify(&self) {
         if self.inner.notifying.get() {
+            self.inner.renotify.set(true);
             return;
         }
         self.inner.notifying.set(true);
+        for _ in 0..=MAX_RENOTIFY {
+            self.inner.renotify.set(false);
+            self.notify_pass();
+            if !self.inner.renotify.get() {
+                break;
+            }
+        }
+        self.inner.renotify.set(false);
+        self.inner.notifying.set(false);
+    }
+
+    /// Call every live subscriber once, in subscription order.
+    fn notify_pass(&self) {
         let len = self.inner.subs.borrow().len();
         let mut any_dead = false;
         for i in 0..len {
@@ -177,7 +199,6 @@ impl<T: 'static> Signal<T> {
                 .borrow_mut()
                 .retain(|rc| Rc::strong_count(rc) > 1);
         }
-        self.inner.notifying.set(false);
     }
 }
 
@@ -260,25 +281,44 @@ mod tests {
     }
 
     #[test]
-    fn reentrant_set_updates_value_without_recursively_notifying() {
+    fn a_clamping_subscriber_leaves_every_reader_on_the_final_value() {
         let sig = Signal::<i32>::new(0);
         let writer = sig.clone();
-        let observed_value = Rc::new(Cell::new(0));
-        let reader_calls = Rc::new(Cell::new(0u32));
-        let observed_value_in_callback = Rc::clone(&observed_value);
-        let reader_calls_in_callback = Rc::clone(&reader_calls);
-        let reader = sig.clone();
-        let _writer_handle = sig.subscribe(move || writer.set(99));
-        let _reader_handle = sig.subscribe(move || {
-            reader_calls_in_callback.set(reader_calls_in_callback.get() + 1);
-            observed_value_in_callback.set(*reader.get());
+        let _clamp = sig.subscribe(move || {
+            if *writer.get() > 10 {
+                writer.set(10);
+            }
         });
+        let doubled = sig.map(|v| v * 2);
+        let reader = sig.clone();
+        let seen = Rc::new(Cell::new(0));
+        let seen_in_callback = Rc::clone(&seen);
+        let _reader = sig.subscribe(move || seen_in_callback.set(*reader.get()));
+
+        sig.set(50);
+
+        assert_eq!(*sig.get(), 10);
+        assert_eq!(
+            *doubled.get(),
+            20,
+            "Computed must not keep the clamped-away value"
+        );
+        assert_eq!(seen.get(), 10);
+    }
+
+    #[test]
+    fn a_subscriber_that_always_writes_stops_after_the_pass_cap() {
+        let sig = Signal::<i32>::new(0);
+        let writer = sig.clone();
+        let _writer = sig.subscribe(move || writer.set(99));
+        let calls = Rc::new(Cell::new(0u32));
+        let calls_in_callback = Rc::clone(&calls);
+        let _reader = sig.subscribe(move || calls_in_callback.set(calls_in_callback.get() + 1));
 
         sig.set(1);
 
         assert_eq!(*sig.get(), 99);
-        assert_eq!(reader_calls.get(), 1);
-        assert_eq!(observed_value.get(), 99);
+        assert_eq!(calls.get(), MAX_RENOTIFY + 1);
     }
 
     #[test]
