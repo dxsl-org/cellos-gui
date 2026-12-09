@@ -23,10 +23,24 @@ use alloc::{boxed::Box, string::String, sync::Arc, vec::Vec};
 use crate::layout::Rect;
 use crate::node::ViNode;
 use crate::node_widgets::{
-    button::Button, canvas::Canvas, card::Card, checkbox::CheckBox, divider::Divider,
-    dropdown::DropDown, flex_box::FlexBox, image::Image, label::Label, list_view::ListView,
-    progress_bar::ProgressBar, scroll_area::ScrollArea, slider::Slider, space::Space,
-    text_edit::TextEdit, touch_area::TouchArea,
+    button::Button,
+    canvas::Canvas,
+    card::Card,
+    checkbox::CheckBox,
+    divider::Divider,
+    dropdown::DropDown,
+    flex_box::FlexBox,
+    image::Image,
+    label::Label,
+    list_view::ListView,
+    markdown::Markdown,
+    progress_bar::ProgressBar,
+    scroll_area::ScrollArea,
+    slider::Slider,
+    space::Space,
+    text::{RichText, TextSpan},
+    text_edit::TextEdit,
+    touch_area::TouchArea,
 };
 use crate::overlay::OverlayActionQueue;
 use crate::render_ctx::RenderCtx;
@@ -119,6 +133,19 @@ pub fn dropdown(
     queue: OverlayActionQueue,
 ) -> DropDown {
     DropDown::new(selected, items, queue)
+}
+
+/// Wrapped, styled text; `.on_link(|url| ..)` reports pressed links.
+pub fn rich_text(spans: impl Into<Value<Vec<TextSpan>>>) -> RichText {
+    RichText::new(spans)
+}
+
+/// A rendered Markdown document. Parsing and layout are linear in the
+/// source and links are only reported to `.on_link`; memory grows with the
+/// document (several times its size), so cap untrusted sources before showing
+/// them.
+pub fn markdown(source: impl Into<Value<String>>) -> Markdown {
+    Markdown::new(source)
 }
 
 /// A horizontal rule.

@@ -27,6 +27,8 @@ pub(crate) fn supported_properties(widget: &str) -> Option<&'static [&'static st
         ]),
         "Space" => Some(&["width", "height"]),
         "Canvas" => Some(&["paint", "width", "height", "redraw"]),
+        "RichText" => Some(&["spans", "line_spacing", "color"]),
+        "Markdown" => Some(&["text", "font_scale"]),
         _ => None,
     }
 }

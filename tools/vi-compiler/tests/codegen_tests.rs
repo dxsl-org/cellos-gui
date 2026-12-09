@@ -55,6 +55,18 @@ fn every_element_maps_to_its_builder_call() {
         ("HBox { }", "ui::row![]"),
         ("VBox { padding: 3px; }", "ui::column![].padding(3.0)"),
         ("Canvas { paint: draw; }", "ui::canvas(super::draw)"),
+        (
+            "RichText { spans: intro; }",
+            "ui::rich_text(super::intro())",
+        ),
+        (
+            "RichText { }",
+            "ui::rich_text(alloc::vec::Vec::<TextSpan>::new())",
+        ),
+        (
+            "Markdown { text: self.name; font_scale: 1.25; }",
+            "ui::markdown(&name).font_scale(1.25)",
+        ),
     ];
     for (dsl, call) in table {
         assert_has(&gen_in(dsl), call);
@@ -187,6 +199,10 @@ fn two_way_binding_needs_an_editable_widget_and_a_property() {
         &gen_in("Slider { value @= 0.5; }"),
         "needs a property to write back to",
     );
+    assert_has(
+        &gen_in("Markdown { text @= self.name; }"),
+        "works only on TextEdit",
+    );
 }
 
 #[test]
@@ -268,6 +284,15 @@ fn unsupported_widgets_fail_the_rust_build() {
         assert_has(&rust, name);
     }
     assert_has(&gen_in("Canvas { width: 4px; }"), "needs `paint:");
+    assert_has(&gen_in("RichText { }"), "needs `spans:");
+    assert_has(
+        &gen_in("RichText { spans: self.name; }"),
+        "must name a Rust function",
+    );
+    assert_has(
+        &gen_in("RichText { spans: make(3); }"),
+        "ui::rich_text(make(3))",
+    );
     assert_has(
         &gen_in("TouchArea { clicked => { } }"),
         "callback 'clicked' on widget 'TouchArea'",

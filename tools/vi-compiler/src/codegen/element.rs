@@ -7,7 +7,7 @@
 use super::binding::{color_arg, f32_arg, literal_str, Kind};
 use super::emit::{call, chain, desugar_prop_refs, error_widget, guarded, list, rust_str, stack};
 use super::text::text_arg;
-use super::{canvas, flex, Ctx};
+use super::{canvas, document, flex, Ctx};
 use crate::ast::{Child, Element};
 use crate::widget_properties::supported_properties;
 use std::prelude::v1::*;
@@ -135,6 +135,8 @@ impl Ctx<'_> {
             "Image" => "ui::image(Signal::new(None), 0, 0)".to_string(),
             "FlexBox" | "HFlex" | "VFlex" => flex::flex(self, elem, &mut calls),
             "Canvas" => canvas::canvas(self, elem, &mut calls, errors),
+            "RichText" => document::rich_text(self, elem, &mut calls, errors),
+            "Markdown" => document::markdown(self, elem, &mut calls, errors),
             // Overlays draw through the app's action queue, which a `.vi`
             // component has no access to; a private queue would never show them.
             "Dialog" | "DropDown" | "Dropdown" => {

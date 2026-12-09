@@ -46,6 +46,21 @@ fn constants_signals_and_computed_values_render_alike() {
 }
 
 #[test]
+fn rich_text_and_markdown_take_constants_and_signals_alike() {
+    let spans = alloc::vec![TextSpan::bold("Ready"), TextSpan::code("now")];
+    assert_eq!(
+        frame(rich_text(spans.clone())),
+        frame(rich_text(Signal::new(spans)))
+    );
+    let doc = "# Title\n\nBody with `code`.";
+    assert_ne!(frame(markdown(doc)), frame(text("")));
+    assert_eq!(
+        frame(markdown(doc)),
+        frame(markdown(Signal::new(String::from(doc))))
+    );
+}
+
+#[test]
 fn column_and_row_take_widgets_and_boxed_nodes_alike() {
     let boxed: Box<dyn ViNode> = Box::new(text("b"));
     let built = crate::column![text("a"), crate::row![boxed, space(4.0, 4.0)]].spacing(6.0);

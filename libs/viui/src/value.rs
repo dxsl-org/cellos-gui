@@ -6,6 +6,7 @@ extern crate alloc;
 use alloc::{string::String, vec::Vec};
 use core::ops::Deref;
 
+use crate::node_widgets::text::TextSpan;
 use crate::signal::{Computed, Signal, SubscriptionHandle};
 
 /// A widget property. It reads like the `Signal<T>` it wraps (`get`, `set`,
@@ -78,6 +79,7 @@ constant_from! {
     f32 => f32,
     bool => bool,
     Vec<String> => Vec<String>,
+    Vec<TextSpan> => Vec<TextSpan>,
 }
 
 #[cfg(test)]

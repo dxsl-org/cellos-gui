@@ -57,6 +57,8 @@ mod __vi_generated_Widgets {
                     .width(64.0)
                     .height(32.0)
                     .redraw_on(&level),
+                ui::rich_text(super::intro_spans()).line_spacing(2.0),
+                ui::markdown(&name).font_scale(1.25),
                 ui::text(&mode),
                 viui::node_widgets::column::Column::new(
                     ([ 1 , 2 ])

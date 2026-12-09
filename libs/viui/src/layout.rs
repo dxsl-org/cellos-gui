@@ -78,6 +78,15 @@ impl Rect {
         }
     }
 
+    /// The same rect moved by `(dx, dy)`.
+    pub fn offset(self, dx: f32, dy: f32) -> Self {
+        Self {
+            x: self.x + dx,
+            y: self.y + dy,
+            ..self
+        }
+    }
+
     pub fn contains(self, p: Point) -> bool {
         p.x >= self.x && p.x < self.x + self.w && p.y >= self.y && p.y < self.y + self.h
     }

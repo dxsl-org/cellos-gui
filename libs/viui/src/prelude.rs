@@ -7,12 +7,13 @@
 
 pub use crate::build::{
     button, canvas, card, checkbox, divider, dropdown, flex_column, flex_row, image, list,
-    progress, scroll, slider, space, text, text_edit, touch, IntoNode,
+    markdown, progress, rich_text, scroll, slider, space, text, text_edit, touch, IntoNode,
 };
 pub use crate::canvas::{Color, FramebufferCanvas, TextStyle, ViCanvas};
 pub use crate::event::{Event, EventCx, KeyCode, Modifiers, MouseButton};
 pub use crate::layout::{Axis, Constraints, Length, Padding, Point, Rect, Size};
 pub use crate::node::ViNode;
+pub use crate::node_widgets::text::TextSpan;
 pub use crate::render_ctx::RenderCtx;
 pub use crate::signal::{Computed, Signal};
 pub use crate::theme::{

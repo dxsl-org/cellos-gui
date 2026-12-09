@@ -703,6 +703,10 @@ impl ViApp {
 mod bench;
 
 #[cfg(test)]
+#[path = "app_runner_bench_markdown.rs"]
+mod bench_markdown;
+
+#[cfg(test)]
 mod tests {
     extern crate alloc;
 

@@ -18,6 +18,7 @@
 
 mod binding;
 mod canvas;
+mod document;
 mod element;
 mod emit;
 mod flex;

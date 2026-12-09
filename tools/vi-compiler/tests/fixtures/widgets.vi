@@ -43,6 +43,8 @@ component Widgets {
             Text { text: "b"; }
         }
         Canvas { paint: draw; width: 64px; height: 32px; redraw: self.level; }
+        RichText { spans: intro_spans; line_spacing: 2px; }
+        Markdown { text: self.name; font_scale: 1.25; }
         Text { text: self.mode; }
         for item in [1, 2] {
             Text { text: "Item \{item}"; }

@@ -17,6 +17,14 @@ mod widgets {
     /// The `paint: draw` function `widgets.vi` names.
     pub(super) fn draw(_: &mut RenderCtx<'_>, _: Rect) {}
 
+    /// The `spans: intro_spans` function `widgets.vi` names.
+    pub(super) fn intro_spans() -> alloc::vec::Vec<TextSpan> {
+        alloc::vec![
+            TextSpan::bold("viUI"),
+            TextSpan::plain(" builds UI three ways")
+        ]
+    }
+
     include!("../../../tools/vi-compiler/tests/snapshots/widgets.rs");
 }
 
