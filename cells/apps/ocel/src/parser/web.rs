@@ -1411,7 +1411,7 @@ pub fn run_color(run: &TextRun, base: Color, palette: Option<SystemPalette>) -> 
 #[allow(clippy::too_many_arguments)]
 pub fn paint_lines_themed(
     fonts: &mut TextFonts,
-    surf: &mut ostd::display::ViSurface,
+    surf: &mut viui_cellos::Surface,
     lines: &[TextLine],
     x: f32,
     y: f32,
@@ -1445,7 +1445,7 @@ pub fn paint_lines_themed(
 
 pub fn paint_lines(
     fonts: &mut TextFonts,
-    surf: &mut ostd::display::ViSurface,
+    surf: &mut viui_cellos::Surface,
     lines: &[TextLine],
     x: f32,
     y: f32,
@@ -1859,13 +1859,13 @@ impl WebLayout {
     pub fn render(
         &self,
         fonts: &mut TextFonts,
-        surf: &mut ostd::display::ViSurface,
+        surf: &mut viui_cellos::Surface,
         view: (i32, i32, u32, u32),
         scroll: i32,
     ) {
         let boxes = self.paint_boxes(view, scroll);
         fn rect(
-            surf: &mut ostd::display::ViSurface,
+            surf: &mut viui_cellos::Surface,
             x: i32,
             y: i32,
             w: u32,

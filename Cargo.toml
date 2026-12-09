@@ -26,6 +26,7 @@ members = [
     "libs/viui",
     "libs/viui-raster",
     "libs/viui-text",
+    "libs/viui-cellos",
     "libs/viui-fonts",
     "libs/viui-macros",
     "libs/dom-arena",

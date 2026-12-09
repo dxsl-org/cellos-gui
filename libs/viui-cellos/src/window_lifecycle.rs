@@ -8,7 +8,8 @@
 //! loop only lays out and repaints at the size it is told.
 //!
 //! Single-window apps call [`WindowLifecycle::poll`] once per loop turn; it
-//! drains every pending compositor event for the cell.
+//! drains every pending compositor event for the cell and refreshes the
+//! system palette ([`crate::appearance::sync`]).
 
 use display_proto::{WindowCloseRequest, WindowConfigure, WindowState};
 use ostd::display::{poll_surface_events, SurfaceEvent, ViSurface};
@@ -92,6 +93,7 @@ impl WindowLifecycle {
             };
             self.handle_event(cap, event, &mut apply, &mut respond, &mut on_event);
         }
+        crate::appearance::sync();
     }
 
     /// Answer a close request the app was asked about ([`ClosePolicy::Ask`]).

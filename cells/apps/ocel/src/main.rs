@@ -39,7 +39,8 @@ use display_proto::PixelFormat;
 use ostd::display::ViSurface;
 use ostd::input::{InputEvent, KeyState, KeySym, Modifiers, MouseButton};
 use ostd::syscall::{sys_get_resolution, sys_yield};
-use viui::window_lifecycle::{ClosePolicy, WindowEvent, WindowLifecycle};
+use viui_cellos::window_lifecycle::{ClosePolicy, WindowEvent, WindowLifecycle};
+use viui_cellos::Surface;
 use viui_text::typography::{FontFace, TextFonts};
 
 abi::declare_manifest!(block_io = false, network = false, spawn = false);
@@ -89,7 +90,7 @@ const STATUS_HEIGHT: u32 = 24;
 #[allow(clippy::too_many_arguments)]
 fn ui_text(
     fonts: &mut TextFonts,
-    surf: &mut ViSurface,
+    surf: &mut Surface,
     rect: (i32, i32, u32, u32),
     value: &str,
     color: Color,
@@ -416,7 +417,7 @@ struct PendingLoad {
 }
 
 struct OcelViewer {
-    surface: ViSurface,
+    surface: Surface,
     url_input: String,
     status_text: String,
     tabs: Vec<Tab>,
@@ -444,7 +445,8 @@ struct OcelViewer {
 
 impl OcelViewer {
     fn new(comp_tid: usize, width: u32, height: u32, initial_url: &str) -> Option<Self> {
-        let surface = ViSurface::create(comp_tid, width, height, PixelFormat::Bgra8888).ok()?;
+        let surface =
+            Surface::new(ViSurface::create(comp_tid, width, height, PixelFormat::Bgra8888).ok()?);
         let _ = surface.set_title("Ocel Document Viewer");
         if surface.set_icon(LineIcon::Document as u8).is_err() {
             ostd::io::println("[ocel] set_icon failed; Cell Tab keeps the generic icon");

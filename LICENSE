@@ -15,6 +15,7 @@ DEFAULT
 UTILITY LIBRARIES (permissive)
   libs/viui/         — MIT License
   libs/viui-macros/  — MIT License
+  libs/viui-cellos/  — MIT License
 
 VIUI RASTER AND TEXT (file-level copyleft)
   libs/viui-raster/  — Mozilla Public License 2.0 (see libs/viui-raster/LICENSE)

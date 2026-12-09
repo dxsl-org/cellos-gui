@@ -58,9 +58,9 @@ pub struct TargetRenderer<T: PixelTarget> {
 
 /// Single-threaded shared access to a target.
 ///
-/// Lets a [`TargetRenderer`] and a lifecycle runner (which resizes the target)
-/// work on the same target without duplicating its ownership.
-pub(crate) type SharedTarget<T> = Rc<RefCell<T>>;
+/// Lets a [`TargetRenderer`] and a platform's lifecycle runner (which resizes
+/// the target) work on the same target without duplicating its ownership.
+pub type SharedTarget<T> = Rc<RefCell<T>>;
 
 impl<T: PixelTarget> TargetRenderer<T> {
     pub fn new(target: T) -> Self {
@@ -68,7 +68,7 @@ impl<T: PixelTarget> TargetRenderer<T> {
     }
 
     /// Create a renderer for a target already shared with a lifecycle runner.
-    pub(crate) fn from_shared(target: SharedTarget<T>) -> Self {
+    pub fn from_shared(target: SharedTarget<T>) -> Self {
         Self { target }
     }
 

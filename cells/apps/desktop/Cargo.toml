@@ -16,6 +16,7 @@ wire = { path = "../../../../libs/wire", version = "0.1.0" }
 display-proto = { path = "../../../../libs/display-proto", version = "0.1.0" }
 text-engine = { path = "../../../../libs/text-engine", version = "0.1.0" }
 viui = { path = "../../../libs/viui", version = "0.2.0" }
+viui-cellos = { path = "../../../libs/viui-cellos", version = "0.1.0" }
 
 [build-dependencies]
 cell-build = { path = "../../../../libs/cell-build", version = "0.2.0" }

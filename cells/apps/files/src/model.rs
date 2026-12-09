@@ -50,7 +50,7 @@ impl FileItem {
         } else {
             wire::mime::MimeType::from_path(&path)
         };
-        let icon = viui::surface::icon_for_mime(mime);
+        let icon = viui_cellos::icon_for_mime(mime);
 
         Self {
             name,

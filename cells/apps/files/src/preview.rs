@@ -7,9 +7,9 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use ostd::display::ViSurface;
 use viui::canvas::Color;
 use viui::theme::ViTheme;
+use viui_cellos::Surface;
 use viui_text::typography::{FontFace, TextFonts};
 
 use crate::draw::{draw_label, fill_rect, stroke_rect};
@@ -158,7 +158,7 @@ pub fn handle_click(state: &mut QuickLookState, x: i32, y: i32, win_w: u32, win_
 }
 
 pub fn render(
-    surf: &mut ViSurface,
+    surf: &mut Surface,
     fonts: &mut TextFonts,
     theme: &dyn ViTheme,
     state: &QuickLookState,

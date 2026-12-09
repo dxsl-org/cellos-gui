@@ -10,8 +10,8 @@ use alloc::vec::Vec;
 use crate::draw::code_ink::CodePalette;
 use crate::draw::{self, code_ink, ink, Color, CONTROL_RADIUS, PANEL_RADIUS};
 use crate::parser::web::{paint_lines, paint_lines_themed, wrap_runs, TextLine, TextRun};
-use ostd::display::ViSurface;
 use viui::theme::{SystemPalette, ViTheme};
+use viui_cellos::Surface;
 use viui_text::typography::{FontFace, TextFonts};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -880,7 +880,7 @@ impl Document {
     pub fn render_viewport(
         &self,
         fonts: &mut TextFonts,
-        surf: &mut ViSurface,
+        surf: &mut Surface,
         view_x: i32,
         view_y: i32,
         view_w: u32,

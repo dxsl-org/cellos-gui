@@ -48,12 +48,8 @@ use alloc::{boxed::Box, string::String, vec::Vec};
 
 use display_proto::PixelFormat;
 
-use viui::{
-    animation::AnimatedSignal,
-    event::Event,
-    managed_surface::{ClosePolicy, ManagedSurfaceApp, ManagedTick},
-    prelude::*,
-};
+use viui::{animation::AnimatedSignal, event::Event, prelude::*};
+use viui_cellos::managed_surface::{ClosePolicy, ManagedSurfaceApp, ManagedTick};
 
 use ostd::{
     display::{wait_for_compositor, ViSurface},
@@ -96,7 +92,7 @@ fn cell_main() {
     // Register this cell to receive keyboard and mouse events.
     // Retry until the input service grants focus — it may not be registered yet
     // at the instant we spawn (boot race between init spawning input and dashboard).
-    while !viui::input_bridge::request_input_focus() {
+    while !viui_cellos::input::request_input_focus() {
         ostd::task::yield_now();
     }
     ostd::io::println("[robot-dashboard] input focus granted");
@@ -191,7 +187,7 @@ fn cell_main() {
         // Events must not be discarded in non-frame iterations — a Tab or button
         // press arriving between frame ticks would otherwise be silently lost.
         {
-            let collected = viui::input_bridge::collect_input_events(32);
+            let collected = viui_cellos::input::collect_input_events(32);
             if !input_event_logged && !collected.is_empty() {
                 input_event_logged = true;
                 ostd::io::println("[robot-dashboard] input event received");

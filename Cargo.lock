@@ -72,6 +72,7 @@ dependencies = [
  "display-proto",
  "ostd",
  "viui",
+ "viui-cellos",
  "viui-raster",
  "viui-text",
  "wire",
@@ -200,6 +201,7 @@ dependencies = [
  "ostd",
  "text-engine",
  "viui",
+ "viui-cellos",
  "viui-text",
  "wire",
 ]
@@ -286,6 +288,7 @@ dependencies = [
  "ostd",
  "text-engine",
  "viui",
+ "viui-cellos",
  "viui-raster",
  "viui-text",
  "wire",
@@ -497,6 +500,7 @@ dependencies = [
  "postcard",
  "taffy",
  "viui",
+ "viui-cellos",
  "viui-raster",
  "viui-text",
  "wire",
@@ -702,6 +706,7 @@ dependencies = [
  "display-proto",
  "ostd",
  "viui",
+ "viui-cellos",
  "viui-raster",
  "wire",
 ]
@@ -910,6 +915,7 @@ dependencies = [
  "unicode-width",
  "vitui",
  "viui",
+ "viui-cellos",
  "viui-raster",
  "viui-text",
  "wire",
@@ -1075,13 +1081,10 @@ dependencies = [
 name = "viui"
 version = "0.2.0"
 dependencies = [
- "display-proto",
- "ostd",
  "viui-fonts",
  "viui-macros",
  "viui-raster",
  "viui-text",
- "wire",
 ]
 
 [[package]]
@@ -1089,6 +1092,16 @@ name = "viui-build"
 version = "0.1.0"
 dependencies = [
  "vi-compiler",
+]
+
+[[package]]
+name = "viui-cellos"
+version = "0.1.0"
+dependencies = [
+ "display-proto",
+ "ostd",
+ "viui",
+ "wire",
 ]
 
 [[package]]
@@ -1101,6 +1114,7 @@ dependencies = [
  "ostd",
  "viui",
  "viui-build",
+ "viui-cellos",
  "viui-raster",
  "wire",
 ]

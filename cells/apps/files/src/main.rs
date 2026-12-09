@@ -36,7 +36,8 @@ use ostd::input::{InputEvent, KeyState, KeySym, Modifiers, MouseButton};
 use ostd::syscall::{
     sys_get_resolution, sys_spawn_from_path, sys_spawn_from_path_raw, sys_yield, SyscallResult,
 };
-use viui::window_lifecycle::{ClosePolicy, WindowEvent, WindowLifecycle};
+use viui_cellos::window_lifecycle::{ClosePolicy, WindowEvent, WindowLifecycle};
+use viui_cellos::Surface;
 use viui_raster::icons::LineIcon;
 use viui_text::typography::TextFonts;
 abi::declare_manifest!(block_io = false, network = false, spawn = true);
@@ -106,6 +107,7 @@ fn cell_main() {
     let win_h = 600.min(screen_h - 36);
 
     let mut surf = ViSurface::create(comp_tid, win_w, win_h, PixelFormat::Bgra8888)
+        .map(Surface::new)
         .expect("create files surface");
     surf.move_to(100, 100);
 

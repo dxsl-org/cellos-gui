@@ -4,8 +4,8 @@
 extern crate alloc;
 use alloc::string::String;
 
-use ostd::display::ViSurface;
 use ostd::input::KeySym;
+use viui_cellos::Surface;
 use viui_text::typography::{FontFace, TextFonts};
 
 use crate::apps::AppRegistry;
@@ -100,7 +100,7 @@ impl SpotlightState {
 }
 
 pub fn render(
-    surf: &mut ViSurface,
+    surf: &mut Surface,
     fonts: &mut TextFonts,
     registry: &AppRegistry,
     state: &SpotlightState,
@@ -273,7 +273,7 @@ pub fn render(
 
 /// Result row: rounded fill with a 1px rounded outline, accent when selected.
 fn paint_row(
-    surf: &mut ViSurface,
+    surf: &mut Surface,
     theme: &dyn ViTheme,
     row_y: i32,
     row_w: u32,
@@ -301,7 +301,7 @@ fn row_bg(theme: &dyn ViTheme, selected: bool, hover: bool) -> Color {
 }
 
 fn render_applications(
-    surf: &mut ViSurface,
+    surf: &mut Surface,
     fonts: &mut TextFonts,
     registry: &AppRegistry,
     state: &SpotlightState,
@@ -319,7 +319,7 @@ fn render_applications(
 
         draw_icon_centered(
             surf,
-            viui::surface::icon_for_mime(intent.mime),
+            viui_cellos::icon_for_mime(intent.mime),
             (24, row_y, 34, ROW_HEIGHT),
             theme.accent(),
         );
@@ -468,7 +468,7 @@ fn render_applications(
 }
 
 fn render_running_tasks(
-    surf: &mut ViSurface,
+    surf: &mut Surface,
     fonts: &mut TextFonts,
     state: &SpotlightState,
     theme: &dyn ViTheme,
@@ -582,7 +582,7 @@ fn system_description(index: usize, desc: &str, palette: SystemPalette) -> Strin
 }
 
 fn render_system(
-    surf: &mut ViSurface,
+    surf: &mut Surface,
     fonts: &mut TextFonts,
     state: &SpotlightState,
     theme: &dyn ViTheme,

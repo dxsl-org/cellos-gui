@@ -35,7 +35,6 @@ pub fn set_system(palette: SystemPalette, serial: u32) {
 
 /// Palette currently chosen for the session (Light before any report).
 pub fn system_palette() -> SystemPalette {
-    crate::cellos_bridge::sync_system_theme();
     SystemPalette::from_u8(PALETTE.load(Ordering::Relaxed))
 }
 
@@ -47,6 +46,5 @@ pub fn system() -> &'static dyn ViTheme {
 /// Changes whenever the session palette changes; compare with the value seen
 /// at the last paint to know when to repaint.
 pub fn serial() -> u32 {
-    crate::cellos_bridge::sync_system_theme();
     SERIAL.load(Ordering::Relaxed)
 }

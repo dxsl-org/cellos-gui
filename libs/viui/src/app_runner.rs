@@ -127,7 +127,7 @@ const KEY_REPEAT_INTERVAL_MS: u64 = 50;
 ///
 /// # Hardware vs software repeat
 /// The input service already sends `state=Repeated` events for hardware
-/// auto-repeat (a platform `Repeated` key state). `input_bridge::parse_input_message`
+/// auto-repeat. The platform adapter (Cellos: `viui_cellos::input`)
 /// treats those identically to `Pressed`, so hardware repeat already works without
 /// this struct. `KeyRepeatState` provides *software* repeat for platforms that do NOT
 /// forward hardware repeat (serial consoles, touch keyboards, synthetic input in tests).
@@ -373,8 +373,8 @@ impl ViApp {
             }
 
             // Track mouse position for button-event injection.
-            // parse_mouse_button in input_bridge sets pos=(0,0) because the input
-            // service encodes button events without coordinates — we inject the last
+            // The platform adapter (Cellos: `viui_cellos::input`) sets pos=(0,0) because the
+            // input service encodes button events without coordinates — we inject the last
             // known position here so hit-testing in Button/Slider works correctly.
             if let Event::MouseMove { pos } = e {
                 self.mouse_pos = *pos;
@@ -382,8 +382,8 @@ impl ViApp {
 
             // Patch mouse events that arrive with pos=(0,0) — substitute the last
             // tracked position so widget hit-testing is correct.
-            // parse_mouse_button and parse_mouse_scroll in input_bridge set pos=(0,0)
-            // because the input service encodes those events without coordinates.
+            // The platform adapter (Cellos: `viui_cellos::input`) sets pos=(0,0) on buttons and
+            // scrolls because the input service encodes those events without coordinates.
             let patched;
             let ev: &Event = match e {
                 Event::MousePress { pos, button } if pos.x == 0.0 && pos.y == 0.0 => {
@@ -466,7 +466,7 @@ impl ViApp {
         // ── Software key-repeat injection ─────────────────────────────────────
         // Only runs when time is advancing (dt_ms > 0) and a key is held.
         // Platforms that send hardware repeat events (a `Repeated` key state)
-        // already inject repeats via input_bridge, so this path fires only when
+        // already inject repeats through their adapter, so this path fires only when
         // held_ms crosses the thresholds without hardware-repeat interruption.
         if dt_ms > 0 {
             if let Some(key) = self.key_repeat.held_key {

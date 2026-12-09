@@ -9,7 +9,7 @@ use viui_text::typography::{FontFace, TextFonts};
 pub mod components;
 pub mod icons;
 pub use components::*;
-pub use icons::{draw_icon, draw_icon_centered, icon_for_mime, paint_icon, LineIcon, ICON_SIZE};
+pub use icons::{draw_icon, draw_icon_centered, paint_icon, LineIcon, ICON_SIZE};
 
 pub use viui_raster::{CONTROL_RADIUS, PANEL_RADIUS};
 

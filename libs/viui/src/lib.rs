@@ -1,4 +1,5 @@
-//! ViUI — Cellos native UI toolkit.
+//! ViUI — a `no_std` retained UI toolkit; platforms plug in through
+//! [`target::PixelTarget`] (Cellos: the `viui-cellos` crate).
 //!
 //! `no_std` retained UI toolkit with direct pixel rendering. Widgets are
 //! `ViNode`s driven by `Signal<T>` values; a changed signal marks only its
@@ -40,9 +41,7 @@ pub mod gles2_canvas;
 pub mod gpu_canvas;
 pub mod gpu_cmd;
 pub mod gpu_renderer;
-pub mod input_bridge;
 pub mod layout;
-pub mod managed_surface;
 pub mod navigation;
 pub mod node;
 pub mod node_widgets;
@@ -55,10 +54,6 @@ pub mod surface;
 pub mod target;
 pub mod theme;
 pub mod value;
-pub mod window_lifecycle;
-
-// The Cellos `ViSurface` as a `PixelTarget`; moves to viui-cellos (standalone plan phase 03).
-mod cellos_bridge;
 
 // ─── GPU renderer convenience re-exports ─────────────────────────────────────
 pub use executor::{CommandExecutor, CpuExecutor};

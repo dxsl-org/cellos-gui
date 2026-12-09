@@ -28,6 +28,7 @@ use ostd::syscall::{sys_get_resolution, sys_set_timer, sys_yield};
 use viui::canvas::Color;
 use viui::surface::fill_rect;
 use viui::theme::{self, ViTheme};
+use viui_cellos::Surface;
 use viui_raster::icons::LineIcon;
 use viui_text::typography::{FontFace, TextFonts};
 
@@ -94,7 +95,7 @@ impl TerminalApp {
         self.selector.clear();
     }
 
-    pub fn render(&self, surf: &mut ViSurface, fonts: &mut TextFonts) {
+    pub fn render(&self, surf: &mut Surface, fonts: &mut TextFonts) {
         let colors = TermColors::of(theme::system());
         let sw = self.width;
         let sh = self.height;
@@ -332,8 +333,9 @@ fn cell_colors(cell: &TerminalCell, colors: TermColors, selected: bool) -> (Colo
 }
 
 /// The Terminal window. Closing it ends the shell and the Cell.
-fn open_window(comp_tid: usize, width: u32, height: u32) -> ViSurface {
+fn open_window(comp_tid: usize, width: u32, height: u32) -> Surface {
     let surf = ViSurface::create(comp_tid, width, height, PixelFormat::Bgra8888)
+        .map(Surface::new)
         .expect("create terminal surface");
     let _ = surf.set_title("Terminal — CellOS Shell");
     if surf.set_icon(LineIcon::Terminal as u8).is_err() {
@@ -445,6 +447,8 @@ fn cell_main() {
             break;
         }
 
+        // This loop receives compositor frames itself (no WindowLifecycle).
+        viui_cellos::appearance::sync();
         let serial = theme::system_serial();
         if serial != painted_serial {
             painted_serial = serial;
@@ -464,7 +468,7 @@ fn cell_main() {
 
     // Window first, then the shell, then the log line: the console repaint for the log
     // must not race the window's teardown repaint.
-    surf.destroy();
+    surf.into_inner().destroy();
     app.session.shutdown();
     ostd::io::println("[terminal] Window closed; shell ended; exiting.");
 }

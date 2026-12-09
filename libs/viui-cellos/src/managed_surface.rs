@@ -1,6 +1,6 @@
 //! Lifecycle adapter for one compositor-managed ViUI surface.
 //!
-//! The adapter owns a [`crate::app_runner::ViApp`] and handles compositor
+//! The adapter owns a [`viui::app_runner::ViApp`] and handles compositor
 //! events with [`WindowLifecycle`] before each tick. A resize marks the app for
 //! a full relayout; a failed configure leaves the previous Grant and layout.
 
@@ -11,12 +11,14 @@ use core::cell::RefCell;
 use display_proto::{WindowCloseRequest, WindowConfigure};
 use ostd::display::{poll_surface_events, ViSurface};
 
-use crate::app_runner::ViApp;
-use crate::event::Event;
-use crate::node::ViNode;
-use crate::renderer::{SharedTarget, TargetRenderer};
+use viui::app_runner::ViApp;
+use viui::event::Event;
+use viui::node::ViNode;
+use viui::renderer::{SharedTarget, TargetRenderer};
+
 pub use crate::window_lifecycle::ClosePolicy;
 use crate::window_lifecycle::{WindowEvent, WindowLifecycle};
+use crate::Surface;
 
 /// Result of advancing a managed surface by one tick.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,14 +34,14 @@ pub enum ManagedTick {
 /// One ViUI application connected to one compositor-managed surface.
 pub struct ManagedSurfaceApp {
     app: ViApp,
-    surface: SharedTarget<ViSurface>,
+    surface: SharedTarget<Surface>,
     lifecycle: WindowLifecycle,
 }
 
 impl ManagedSurfaceApp {
     /// Create a managed ViUI application with the default close-reject policy.
     pub fn new(root: Box<dyn ViNode>, surface: ViSurface) -> Self {
-        let surface = Rc::new(RefCell::new(surface));
+        let surface = Rc::new(RefCell::new(Surface::new(surface)));
         let renderer = TargetRenderer::from_shared(surface.clone());
         Self {
             app: ViApp::new(root, Box::new(renderer)),
@@ -99,7 +101,7 @@ impl ManagedSurfaceApp {
         let Self { app, surface, .. } = self;
         drop(app);
         match Rc::try_unwrap(surface) {
-            Ok(surface) => surface.into_inner().destroy(),
+            Ok(surface) => surface.into_inner().into_inner().destroy(),
             Err(_) => unreachable!("managed surface handles are crate-private"),
         }
     }
@@ -131,5 +133,6 @@ impl ManagedSurfaceApp {
                 self.app.mark_dirty();
             }
         }
+        crate::appearance::sync();
     }
 }

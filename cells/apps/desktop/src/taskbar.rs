@@ -2,9 +2,9 @@
 //! Bottom Taskbar renderer and interaction handler for CellOS Desktop.
 
 use abi::syscall::service;
-use ostd::display::ViSurface;
 use ostd::service::provider_tid;
 use ostd::syscall::sys_get_time;
+use viui_cellos::Surface;
 use viui_text::typography::{FontFace, TextFonts};
 
 use crate::apps::AppRegistry;
@@ -124,7 +124,7 @@ impl TaskbarState {
 }
 
 pub fn render(
-    surf: &mut ViSurface,
+    surf: &mut Surface,
     fonts: &mut TextFonts,
     registry: &AppRegistry,
     state: &TaskbarState,
@@ -296,7 +296,7 @@ pub fn render(
 }
 
 fn render_page_button(
-    surf: &mut ViSurface,
+    surf: &mut Surface,
     fonts: &mut TextFonts,
     state: &TaskbarState,
     theme: &dyn ViTheme,

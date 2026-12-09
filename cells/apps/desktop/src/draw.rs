@@ -12,7 +12,7 @@ pub use viui::theme::ViTheme;
 #[allow(clippy::too_many_arguments)]
 #[inline]
 pub fn draw_label(
-    surf: &mut ostd::display::ViSurface,
+    surf: &mut viui_cellos::Surface,
     fonts: &mut viui_text::typography::TextFonts,
     x: i32,
     y: i32,

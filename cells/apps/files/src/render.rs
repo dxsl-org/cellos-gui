@@ -8,7 +8,6 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use ostd::display::ViSurface;
 use viui::canvas::Color;
 use viui::surface::components::{
     GridItemDef, GridView, ListView, ListViewItemDef, PlacesItemDef, PlacesSidebar,
@@ -16,6 +15,7 @@ use viui::surface::components::{
 };
 use viui::surface::LineIcon;
 use viui::theme::{self, ViTheme};
+use viui_cellos::Surface;
 use viui_text::typography::{FontFace, TextFonts};
 
 use crate::app::FilesApp;
@@ -29,7 +29,7 @@ use crate::views::{self, places::PLACES_WIDTH, ContentRect};
 
 impl<F: FileSystem> FilesApp<F> {
     /// Draw the whole window and mark it damaged.
-    pub fn render(&self, surf: &mut ViSurface, fonts: &mut TextFonts) {
+    pub fn render(&self, surf: &mut Surface, fonts: &mut TextFonts) {
         let sw = self.width;
         let sh = self.height;
         let theme = theme::system();
@@ -134,7 +134,7 @@ impl<F: FileSystem> FilesApp<F> {
 }
 
 fn segments(
-    surf: &mut ViSurface,
+    surf: &mut Surface,
     fonts: &mut TextFonts,
     theme: &dyn ViTheme,
     at: Segments,
@@ -149,7 +149,7 @@ fn segments(
 /// One split pane: a header strip naming its folder (accent-filled when focused), its
 /// listing below, and an accent outline around the focused pane.
 fn render_pane(
-    surf: &mut ViSurface,
+    surf: &mut Surface,
     fonts: &mut TextFonts,
     theme: &dyn ViTheme,
     mode: ViewMode,
@@ -198,7 +198,7 @@ fn render_pane(
 
 /// The entries of one folder in the current view mode.
 fn render_listing(
-    surf: &mut ViSurface,
+    surf: &mut Surface,
     fonts: &mut TextFonts,
     theme: &dyn ViTheme,
     mode: ViewMode,

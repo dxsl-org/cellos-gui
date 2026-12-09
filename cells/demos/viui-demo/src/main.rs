@@ -14,7 +14,9 @@ use ostd::{
 use viui::{
     build::IntoNode,
     event::{Event, KeyCode},
-    input_bridge::collect_input_events,
+};
+use viui_cellos::{
+    input::collect_input_events,
     managed_surface::{ClosePolicy, ManagedSurfaceApp, ManagedTick},
 };
 use viui_raster::icons::LineIcon;

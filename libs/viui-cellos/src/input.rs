@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Converts `ostd::input` events to `viui::Event`.
+//! Converts `ostd::input` events to `viui::event::Event`.
 //!
 //! `request_input_focus` and `collect_input_events` delegate to `ostd::input`
 //! for service-discovery and IPC; this module handles only the
@@ -12,8 +12,8 @@
 extern crate alloc;
 use alloc::vec::Vec;
 
-use crate::event::{Event, KeyCode, Modifiers, MouseButton};
-use crate::layout::Point;
+use viui::event::{Event, KeyCode, Modifiers, MouseButton};
+use viui::layout::Point;
 use wire::input::{InputEvent, KeyEvent, KeyState};
 
 // ─── Modifier bit constants (wire::input::Modifiers bitmask) ──────────────────
@@ -39,10 +39,12 @@ pub fn request_input_focus() -> bool {
 /// `wire::input::InputEvent` to the equivalent `viui::Event`(s).
 /// Typically called once per frame before `ViApp::tick_with_dt`.
 pub fn collect_input_events(max_events: usize) -> Vec<Event> {
-    ostd::input::poll_events(max_events)
+    let events = ostd::input::poll_events(max_events)
         .iter()
         .flat_map(input_event_to_viui)
-        .collect()
+        .collect();
+    crate::appearance::sync();
+    events
 }
 
 // ─── wire::input::InputEvent → viui::Event conversion ────────────────────────

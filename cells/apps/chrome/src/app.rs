@@ -3,7 +3,7 @@
 use display_proto::{PixelFormat, Rect};
 use ostd::display::ViSurface;
 use viui::theme;
-use viui::window_lifecycle::{ClosePolicy, WindowEvent, WindowLifecycle};
+use viui_cellos::window_lifecycle::{ClosePolicy, WindowEvent, WindowLifecycle};
 use viui_text::typography::{FontFace, TextFonts};
 use wire::vmm_session::VmmEvent;
 

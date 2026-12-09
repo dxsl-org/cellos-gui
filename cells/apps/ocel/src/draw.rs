@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! Drawing primitives for Ocel Document Viewer.
 
-use ostd::display::ViSurface;
 use viui::theme::SystemPalette;
+use viui_cellos::Surface;
 use viui_raster::{Canvas, Radii, RoundRect};
 use viui_text::typography::{FontFace, TextFonts};
 
@@ -163,7 +163,7 @@ impl ReaderThemeMode {
 /// Rounded box clipped to the caller's viewport: `fill`, then a 1px `stroke`
 /// covering the same outline.
 pub fn clipped_round_rect(
-    surf: &mut ViSurface,
+    surf: &mut Surface,
     (x, y, w, h): (i32, i32, u32, u32),
     radius: u32,
     fill: Option<Color>,
@@ -195,7 +195,7 @@ pub fn clipped_round_rect(
 #[allow(clippy::too_many_arguments)]
 pub fn text(
     fonts: &mut TextFonts,
-    surf: &mut ViSurface,
+    surf: &mut Surface,
     x: f32,
     y: f32,
     value: &str,
@@ -223,7 +223,7 @@ pub fn text(
 }
 
 pub fn clipped_rect(
-    surf: &mut ViSurface,
+    surf: &mut Surface,
     x: i32,
     y: i32,
     w: u32,
@@ -244,7 +244,7 @@ pub fn clipped_rect(
 // args would only churn callers.
 #[allow(clippy::too_many_arguments)]
 pub fn draw_image_clipped(
-    surf: &mut ViSurface,
+    surf: &mut Surface,
     x: i32,
     y: i32,
     w: u32,

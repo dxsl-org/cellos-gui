@@ -1,0 +1,12 @@
+[package]
+name = "viui-cellos"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Cellos platform adapter for viUI: compositor surface, window lifecycle, input, system palette"
+
+[dependencies]
+viui = { path = "../viui", version = "0.2.0" }
+ostd = { path = "../../../libs/ostd", version = "0.2.0", features = ["display"] }
+wire = { path = "../../../libs/wire", version = "0.1.0" }
+display-proto = { path = "../../../libs/display-proto", version = "0.1.0" }

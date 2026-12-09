@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! Miller Columns View renderer for Files application (hierarchical cascading column browsing).
 
-use ostd::display::ViSurface;
 use viui::theme::ViTheme;
+use viui_cellos::Surface;
 use viui_text::typography::{FontFace, TextFonts};
 
 use crate::draw::{draw_icon_centered, draw_label, fill_rect, fill_round_rect, PANEL_RADIUS};
@@ -13,7 +13,7 @@ pub const COLUMN_W: u32 = 180;
 pub const ROW_H: u32 = 28;
 
 pub fn render(
-    surf: &mut ViSurface,
+    surf: &mut Surface,
     fonts: &mut TextFonts,
     items: &[FileItem],
     selected_idx: usize,
