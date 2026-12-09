@@ -239,7 +239,8 @@ const CLIP_STACK_DEPTH: usize = 16;
 /// Software rasterizer that writes directly into a BGRA8888 framebuffer slice.
 ///
 /// `'fb` ties the canvas to the caller's borrow of the compositor surface buffer.
-/// `stride` must be `>= width * 4`; mismatches cause silent pixel corruption.
+/// `width`/`height` are clamped to what `pixels` and `stride` really hold, so a
+/// short buffer or a too-small stride loses pixels instead of panicking.
 pub struct FramebufferCanvas<'fb> {
     pixels: &'fb mut [u8],
     stride: u32,
@@ -253,6 +254,14 @@ pub struct FramebufferCanvas<'fb> {
 
 impl<'fb> FramebufferCanvas<'fb> {
     pub fn new(pixels: &'fb mut [u8], stride: u32, width: u32, height: u32) -> Self {
+        let width = width.min(stride / 4);
+        let row_bytes = width as usize * 4;
+        let rows = if width == 0 || pixels.len() < row_bytes {
+            0
+        } else {
+            (pixels.len() - row_bytes) / stride as usize + 1
+        };
+        let height = height.min(u32::try_from(rows).unwrap_or(u32::MAX));
         let full = Rect {
             x: 0.0,
             y: 0.0,

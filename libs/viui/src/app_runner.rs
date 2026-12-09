@@ -127,7 +127,7 @@ const KEY_REPEAT_INTERVAL_MS: u64 = 50;
 ///
 /// # Hardware vs software repeat
 /// The input service already sends `state=Repeated` events for hardware
-/// auto-repeat (see `wire::input::KeyState::Repeated`). `input_bridge::parse_input_message`
+/// auto-repeat (a platform `Repeated` key state). `input_bridge::parse_input_message`
 /// treats those identically to `Pressed`, so hardware repeat already works without
 /// this struct. `KeyRepeatState` provides *software* repeat for platforms that do NOT
 /// forward hardware repeat (serial consoles, touch keyboards, synthetic input in tests).
@@ -465,7 +465,7 @@ impl ViApp {
 
         // ── Software key-repeat injection ─────────────────────────────────────
         // Only runs when time is advancing (dt_ms > 0) and a key is held.
-        // Platforms that send hardware repeat events (wire::input::KeyState::Repeated)
+        // Platforms that send hardware repeat events (a `Repeated` key state)
         // already inject repeats via input_bridge, so this path fires only when
         // held_ms crosses the thresholds without hardware-repeat interruption.
         if dt_ms > 0 {
@@ -719,8 +719,9 @@ mod tests {
     use crate::layout::{Constraints, Point, Rect, Size};
     use crate::node::ViNode;
     use crate::render_ctx::RenderCtx;
+    use crate::renderer::TargetRenderer;
     use crate::signal::{Signal, SubscriptionHandle};
-    use crate::surface_renderer::ViSurfaceRenderer;
+    use crate::target::BufferTarget;
 
     struct ProbeStats {
         layouts: Cell<u32>,
@@ -811,7 +812,7 @@ mod tests {
     fn app_with_probe(signal: Signal<u8>, stats: Rc<ProbeStats>, reaction: Reaction) -> ViApp {
         ViApp::new(
             Box::new(ProbeNode::new(signal, stats, reaction)),
-            Box::new(ViSurfaceRenderer::new(32, 24)),
+            Box::new(TargetRenderer::new(BufferTarget::new(32, 24))),
         )
     }
 
@@ -888,7 +889,10 @@ mod tests {
     fn default_gui_font_relayouts_reactive_proportional_text() {
         let text = Signal::new(alloc::string::String::from("iii"));
         let root = crate::node_widgets::label::Label::new(text.clone());
-        let mut app = ViApp::new(Box::new(root), Box::new(ViSurfaceRenderer::new(200, 60)));
+        let mut app = ViApp::new(
+            Box::new(root),
+            Box::new(TargetRenderer::new(BufferTarget::new(200, 60))),
+        );
         assert_eq!(app.font_ctx.size_px, 16.0);
         assert!(app.tick(&[]));
         let initial = app.root.bounds();
@@ -917,7 +921,10 @@ mod tests {
     fn text_change_of_the_same_size_repaints_without_layout() {
         let text = Signal::new(alloc::string::String::from("Count: 7"));
         let (root, _, layouts) = spy(crate::node_widgets::label::Label::new(text.clone()));
-        let mut app = ViApp::new(Box::new(root), Box::new(ViSurfaceRenderer::new(200, 60)));
+        let mut app = ViApp::new(
+            Box::new(root),
+            Box::new(TargetRenderer::new(BufferTarget::new(200, 60))),
+        );
         app.tick(&[]);
 
         text.set(alloc::string::String::from("Count: 7"));
@@ -941,7 +948,10 @@ mod tests {
             )) as Box<dyn ViNode>,
             Box::new(ProbeNode::new(second, Rc::clone(&two), Reaction::Ignore)),
         ]);
-        let mut app = ViApp::new(Box::new(column), Box::new(ViSurfaceRenderer::new(32, 40)));
+        let mut app = ViApp::new(
+            Box::new(column),
+            Box::new(TargetRenderer::new(BufferTarget::new(32, 40))),
+        );
         app.tick(&[]);
 
         first.set(1);
@@ -960,7 +970,10 @@ mod tests {
             Box::new(b),
         ]);
         let (root, _, layouts) = spy(row);
-        let mut app = ViApp::new(Box::new(root), Box::new(ViSurfaceRenderer::new(200, 60)));
+        let mut app = ViApp::new(
+            Box::new(root),
+            Box::new(TargetRenderer::new(BufferTarget::new(200, 60))),
+        );
         app.tick(&[]);
 
         let centre = |r: Rect| Point::new(r.x + r.w / 2.0, r.y + r.h / 2.0);
@@ -981,7 +994,7 @@ mod tests {
     }
 
     struct CapturedRenderer {
-        surface: ViSurfaceRenderer,
+        surface: TargetRenderer<BufferTarget>,
         pixels: Rc<core::cell::RefCell<Vec<u8>>>,
     }
 
@@ -992,7 +1005,7 @@ mod tests {
             draw: &mut dyn FnMut(&mut dyn crate::canvas::ViCanvas),
         ) {
             crate::renderer::ViRenderer::render(&mut self.surface, damage, draw);
-            *self.pixels.borrow_mut() = self.surface.pixels().to_vec();
+            *self.pixels.borrow_mut() = self.surface.target().pixels().to_vec();
         }
 
         fn size(&self) -> (u32, u32) {
@@ -1005,7 +1018,7 @@ mod tests {
     ) -> (ViApp, Rc<core::cell::RefCell<Vec<u8>>>) {
         let pixels = Rc::new(core::cell::RefCell::new(Vec::new()));
         let renderer = CapturedRenderer {
-            surface: ViSurfaceRenderer::new(200, 60),
+            surface: TargetRenderer::new(BufferTarget::new(200, 60)),
             pixels: pixels.clone(),
         };
         let root = crate::node_widgets::label::Label::new(text);

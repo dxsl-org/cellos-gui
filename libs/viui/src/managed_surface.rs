@@ -7,13 +7,14 @@
 extern crate alloc;
 
 use alloc::{boxed::Box, rc::Rc};
+use core::cell::RefCell;
 use display_proto::{WindowCloseRequest, WindowConfigure};
 use ostd::display::{poll_surface_events, ViSurface};
 
 use crate::app_runner::ViApp;
 use crate::event::Event;
 use crate::node::ViNode;
-use crate::renderer::{shared_surface, FramebufferRenderer, SurfaceHandle};
+use crate::renderer::{SharedTarget, TargetRenderer};
 pub use crate::window_lifecycle::ClosePolicy;
 use crate::window_lifecycle::{WindowEvent, WindowLifecycle};
 
@@ -31,15 +32,15 @@ pub enum ManagedTick {
 /// One ViUI application connected to one compositor-managed surface.
 pub struct ManagedSurfaceApp {
     app: ViApp,
-    surface: SurfaceHandle,
+    surface: SharedTarget<ViSurface>,
     lifecycle: WindowLifecycle,
 }
 
 impl ManagedSurfaceApp {
     /// Create a managed ViUI application with the default close-reject policy.
     pub fn new(root: Box<dyn ViNode>, surface: ViSurface) -> Self {
-        let surface = shared_surface(surface);
-        let renderer = FramebufferRenderer::from_surface_handle(surface.clone());
+        let surface = Rc::new(RefCell::new(surface));
+        let renderer = TargetRenderer::from_shared(surface.clone());
         Self {
             app: ViApp::new(root, Box::new(renderer)),
             surface,

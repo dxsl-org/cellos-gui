@@ -14,14 +14,14 @@ mod draw;
 mod spotlight;
 mod taskbar;
 
-use display_proto::PixelFormat;
+use display_proto::{AppearancePalette, PixelFormat};
 use ostd::display::ViSurface;
 use ostd::input::{InputEvent, KeyState, KeySym, Modifiers, MouseButton};
 use ostd::syscall::{
     sys_get_resolution, sys_get_time, sys_spawn_from_path, sys_spawn_from_path_raw, sys_yield,
     SyscallResult,
 };
-use viui::theme::{ThemePreferenceState, ViTheme};
+use viui::theme::{SystemPalette, ThemePreferenceState, ViTheme};
 use viui_text::typography::TextFonts;
 
 use crate::apps::AppRegistry;
@@ -370,10 +370,12 @@ fn cycle_theme(
 
 /// Tell the compositor which palette the desktop's chrome uses (honoured for Panel surfaces).
 fn announce_appearance(tb_surf: &ViSurface, pref: ThemePreferenceState) {
-    if tb_surf
-        .set_appearance(pref.palette.appearance(), pref.revision)
-        .is_err()
-    {
+    let palette = match pref.palette {
+        SystemPalette::Light => AppearancePalette::Light,
+        SystemPalette::Dark => AppearancePalette::Dark,
+        SystemPalette::Paper => AppearancePalette::Paper,
+    };
+    if tb_surf.set_appearance(palette, pref.revision).is_err() {
         ostd::io::println("[desktop] set_appearance failed; compositor chrome keeps its palette");
     }
 }

@@ -14,7 +14,7 @@
 use crate::canvas::{FramebufferCanvas, ViCanvas};
 use crate::gpu_cmd::{GpuCmd, GpuCommandBuffer, RecordedCmd};
 use crate::layout::Rect;
-use ostd::display::ViSurface;
+use crate::target::PixelTarget;
 
 // ─── CommandExecutor ─────────────────────────────────────────────────────────
 
@@ -26,39 +26,38 @@ pub trait CommandExecutor {
 
 // ─── CpuExecutor ─────────────────────────────────────────────────────────────
 
-/// G1 CPU executor: replays `GpuCmd`s via `FramebufferCanvas` + `ViSurface`.
+/// G1 CPU executor: replays `GpuCmd`s via `FramebufferCanvas` into a [`PixelTarget`].
 ///
-/// Produces identical output to `FramebufferRenderer` but skips commands
+/// Produces identical output to `TargetRenderer` but skips commands
 /// outside the supplied damage rect, reducing CPU rasterization work.
-pub struct CpuExecutor {
-    surf: ViSurface,
+pub struct CpuExecutor<T: PixelTarget> {
+    target: T,
     font: crate::font_context::FontContext,
 }
 
-impl CpuExecutor {
-    pub fn new(surf: ViSurface) -> Self {
+impl<T: PixelTarget> CpuExecutor<T> {
+    pub fn new(target: T) -> Self {
         Self {
-            surf,
+            target,
             font: crate::font_context::FontContext::default(),
         }
     }
 
-    /// Unwrap the inner `ViSurface` (e.g. for IPC cleanup after app exit).
-    pub fn into_surf(self) -> ViSurface {
-        self.surf
+    /// Unwrap the target (e.g. for IPC cleanup after app exit).
+    pub fn into_target(self) -> T {
+        self.target
     }
 }
 
-impl CommandExecutor for CpuExecutor {
+impl<T: PixelTarget> CommandExecutor for CpuExecutor<T> {
     fn execute(&mut self, buf: &GpuCommandBuffer, damage: Option<Rect>) {
-        let stride = self.surf.stride() as u32;
-        let (w, h) = (self.surf.width(), self.surf.height());
-        let pixels = self.surf.pixels_mut();
-        let mut canvas = FramebufferCanvas::new(pixels, stride, w, h);
+        let stride = u32::try_from(self.target.stride()).unwrap_or(u32::MAX);
+        let (w, h) = self.target.size();
+        let mut canvas = FramebufferCanvas::new(self.target.pixels_mut(), stride, w, h);
         execute_commands(&mut canvas, &mut self.font, buf, damage);
 
         // G1: always damage_all; G2+ can flip only the damage rect.
-        self.surf.damage_all();
+        self.target.damage_all();
     }
 }
 

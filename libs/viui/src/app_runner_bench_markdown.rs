@@ -19,8 +19,9 @@ use super::ViApp;
 use crate::event::Event;
 use crate::layout::{Point, Rect};
 use crate::node_widgets::{markdown::Markdown, scroll_area::ScrollArea};
+use crate::renderer::TargetRenderer;
 use crate::signal::Signal;
-use crate::surface_renderer::ViSurfaceRenderer;
+use crate::target::BufferTarget;
 
 const RUNS: usize = 31;
 const BLOCKS: usize = 5_000;
@@ -48,7 +49,10 @@ fn bench_markdown_document() {
         layouts: layouts.clone(),
     };
     let root = ScrollArea::new(Box::new(spy));
-    let mut app = ViApp::new(Box::new(root), Box::new(ViSurfaceRenderer::new(1280, 800)));
+    let mut app = ViApp::new(
+        Box::new(root),
+        Box::new(TargetRenderer::new(BufferTarget::new(1280, 800))),
+    );
     app.tick(&[]);
 
     let mut measure = |step: &mut dyn FnMut(usize) -> Vec<Event>| {

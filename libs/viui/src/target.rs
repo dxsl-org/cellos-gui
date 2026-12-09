@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: MIT
+//! The one surface contract viUI draws into: a CPU pixel buffer plus damage.
+//!
+//! Every platform supplies a [`PixelTarget`] (a Cellos compositor surface, a
+//! desktop window buffer, an off-screen buffer); renderers, executors and the
+//! `surface::*` helpers draw only through it.
+
+extern crate alloc;
+use alloc::{vec, vec::Vec};
+
+/// Byte layout of one pixel in [`PixelTarget::pixels_mut`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PixelFormat {
+    /// B, G, R, A at ascending addresses; 4 bytes per pixel.
+    Bgra8888,
+}
+
+impl PixelFormat {
+    /// Bytes per pixel.
+    pub const fn bytes_per_pixel(self) -> usize {
+        match self {
+            Self::Bgra8888 => 4,
+        }
+    }
+}
+
+/// A target-local rectangle in whole pixels.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PixelRect {
+    pub x: i32,
+    pub y: i32,
+    pub w: u32,
+    pub h: u32,
+}
+
+/// A CPU-writable pixel buffer that reports what changed.
+///
+/// Contract: `pixels_mut().len()` is at least `stride() * height` and `stride()`
+/// is at least `width * format().bytes_per_pixel()`. Drawing code still clamps
+/// to the slice it gets, so a target that breaks this loses pixels, never
+/// memory safety.
+pub trait PixelTarget {
+    /// `(width, height)` in pixels.
+    fn size(&self) -> (u32, u32);
+    /// Bytes between the starts of two rows.
+    fn stride(&self) -> usize;
+    fn format(&self) -> PixelFormat {
+        PixelFormat::Bgra8888
+    }
+    fn pixels_mut(&mut self) -> &mut [u8];
+    /// Mark `rect` (already clipped to the target) for presentation.
+    fn damage(&mut self, rect: PixelRect);
+    /// Mark the whole target for presentation.
+    fn damage_all(&mut self) {
+        let (w, h) = self.size();
+        self.damage(PixelRect { x: 0, y: 0, w, h });
+    }
+}
+
+/// Packed BGRA8888 buffer owned in memory: the headless and test target.
+///
+/// Damage accumulates as one bounding box until [`BufferTarget::take_damage`].
+pub struct BufferTarget {
+    pixels: Vec<u8>,
+    width: u32,
+    height: u32,
+    damage: Option<PixelRect>,
+}
+
+impl BufferTarget {
+    /// A zero-filled `width × height` buffer; a zero side clips every draw.
+    pub fn new(width: u32, height: u32) -> Self {
+        Self {
+            pixels: vec![0; width as usize * height as usize * 4],
+            width,
+            height,
+            damage: None,
+        }
+    }
+
+    pub fn pixels(&self) -> &[u8] {
+        &self.pixels
+    }
+
+    /// Bounding box of everything damaged since the last call.
+    pub fn take_damage(&mut self) -> Option<PixelRect> {
+        self.damage.take()
+    }
+}
+
+impl PixelTarget for BufferTarget {
+    fn size(&self) -> (u32, u32) {
+        (self.width, self.height)
+    }
+
+    fn stride(&self) -> usize {
+        self.width as usize * 4
+    }
+
+    fn pixels_mut(&mut self) -> &mut [u8] {
+        &mut self.pixels
+    }
+
+    fn damage(&mut self, rect: PixelRect) {
+        self.damage = Some(match self.damage {
+            None => rect,
+            Some(old) => union(old, rect),
+        });
+    }
+}
+
+fn union(a: PixelRect, b: PixelRect) -> PixelRect {
+    let right = (i64::from(a.x) + i64::from(a.w)).max(i64::from(b.x) + i64::from(b.w));
+    let bottom = (i64::from(a.y) + i64::from(a.h)).max(i64::from(b.y) + i64::from(b.h));
+    let (x, y) = (a.x.min(b.x), a.y.min(b.y));
+    PixelRect {
+        x,
+        y,
+        w: (right - i64::from(x)) as u32,
+        h: (bottom - i64::from(y)) as u32,
+    }
+}

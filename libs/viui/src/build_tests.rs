@@ -7,22 +7,26 @@ use core::cell::RefCell;
 
 use crate::app_runner::ViApp;
 use crate::prelude::*;
-use crate::surface_renderer::ViSurfaceRenderer;
+use crate::renderer::TargetRenderer;
+use crate::target::BufferTarget;
 
 /// Renders `root` once and returns the frame's bytes.
 pub(super) fn frame(root: impl IntoNode) -> Vec<u8> {
-    struct Capture(ViSurfaceRenderer, Rc<RefCell<Vec<u8>>>);
+    struct Capture(TargetRenderer<BufferTarget>, Rc<RefCell<Vec<u8>>>);
     impl crate::renderer::ViRenderer for Capture {
         fn render(&mut self, damage: Option<Rect>, draw: &mut dyn FnMut(&mut dyn ViCanvas)) {
             self.0.render(damage, draw);
-            *self.1.borrow_mut() = self.0.pixels().to_vec();
+            *self.1.borrow_mut() = self.0.target().pixels().to_vec();
         }
         fn size(&self) -> (u32, u32) {
             self.0.size()
         }
     }
     let pixels = Rc::new(RefCell::new(Vec::new()));
-    let renderer = Capture(ViSurfaceRenderer::new(160, 120), Rc::clone(&pixels));
+    let renderer = Capture(
+        TargetRenderer::new(BufferTarget::new(160, 120)),
+        Rc::clone(&pixels),
+    );
     let mut app = ViApp::new(root.into_node(), Box::new(renderer));
     app.tick(&[]);
     let bytes = pixels.borrow().clone();

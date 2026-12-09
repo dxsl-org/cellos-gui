@@ -18,7 +18,7 @@ use crate::renderer::ViRenderer;
 /// Generic renderer that records draw commands and replays via `E`.
 ///
 /// Use `GpuRenderer<CpuExecutor>` as a drop-in replacement for
-/// `FramebufferRenderer` with damage-rect optimization enabled.
+/// `TargetRenderer` with damage-rect optimization enabled.
 /// Swap `E` for a hardware GPU executor in G2+ without touching widget code.
 pub struct GpuRenderer<E: CommandExecutor> {
     executor: E,
@@ -37,7 +37,7 @@ impl<E: CommandExecutor> GpuRenderer<E> {
         }
     }
 
-    /// Unwrap the executor (e.g. to reclaim the inner `ViSurface`).
+    /// Unwrap the executor (e.g. to reclaim its target).
     pub fn into_executor(self) -> E {
         self.executor
     }

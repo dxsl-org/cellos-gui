@@ -10,11 +10,12 @@
 //! - `event`         — input Event enum
 //! - `signal`        — Signal<T>, Computed<T>, SubscriptionHandle
 //! - `dirty`         — DirtyRect partial-repaint accumulator
-//! - `renderer`      — ViRenderer trait, FramebufferRenderer
+//! - `renderer`      — ViRenderer trait, TargetRenderer
+//! - `target`        — PixelTarget (the platform pixel buffer), BufferTarget
 //! - `node`          — ViNode trait
 //! - `node_widgets`  — typed Signal-driven widgets
 //! - `app_runner`    — ViApp tick-based runner
-//! - `surface`       — direct drawing helpers on a ViSurface
+//! - `surface`       — direct drawing helpers on a PixelTarget
 //! - `theme`         — ViTheme trait and built-in themes
 //! - `prelude`       — common re-exports
 
@@ -51,10 +52,13 @@ pub mod render_ctx;
 pub mod renderer;
 pub mod signal;
 pub mod surface;
-pub mod surface_renderer;
+pub mod target;
 pub mod theme;
 pub mod value;
 pub mod window_lifecycle;
+
+// The Cellos `ViSurface` as a `PixelTarget`; moves to viui-cellos (standalone plan phase 03).
+mod cellos_bridge;
 
 // ─── GPU renderer convenience re-exports ─────────────────────────────────────
 pub use executor::{CommandExecutor, CpuExecutor};

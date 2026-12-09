@@ -5,7 +5,7 @@
 use crate::canvas::Color;
 
 mod system;
-pub use system::{serial as system_serial, system, system_palette};
+pub use system::{serial as system_serial, set_system, system, system_palette};
 
 // ─── ViTheme trait ───────────────────────────────────────────────────────────
 
@@ -640,15 +640,6 @@ impl SystemPalette {
 
     pub const fn as_u8(self) -> u8 {
         self as u8
-    }
-
-    /// The compositor chrome palette for this system palette.
-    pub const fn appearance(self) -> display_proto::AppearancePalette {
-        match self {
-            Self::Light => display_proto::AppearancePalette::Light,
-            Self::Dark => display_proto::AppearancePalette::Dark,
-            Self::Paper => display_proto::AppearancePalette::Paper,
-        }
     }
 
     /// The next palette in the Light -> Dark -> Paper cycle.

@@ -22,8 +22,9 @@ use crate::node_widgets::{
     button::Button, column::Column, label::Label, progress_bar::ProgressBar, row::Row,
 };
 use crate::render_ctx::RenderCtx;
+use crate::renderer::TargetRenderer;
 use crate::signal::{Signal, SubscriptionHandle};
-use crate::surface_renderer::ViSurfaceRenderer;
+use crate::target::BufferTarget;
 
 const RUNS: usize = 31;
 
@@ -105,7 +106,10 @@ fn fixture(n: usize) -> Fixture {
         bounds: Rc::new(Cell::new(Rect::ZERO)),
         layouts: layouts.clone(),
     };
-    let mut app = ViApp::new(Box::new(root), Box::new(ViSurfaceRenderer::new(1280, 800)));
+    let mut app = ViApp::new(
+        Box::new(root),
+        Box::new(TargetRenderer::new(BufferTarget::new(1280, 800))),
+    );
     app.tick(&[]);
     Fixture {
         app,

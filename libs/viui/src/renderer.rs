@@ -3,7 +3,7 @@
 //!
 //! # Backend selection
 //!
-//! G1: `FramebufferRenderer` (CPU software rasterizer, default)
+//! G1: `TargetRenderer` (CPU software rasterizer over any `PixelTarget`, default)
 //! G2+: GPU backend implementing the same trait; widget code is unchanged.
 //!
 //! # Object safety
@@ -13,19 +13,18 @@
 //!
 //! # Lifetime note
 //!
-//! `FramebufferCanvas<'fb>` borrows pixels from `ViSurface`. The closure pattern
+//! `FramebufferCanvas<'fb>` borrows pixels from the `PixelTarget`. The closure pattern
 //! in `render()` confines that borrow to the stack frame, avoiding any
 //! self-referential struct or lifetime gymnastics.
 
 extern crate alloc;
 
 use alloc::rc::Rc;
-use core::cell::RefCell;
-use display_proto::Rect as SurfaceRect;
+use core::cell::{Ref, RefCell};
 
 use crate::canvas::{FramebufferCanvas, ViCanvas};
 use crate::layout::Rect;
-use ostd::display::ViSurface;
+use crate::target::{PixelRect, PixelTarget};
 
 // ─── ViRenderer ──────────────────────────────────────────────────────────────
 
@@ -46,77 +45,79 @@ pub trait ViRenderer {
     fn size(&self) -> (u32, u32);
 }
 
-// ─── FramebufferRenderer ─────────────────────────────────────────────────────
+// ─── TargetRenderer ──────────────────────────────────────────────────────────
 
-/// G1 CPU renderer wrapping a `ViSurface` + `FramebufferCanvas`.
+/// G1 CPU renderer drawing into a [`PixelTarget`] through `FramebufferCanvas`.
 ///
 /// The `FramebufferCanvas<'fb>` borrow is confined to the `render()` call
 /// stack frame — no heap allocation, no unsafe, no self-referential struct.
-pub struct FramebufferRenderer {
-    surf: SurfaceHandle,
+/// `TargetRenderer<BufferTarget>` is the headless/test renderer.
+pub struct TargetRenderer<T: PixelTarget> {
+    target: SharedTarget<T>,
 }
 
-/// Single-threaded access to a Grant-backed compositor surface.
+/// Single-threaded shared access to a target.
 ///
-/// The handle lets a [`FramebufferRenderer`] and a managed lifecycle runner
-/// operate on the same surface without duplicating ownership of its Grant.
-pub(crate) type SurfaceHandle = Rc<RefCell<ViSurface>>;
+/// Lets a [`TargetRenderer`] and a lifecycle runner (which resizes the target)
+/// work on the same target without duplicating its ownership.
+pub(crate) type SharedTarget<T> = Rc<RefCell<T>>;
 
-/// Wrap a surface for sharing between ViUI's renderer and lifecycle adapter.
-pub(crate) fn shared_surface(surf: ViSurface) -> SurfaceHandle {
-    Rc::new(RefCell::new(surf))
-}
-
-impl FramebufferRenderer {
-    pub fn new(surf: ViSurface) -> Self {
-        Self::from_surface_handle(shared_surface(surf))
+impl<T: PixelTarget> TargetRenderer<T> {
+    pub fn new(target: T) -> Self {
+        Self::from_shared(Rc::new(RefCell::new(target)))
     }
 
-    /// Create a renderer for an existing managed-surface handle.
-    pub(crate) fn from_surface_handle(surf: SurfaceHandle) -> Self {
-        Self { surf }
+    /// Create a renderer for a target already shared with a lifecycle runner.
+    pub(crate) fn from_shared(target: SharedTarget<T>) -> Self {
+        Self { target }
     }
 
-    /// Unwrap the inner `ViSurface` (e.g. for IPC cleanup after app exit).
+    /// Borrow the target, e.g. to read a headless frame.
+    ///
+    /// # Panics
+    /// Panics while a frame is being rendered into it.
+    pub fn target(&self) -> Ref<'_, T> {
+        self.target.borrow()
+    }
+
+    /// Unwrap the target (e.g. for IPC cleanup after app exit).
     ///
     /// # Panics
     /// Panics when another lifecycle or renderer handle is still alive.
-    pub fn into_surf(self) -> ViSurface {
-        match Rc::try_unwrap(self.surf) {
-            Ok(surface) => surface.into_inner(),
-            Err(_) => panic!("FramebufferRenderer surface is still shared"),
+    pub fn into_target(self) -> T {
+        match Rc::try_unwrap(self.target) {
+            Ok(target) => target.into_inner(),
+            Err(_) => panic!("TargetRenderer target is still shared"),
         }
     }
 }
 
-impl ViRenderer for FramebufferRenderer {
+impl<T: PixelTarget> ViRenderer for TargetRenderer<T> {
     fn render(&mut self, damage: Option<Rect>, draw: &mut dyn FnMut(&mut dyn ViCanvas)) {
-        let mut surf = self.surf.borrow_mut();
-        let (w, h) = (surf.width(), surf.height());
+        let mut target = self.target.borrow_mut();
+        let (w, h) = target.size();
         {
-            let stride = surf.stride() as u32;
-            let pixels = surf.pixels_mut();
-            let mut canvas = FramebufferCanvas::new(pixels, stride, w, h);
+            let stride = u32::try_from(target.stride()).unwrap_or(u32::MAX);
+            let mut canvas = FramebufferCanvas::new(target.pixels_mut(), stride, w, h);
             draw(&mut canvas);
         }
         match damage {
-            None => surf.damage_all(),
+            None => target.damage_all(),
             Some(damage) => {
                 if let Some(rect) = clipped_damage(damage, w, h) {
-                    surf.damage(rect);
+                    target.damage(rect);
                 }
             }
         }
     }
 
     fn size(&self) -> (u32, u32) {
-        let surf = self.surf.borrow();
-        (surf.width(), surf.height())
+        self.target.borrow().size()
     }
 }
 
 /// Convert ViUI float bounds into a clipped, outward-rounded surface rectangle.
-fn clipped_damage(damage: Rect, width: u32, height: u32) -> Option<SurfaceRect> {
+fn clipped_damage(damage: Rect, width: u32, height: u32) -> Option<PixelRect> {
     if damage.w <= 0.0
         || damage.h <= 0.0
         || !damage.x.is_finite()
@@ -139,7 +140,7 @@ fn clipped_damage(damage: Rect, width: u32, height: u32) -> Option<SurfaceRect> 
     let y = floor_nonnegative(top);
     let right = ceil_nonnegative(right);
     let bottom = ceil_nonnegative(bottom);
-    (right > x && bottom > y).then_some(SurfaceRect {
+    (right > x && bottom > y).then_some(PixelRect {
         x: x as i32,
         y: y as i32,
         w: right - x,
@@ -159,26 +160,4 @@ fn ceil_nonnegative(value: f32) -> u32 {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::clipped_damage;
-    use crate::layout::Rect;
-
-    #[test]
-    fn damage_rounds_outward() {
-        let rect = clipped_damage(Rect::new(1.2, 2.8, 3.1, 4.01), 20, 20).unwrap();
-        assert_eq!((rect.x, rect.y, rect.w, rect.h), (1, 2, 4, 5));
-    }
-
-    #[test]
-    fn damage_clips_to_surface() {
-        let rect = clipped_damage(Rect::new(-3.5, 8.2, 7.1, 4.1), 10, 10).unwrap();
-        assert_eq!((rect.x, rect.y, rect.w, rect.h), (0, 8, 4, 2));
-    }
-
-    #[test]
-    fn damage_ignores_empty_offscreen_and_non_finite_rects() {
-        assert!(clipped_damage(Rect::new(1.0, 1.0, 0.0, 2.0), 10, 10).is_none());
-        assert!(clipped_damage(Rect::new(12.0, 1.0, 2.0, 2.0), 10, 10).is_none());
-        assert!(clipped_damage(Rect::new(f32::NAN, 1.0, 2.0, 2.0), 10, 10).is_none());
-    }
-}
+mod tests;

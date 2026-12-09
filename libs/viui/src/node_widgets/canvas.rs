@@ -131,8 +131,9 @@ mod tests {
 
     use super::Canvas;
     use crate::app_runner::ViApp;
+    use crate::renderer::TargetRenderer;
     use crate::signal::Signal;
-    use crate::surface_renderer::ViSurfaceRenderer;
+    use crate::target::BufferTarget;
 
     fn counting(paints: &Rc<Cell<u32>>) -> Canvas {
         let paints = Rc::clone(paints);
@@ -144,7 +145,10 @@ mod tests {
         let data = Signal::new(0u8);
         let (watched, other) = (Rc::new(Cell::new(0)), Rc::new(Cell::new(0)));
         let root = crate::column![counting(&watched).redraw_on(&data), counting(&other)];
-        let mut app = ViApp::new(Box::new(root), Box::new(ViSurfaceRenderer::new(40, 40)));
+        let mut app = ViApp::new(
+            Box::new(root),
+            Box::new(TargetRenderer::new(BufferTarget::new(40, 40))),
+        );
         app.tick(&[]);
         assert_eq!((watched.get(), other.get()), (1, 1));
 

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
-//! First-class ViSurface painting helpers and reusable UI primitives for ViUI.
+//! First-class PixelTarget painting helpers and reusable UI primitives for ViUI.
 
 use crate::canvas::Color;
+use crate::target::PixelTarget;
 use crate::theme::ViTheme;
-use ostd::display::ViSurface;
 use viui_raster::{Bgra, Canvas, Radii, RoundRect};
 use viui_text::typography::{FontFace, TextFonts};
 pub mod components;
@@ -17,18 +17,18 @@ pub(crate) fn bgra(color: Color) -> Bgra {
     [color.b(), color.g(), color.r(), color.a()]
 }
 
-pub(crate) fn linear_canvas(surf: &mut ViSurface) -> Canvas<'_> {
-    let (width, height, stride) = (surf.width(), surf.height(), surf.stride());
+pub(crate) fn linear_canvas(surf: &mut dyn PixelTarget) -> Canvas<'_> {
+    let ((width, height), stride) = (surf.size(), surf.stride());
     Canvas::new(surf.pixels_mut(), width, height, stride)
 }
 
-/// Fill a rectangle directly on a ViSurface buffer using its native stride and bounds.
-pub fn fill_rect(surf: &mut ViSurface, x: i32, y: i32, w: u32, h: u32, color: Color) {
+/// Fill a rectangle directly on a PixelTarget buffer using its native stride and bounds.
+pub fn fill_rect(surf: &mut dyn PixelTarget, x: i32, y: i32, w: u32, h: u32, color: Color) {
     linear_canvas(surf).fill_rect(x, y, w, h, bgra(color));
 }
 
-/// Draw a 1-pixel rectangle outline on a ViSurface.
-pub fn stroke_rect(surf: &mut ViSurface, x: i32, y: i32, w: u32, h: u32, color: Color) {
+/// Draw a 1-pixel rectangle outline on a PixelTarget.
+pub fn stroke_rect(surf: &mut dyn PixelTarget, x: i32, y: i32, w: u32, h: u32, color: Color) {
     linear_canvas(surf).stroke_rect(x, y, w, h, bgra(color));
 }
 
@@ -39,7 +39,7 @@ pub fn stroke_rect(surf: &mut ViSurface, x: i32, y: i32, w: u32, h: u32, color: 
 // reason: public drawing primitive mirroring fill_rect plus the radius.
 #[allow(clippy::too_many_arguments)]
 pub fn fill_round_rect(
-    surf: &mut ViSurface,
+    surf: &mut dyn PixelTarget,
     x: i32,
     y: i32,
     w: u32,
@@ -54,7 +54,7 @@ pub fn fill_round_rect(
 // reason: public drawing primitive mirroring stroke_rect plus the radius.
 #[allow(clippy::too_many_arguments)]
 pub fn stroke_round_rect(
-    surf: &mut ViSurface,
+    surf: &mut dyn PixelTarget,
     x: i32,
     y: i32,
     w: u32,
@@ -70,11 +70,11 @@ pub fn stroke_round_rect(
 /// label whole is this inset plus the label's measured width.
 pub const LABEL_TEXT_INSET: u32 = 8;
 
-/// Draw a text label on a ViSurface with clipping and FontFace (left-aligned by default).
+/// Draw a text label on a PixelTarget with clipping and FontFace (left-aligned by default).
 // reason: public drawing primitive used across app crates; its parameter list is its API.
 #[allow(clippy::too_many_arguments)]
 pub fn draw_label(
-    surf: &mut ViSurface,
+    surf: &mut dyn PixelTarget,
     fonts: &mut TextFonts,
     x: i32,
     y: i32,
@@ -92,7 +92,7 @@ pub fn draw_label(
 // reason: public drawing primitive used across app crates; its parameter list is its API.
 #[allow(clippy::too_many_arguments)]
 pub fn draw_text(
-    surf: &mut ViSurface,
+    surf: &mut dyn PixelTarget,
     fonts: &mut TextFonts,
     x: f32,
     y: f32,
@@ -102,8 +102,7 @@ pub fn draw_text(
     color: Color,
     clip: (i32, i32, i32, i32),
 ) {
-    let width = surf.width();
-    let height = surf.height();
+    let (width, height) = surf.size();
     let stride = surf.stride();
     fonts.draw_text(
         surf.pixels_mut(),
@@ -119,11 +118,11 @@ pub fn draw_text(
         clip,
     );
 }
-/// Draw a text label on a ViSurface with optional horizontal centering.
+/// Draw a text label on a PixelTarget with optional horizontal centering.
 // reason: public drawing primitive used across app crates; its parameter list is its API.
 #[allow(clippy::too_many_arguments)]
 pub fn draw_label_aligned(
-    surf: &mut ViSurface,
+    surf: &mut dyn PixelTarget,
     fonts: &mut TextFonts,
     x: i32,
     y: i32,
@@ -145,8 +144,7 @@ pub fn draw_label_aligned(
     };
 
     let clip = (x, y, x + w as i32, y + h as i32);
-    let width = surf.width();
-    let height = surf.height();
+    let (width, height) = surf.size();
     let stride = surf.stride();
     fonts.draw_text(
         surf.pixels_mut(),
@@ -167,7 +165,7 @@ pub fn draw_label_aligned(
 // reason: public drawing primitive used across app crates; its parameter list is its API.
 #[allow(clippy::too_many_arguments)]
 pub fn draw_button(
-    surf: &mut ViSurface,
+    surf: &mut dyn PixelTarget,
     fonts: &mut TextFonts,
     x: i32,
     y: i32,
@@ -199,7 +197,7 @@ pub fn draw_button(
 // reason: public drawing primitive of the viui API, kept consistent with draw_button.
 #[allow(clippy::too_many_arguments)]
 pub fn draw_badge(
-    surf: &mut ViSurface,
+    surf: &mut dyn PixelTarget,
     fonts: &mut TextFonts,
     x: i32,
     y: i32,
@@ -229,7 +227,7 @@ pub fn draw_badge(
 
 /// Draw a themed panel/card container with background and border derived from `theme`.
 pub fn draw_themed_panel(
-    surf: &mut ViSurface,
+    surf: &mut dyn PixelTarget,
     theme: &dyn ViTheme,
     x: i32,
     y: i32,
@@ -244,7 +242,7 @@ pub fn draw_themed_panel(
 // reason: public drawing primitive of the viui API, kept consistent with draw_button.
 #[allow(clippy::too_many_arguments)]
 pub fn draw_themed_button(
-    surf: &mut ViSurface,
+    surf: &mut dyn PixelTarget,
     fonts: &mut TextFonts,
     theme: &dyn ViTheme,
     x: i32,

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! High-level UI Components for ViSurface applications (Toolbar, SegmentedControl, BreadcrumbBar, PlacesSidebar, ListView, GridView, StatusBar).
+//! High-level UI Components for PixelTarget applications (Toolbar, SegmentedControl, BreadcrumbBar, PlacesSidebar, ListView, GridView, StatusBar).
 //!
 //! All components automatically read geometry, typography, and semantic colors from `ViTheme`.
 
@@ -11,8 +11,8 @@ use crate::surface::{
     draw_icon_centered, draw_label, draw_label_aligned, fill_rect, fill_round_rect, stroke_rect,
     stroke_round_rect, LineIcon, CONTROL_RADIUS, PANEL_RADIUS,
 };
+use crate::target::PixelTarget;
 use crate::theme::ViTheme;
-use ostd::display::ViSurface;
 use viui_text::typography::{FontFace, TextFonts};
 
 // ─── 1. Toolbar Component ────────────────────────────────────────────────────
@@ -24,7 +24,7 @@ impl Toolbar {
 
     /// Render a standard top toolbar with app icon, title/path, and bottom border.
     pub fn render(
-        surf: &mut ViSurface,
+        surf: &mut dyn PixelTarget,
         fonts: &mut TextFonts,
         theme: &dyn ViTheme,
         width: u32,
@@ -74,7 +74,7 @@ impl SegmentedControl {
     // reason: public render primitive called from app crates; its parameter list is its API.
     #[allow(clippy::too_many_arguments)]
     pub fn render(
-        surf: &mut ViSurface,
+        surf: &mut dyn PixelTarget,
         fonts: &mut TextFonts,
         theme: &dyn ViTheme,
         x: i32,
@@ -171,7 +171,7 @@ impl PlacesSidebar {
     // reason: public render primitive called from app crates; its parameter list is its API.
     #[allow(clippy::too_many_arguments)]
     pub fn render(
-        surf: &mut ViSurface,
+        surf: &mut dyn PixelTarget,
         fonts: &mut TextFonts,
         theme: &dyn ViTheme,
         x: i32,
@@ -311,7 +311,7 @@ impl ListView {
     // reason: public render primitive called from app crates; its parameter list is its API.
     #[allow(clippy::too_many_arguments)]
     pub fn render(
-        surf: &mut ViSurface,
+        surf: &mut dyn PixelTarget,
         fonts: &mut TextFonts,
         theme: &dyn ViTheme,
         x: i32,
@@ -507,7 +507,7 @@ impl GridView {
     // reason: public render primitive called from app crates; its parameter list is its API.
     #[allow(clippy::too_many_arguments)]
     pub fn render(
-        surf: &mut ViSurface,
+        surf: &mut dyn PixelTarget,
         fonts: &mut TextFonts,
         theme: &dyn ViTheme,
         x: i32,
@@ -652,7 +652,7 @@ impl StatusBar {
 
     /// Render a clean bottom status bar with top border and status text.
     pub fn render(
-        surf: &mut ViSurface,
+        surf: &mut dyn PixelTarget,
         fonts: &mut TextFonts,
         theme: &dyn ViTheme,
         y: i32,
@@ -683,7 +683,7 @@ impl StatusBar {
     // reason: public render primitive called from app crates; its parameter list is its API.
     #[allow(clippy::too_many_arguments)]
     pub fn render_split(
-        surf: &mut ViSurface,
+        surf: &mut dyn PixelTarget,
         fonts: &mut TextFonts,
         theme: &dyn ViTheme,
         y: i32,
@@ -745,7 +745,7 @@ impl ScrollBar {
     // reason: public render primitive called from app crates; its parameter list is its API.
     #[allow(clippy::too_many_arguments)]
     pub fn render(
-        surf: &mut ViSurface,
+        surf: &mut dyn PixelTarget,
         theme: &dyn ViTheme,
         x: i32,
         y: i32,
@@ -785,7 +785,7 @@ pub struct ProgressIndicator;
 impl ProgressIndicator {
     /// Render a thin horizontal progress indicator bar.
     pub fn render(
-        surf: &mut ViSurface,
+        surf: &mut dyn PixelTarget,
         theme: &dyn ViTheme,
         x: i32,
         y: i32,
@@ -811,7 +811,7 @@ impl AddressBar {
     // reason: public render primitive called from app crates; its parameter list is its API.
     #[allow(clippy::too_many_arguments)]
     pub fn render(
-        surf: &mut ViSurface,
+        surf: &mut dyn PixelTarget,
         fonts: &mut TextFonts,
         theme: &dyn ViTheme,
         x: i32,
@@ -844,7 +844,7 @@ pub struct NavigationButtons;
 impl NavigationButtons {
     /// Render standard Back and Forward browser/viewer navigation buttons.
     pub fn render(
-        surf: &mut ViSurface,
+        surf: &mut dyn PixelTarget,
         fonts: &mut TextFonts,
         theme: &dyn ViTheme,
         x: i32,
