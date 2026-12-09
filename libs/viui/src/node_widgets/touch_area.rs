@@ -5,15 +5,13 @@
 //! reach the child. Fires `on_tap` on short press-release, `on_drag` on moves.
 
 extern crate alloc;
-use alloc::{boxed::Box, vec::Vec};
+use alloc::boxed::Box;
 use core::cell::Cell;
 
-use crate::dirty::DirtyRegion;
 use crate::event::{Event, EventCx, MouseButton};
 use crate::layout::{Constraints, Point, Rect, Size};
 use crate::node::ViNode;
 use crate::render_ctx::RenderCtx;
-use crate::signal::SubscriptionHandle;
 
 /// Pixel distance below which a press-release sequence counts as a tap.
 const TAP_THRESHOLD: f32 = 8.0;
@@ -135,7 +133,15 @@ impl ViNode for TouchArea {
         }
     }
 
-    fn collect_dirty_handles(&mut self, region: DirtyRegion) -> Vec<SubscriptionHandle> {
-        self.child.collect_dirty_handles(region)
+    fn child_count(&self) -> usize {
+        1
+    }
+
+    fn child(&self, index: usize) -> Option<&dyn ViNode> {
+        (index == 0).then_some(&*self.child)
+    }
+
+    fn child_mut(&mut self, index: usize) -> Option<&mut dyn ViNode> {
+        (index == 0).then_some(&mut *self.child)
     }
 }

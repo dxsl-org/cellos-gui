@@ -2,14 +2,12 @@
 //! Row widget — stacks children horizontally (hstack).
 
 extern crate alloc;
-use alloc::{boxed::Box, rc::Rc, vec::Vec};
+use alloc::{boxed::Box, vec::Vec};
 
-use crate::dirty::DirtyRegion;
 use crate::event::{Event, EventCx};
 use crate::layout::{Constraints, Point, Rect, Size};
 use crate::node::ViNode;
 use crate::render_ctx::RenderCtx;
-use crate::signal::SubscriptionHandle;
 
 /// Horizontal layout container.
 ///
@@ -100,22 +98,17 @@ impl ViNode for Row {
         crate::node::event_children(self.children.iter_mut().map(|c| c.as_mut()), event, cx)
     }
 
-    fn collect_focusable_bounds(&mut self) -> alloc::vec::Vec<crate::layout::Rect> {
+    fn child_count(&self) -> usize {
+        self.children.len()
+    }
+
+    fn child(&self, index: usize) -> Option<&dyn ViNode> {
+        self.children.get(index).map(|c| &**c)
+    }
+
+    fn child_mut(&mut self, index: usize) -> Option<&mut dyn ViNode> {
         self.children
-            .iter_mut()
-            .flat_map(|c| c.collect_focusable_bounds())
-            .collect()
-    }
-
-    fn activate_at(&mut self, target: crate::layout::Rect) -> bool {
-        self.children.iter_mut().any(|c| c.activate_at(target))
-    }
-
-    fn collect_dirty_handles(&mut self, region: DirtyRegion) -> Vec<SubscriptionHandle> {
-        let mut handles = Vec::new();
-        for child in &mut self.children {
-            handles.extend(child.collect_dirty_handles(Rc::clone(&region)));
-        }
-        handles
+            .get_mut(index)
+            .map(|c| &mut **c as &mut dyn ViNode)
     }
 }

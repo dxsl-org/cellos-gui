@@ -17,15 +17,13 @@
 //! A 6 px-wide thumb scrollbar is drawn on the right edge when content overflows.
 
 extern crate alloc;
-use alloc::{boxed::Box, vec::Vec};
+use alloc::boxed::Box;
 use core::cell::Cell;
 
-use crate::dirty::DirtyRegion;
 use crate::event::{Event, EventCx};
 use crate::layout::{Constraints, Point, Rect, Size};
 use crate::node::ViNode;
 use crate::render_ctx::RenderCtx;
-use crate::signal::SubscriptionHandle;
 
 const SCROLL_SPEED: f32 = 30.0;
 const SCROLLBAR_W: f32 = 6.0;
@@ -153,8 +151,16 @@ impl ViNode for ScrollArea {
         }
     }
 
-    fn collect_dirty_handles(&mut self, region: DirtyRegion) -> Vec<SubscriptionHandle> {
-        self.child.collect_dirty_handles(region)
+    fn child_count(&self) -> usize {
+        1
+    }
+
+    fn child(&self, index: usize) -> Option<&dyn ViNode> {
+        (index == 0).then_some(&*self.child)
+    }
+
+    fn child_mut(&mut self, index: usize) -> Option<&mut dyn ViNode> {
+        (index == 0).then_some(&mut *self.child)
     }
 }
 

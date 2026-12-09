@@ -19,9 +19,9 @@ const PADDING: f32 = 4.0;
 
 /// Single-line text input field.
 ///
-/// Receives keyboard events while focused (the event routing layer is expected
-/// to dispatch `Focus`/`Blur` lifecycle events and `KeyPress`/`Char` direct
-/// events to the focused widget).
+/// Focus is owned by `ViApp`: it sends `Focus`/`Blur`, and keys and
+/// characters reach the field only while it is focused. A click focuses it
+/// (through `ViApp`) and moves the caret.
 ///
 /// # Cursor
 ///
@@ -38,6 +38,7 @@ pub struct TextEdit {
     on_submit: Option<SubmitHandler>,
     /// Byte offset of the cursor in `text`.
     cursor_pos: Rc<Cell<usize>>,
+    /// Mirrors `ViApp`'s focus (`Focus`/`Blur`), for painting.
     focused: Cell<bool>,
     bounds_cache: Cell<Rect>,
     /// Cursor boundaries and their x offsets, for click hit-testing.
@@ -220,6 +221,7 @@ impl ViNode for TextEdit {
             }
 
             // Character input — insert at cursor
+            // Guarded too: a caller may hand keys to a whole subtree.
             Event::Char(ch) if self.focused.get() => {
                 let pos = self.snapped_cursor();
                 let byte_len = ch.len_utf8();
@@ -298,9 +300,8 @@ impl ViNode for TextEdit {
                 }
             }
 
-            // Gain focus on click
+            // The caret follows a click; `ViApp` has already focused the field.
             Event::MousePress { pos, .. } if self.bounds_cache.get().contains(*pos) => {
-                self.focused.set(true);
                 self.cursor_pos
                     .set(crate::font_context::FontContext::hit_position(
                         &self.cursor_positions.borrow(),
@@ -415,6 +416,7 @@ mod tests {
         let mut edit = TextEdit::new(text.clone());
         let mut font = FontContext::default();
         edit.layout(Constraints::root(Size::new(200.0, 80.0)), &mut font);
+        send(&mut edit, &Event::Focus); // `ViApp` focuses before the press
         send(
             &mut edit,
             &Event::MousePress {

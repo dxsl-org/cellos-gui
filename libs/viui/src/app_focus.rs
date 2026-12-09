@@ -1,0 +1,204 @@
+// SPDX-License-Identifier: MIT
+//! Keyboard focus for `ViApp`: one owner, named by a tree path.
+//!
+//! Focus lives in one layer, the topmost blocking overlay or else the root
+//! tree, so a modal dialog traps it. The focused node is the only receiver of
+//! `KeyPress`, `KeyRelease` and `Char`, and gets `Focus`/`Blur` on every change.
+//! Paths are re-checked after each layout: a node that left the tree or stopped
+//! being focusable loses focus. Root focus is saved while a modal holds it and
+//! restored when the modal closes.
+
+extern crate alloc;
+use alloc::{rc::Rc, vec::Vec};
+
+use super::ViApp;
+use crate::event::{Event, EventCx, KeyCode};
+use crate::layout::{Point, Rect};
+use crate::node::ViNode;
+use crate::tree::{self, NodePath};
+
+/// The tree a focus path starts in.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Layer {
+    Root,
+    Overlay(usize),
+}
+
+pub(super) struct FocusState {
+    layer: Layer,
+    /// Focusable nodes of `layer` and their bounds, in tab order.
+    list: Vec<(NodePath, Rect)>,
+    current: Option<NodePath>,
+    /// Root focus to restore once no modal holds the focus.
+    saved: Option<NodePath>,
+}
+
+impl FocusState {
+    pub(super) fn new() -> Self {
+        Self {
+            layer: Layer::Root,
+            list: Vec::new(),
+            current: None,
+            saved: None,
+        }
+    }
+
+    /// Bounds of the focused node as of the last layout.
+    pub(super) fn current_bounds(&self) -> Option<Rect> {
+        let current = self.current.as_ref()?;
+        self.list.iter().find(|(p, _)| p == current).map(|e| e.1)
+    }
+
+    fn listed(&self, path: &NodePath) -> bool {
+        self.list.iter().any(|(p, _)| p == path)
+    }
+
+    fn step(&self, reverse: bool) -> Option<NodePath> {
+        let n = self.list.len();
+        if n == 0 {
+            return None;
+        }
+        let at = self
+            .current
+            .as_ref()
+            .and_then(|c| self.list.iter().position(|(p, _)| p == c));
+        let next = match (at, reverse) {
+            (None, false) => 0,
+            (None, true) => n - 1,
+            (Some(i), false) => (i + 1) % n,
+            (Some(i), true) => (i + n - 1) % n,
+        };
+        Some(self.list[next].0.clone())
+    }
+}
+
+impl ViApp {
+    fn layer_node(&self, layer: Layer) -> Option<&dyn ViNode> {
+        match layer {
+            Layer::Root => Some(&*self.root),
+            Layer::Overlay(i) => self.overlays.get(i).map(|e| &*e.widget),
+        }
+    }
+
+    /// Run `f` on the focused node, if it still exists.
+    fn with_focused<R>(&mut self, f: impl FnOnce(&mut dyn ViNode, &EventCx<'_>) -> R) -> Option<R> {
+        let path = self.focus.current.as_ref()?;
+        let region = Rc::clone(&self.dirty_region);
+        let cx = EventCx::new(&region);
+        let layer: &mut dyn ViNode = match self.focus.layer {
+            Layer::Root => &mut *self.root,
+            Layer::Overlay(i) => &mut *self.overlays.get_mut(i)?.widget,
+        };
+        let node = tree::node_at_mut(layer, path)?;
+        Some(f(node, &cx))
+    }
+
+    fn send_to_focused(&mut self, ev: &Event) -> bool {
+        self.with_focused(|node, cx| node.event(ev, cx))
+            .unwrap_or(false)
+    }
+
+    /// Move focus within the current layer, sending `Blur` then `Focus`.
+    fn move_focus(&mut self, next: Option<NodePath>) {
+        if self.focus.current == next {
+            return;
+        }
+        let old = self.focus.current_bounds();
+        self.send_to_focused(&Event::Blur);
+        self.focus.current = next;
+        self.send_to_focused(&Event::Focus);
+        self.repaint_focus(old);
+    }
+
+    /// Route a key or character: Tab moves focus; anything else goes to the
+    /// focused node. Enter it ignores activates it; Escape it ignores closes
+    /// the topmost overlay.
+    pub(super) fn route_key(&mut self, ev: &Event) {
+        if let Event::KeyPress {
+            key: KeyCode::Tab,
+            modifiers,
+        } = ev
+        {
+            let next = self.focus.step(modifiers.shift);
+            self.move_focus(next);
+            return;
+        }
+        if self.send_to_focused(ev) {
+            return;
+        }
+        match ev {
+            Event::KeyPress {
+                key: KeyCode::Enter,
+                ..
+            } => {
+                let activated = self.with_focused(|node, _| node.activate().then(|| node.bounds()));
+                if let Some(Some(bounds)) = activated {
+                    self.dirty_region.borrow_mut().mark(bounds);
+                }
+            }
+            Event::KeyPress {
+                key: KeyCode::Escape,
+                ..
+            } if !self.overlays.is_empty() => {
+                self.overlays.pop();
+                self.layout_dirty = true;
+            }
+            _ => {}
+        }
+    }
+
+    /// Focus the focusable node under a press, or clear focus on empty space.
+    /// Presses inside a non-blocking overlay above the focus layer leave focus.
+    pub(super) fn focus_at(&mut self, pos: Point) {
+        let above = match self.focus.layer {
+            Layer::Root => &self.overlays[..],
+            Layer::Overlay(i) => self.overlays.get(i + 1..).unwrap_or(&[]),
+        };
+        if above.iter().any(|o| o.widget.bounds().contains(pos)) {
+            return;
+        }
+        let hit = self
+            .layer_node(self.focus.layer)
+            .and_then(|node| tree::focusable_at(node, pos));
+        self.move_focus(hit);
+    }
+
+    /// After layout: pick the focus layer, rebuild its tab order, and drop
+    /// focus from nodes that are gone (or restore it after a modal).
+    pub(super) fn refresh_focus(&mut self) {
+        let layer = match self.overlays.iter().rposition(|o| o.blocking) {
+            Some(i) => Layer::Overlay(i),
+            None => Layer::Root,
+        };
+        let mut restore = None;
+        if layer != self.focus.layer {
+            // The old layer may already be gone (a popped modal); Blur then
+            // finds no node, which is fine.
+            self.send_to_focused(&Event::Blur);
+            let left = self.focus.current.take();
+            if self.focus.layer == Layer::Root {
+                self.focus.saved = left;
+            }
+            if layer == Layer::Root {
+                restore = self.focus.saved.take();
+            }
+            self.focus.layer = layer;
+        }
+        self.focus.list = self
+            .layer_node(layer)
+            .map(tree::focusables)
+            .unwrap_or_default();
+        if let Some(current) = &self.focus.current {
+            if !self.focus.listed(current) {
+                self.focus.current = None;
+            }
+        }
+        if let Some(path) = restore.filter(|p| self.focus.listed(p)) {
+            self.move_focus(Some(path));
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "app_focus_tests.rs"]
+mod tests;

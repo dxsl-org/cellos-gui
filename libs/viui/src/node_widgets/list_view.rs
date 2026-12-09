@@ -838,6 +838,21 @@ impl crate::node::ViNode for VirtualListView {
         });
         alloc::vec![sub]
     }
+
+    /// One slot per row slot; a slot is filled while bound to a row.
+    fn child_count(&self) -> usize {
+        self.slots.len()
+    }
+
+    fn child(&self, index: usize) -> Option<&dyn crate::node::ViNode> {
+        let (_, row) = self.slots.get(index)?.bound.as_ref()?;
+        Some(&**row)
+    }
+
+    fn child_mut(&mut self, index: usize) -> Option<&mut dyn crate::node::ViNode> {
+        let (_, row) = self.slots.get_mut(index)?.bound.as_mut()?;
+        Some(&mut **row)
+    }
 }
 
 // ── Unit tests ──────────────────────────────────────────────────────────────

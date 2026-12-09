@@ -53,6 +53,7 @@ pub mod signal;
 pub mod surface;
 pub mod target;
 pub mod theme;
+mod tree;
 pub mod value;
 
 // ─── GPU renderer convenience re-exports ─────────────────────────────────────

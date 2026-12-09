@@ -2,16 +2,14 @@
 //! Card — panel container with a background fill, border, and inner padding.
 
 extern crate alloc;
-use alloc::{boxed::Box, vec::Vec};
+use alloc::boxed::Box;
 use core::cell::Cell;
 
 use crate::canvas::Color;
-use crate::dirty::DirtyRegion;
 use crate::event::{Event, EventCx};
 use crate::layout::{Constraints, Point, Rect, Size};
 use crate::node::ViNode;
 use crate::render_ctx::RenderCtx;
-use crate::signal::SubscriptionHandle;
 use viui_raster::PANEL_RADIUS;
 
 /// Container that draws a tinted panel behind its child widget.
@@ -105,8 +103,16 @@ impl ViNode for Card {
         self.child.event(event, cx)
     }
 
-    fn collect_dirty_handles(&mut self, region: DirtyRegion) -> Vec<SubscriptionHandle> {
-        self.child.collect_dirty_handles(region)
+    fn child_count(&self) -> usize {
+        1
+    }
+
+    fn child(&self, index: usize) -> Option<&dyn ViNode> {
+        (index == 0).then_some(&*self.child)
+    }
+
+    fn child_mut(&mut self, index: usize) -> Option<&mut dyn ViNode> {
+        (index == 0).then_some(&mut *self.child)
     }
 }
 

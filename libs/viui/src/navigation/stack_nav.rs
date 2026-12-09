@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: MIT
 extern crate alloc;
-use alloc::{boxed::Box, rc::Rc, vec::Vec};
+use alloc::boxed::Box;
 use core::cell::Cell;
 
-use crate::dirty::DirtyRegion;
 use crate::event::{Event, EventCx};
 use crate::layout::{Constraints, Rect, Size};
 use crate::node::ViNode;
 use crate::render_ctx::RenderCtx;
-use crate::signal::SubscriptionHandle;
 
 use super::router::Router;
 
@@ -137,26 +135,24 @@ impl<K: Clone + PartialEq + 'static> ViNode for StackNavigator<K> {
         self.current.event(event, cx)
     }
 
-    fn collect_dirty_handles(&mut self, region: DirtyRegion) -> Vec<SubscriptionHandle> {
-        let mut handles = self.current.collect_dirty_handles(Rc::clone(&region));
-        if let Some(prev) = &mut self.prev {
-            handles.extend(prev.collect_dirty_handles(Rc::clone(&region)));
+    /// Slot 0 is the current page; slot 1 the page sliding out.
+    fn child_count(&self) -> usize {
+        2
+    }
+
+    fn child(&self, index: usize) -> Option<&dyn ViNode> {
+        match index {
+            0 => Some(&*self.current),
+            1 => self.prev.as_deref(),
+            _ => None,
         }
-        handles
     }
 
-    fn is_focusable(&self) -> bool {
-        false
-    }
-
-    fn collect_focusable_bounds(&mut self) -> Vec<Rect> {
-        if self.animating {
-            return Vec::new();
+    fn child_mut(&mut self, index: usize) -> Option<&mut dyn ViNode> {
+        match index {
+            0 => Some(&mut *self.current),
+            1 => self.prev.as_deref_mut().map(|p| p as &mut dyn ViNode),
+            _ => None,
         }
-        self.current.collect_focusable_bounds()
-    }
-
-    fn activate_at(&mut self, target: Rect) -> bool {
-        self.current.activate_at(target)
     }
 }

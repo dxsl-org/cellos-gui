@@ -58,8 +58,17 @@ impl<N: ViNode> ViNode for Spy<N> {
     fn is_focusable(&self) -> bool {
         self.inner.is_focusable()
     }
-    fn collect_focusable_bounds(&mut self) -> Vec<Rect> {
-        self.inner.collect_focusable_bounds()
+    fn activate(&mut self) -> bool {
+        self.inner.activate()
+    }
+    fn child_count(&self) -> usize {
+        self.inner.child_count()
+    }
+    fn child(&self, index: usize) -> Option<&dyn ViNode> {
+        self.inner.child(index)
+    }
+    fn child_mut(&mut self, index: usize) -> Option<&mut dyn ViNode> {
+        self.inner.child_mut(index)
     }
 }
 

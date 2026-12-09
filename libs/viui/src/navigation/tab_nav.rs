@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: MIT
 extern crate alloc;
-use alloc::{boxed::Box, rc::Rc, string::String, vec::Vec};
+use alloc::{boxed::Box, string::String, vec::Vec};
 use core::cell::Cell;
 
 use crate::canvas::Color;
-use crate::dirty::DirtyRegion;
 use crate::event::{Event, EventCx};
 use crate::layout::{Constraints, Point, Rect, Size};
 use crate::node::ViNode;
 use crate::render_ctx::RenderCtx;
-use crate::signal::SubscriptionHandle;
 
 pub struct TabEntry {
     pub label: String,
@@ -202,32 +200,23 @@ impl ViNode for TabNavigator {
         false
     }
 
-    fn collect_dirty_handles(&mut self, region: DirtyRegion) -> Vec<SubscriptionHandle> {
-        // Only the active page needs to queue repaints while visible.
-        let mut handles = Vec::new();
-        if let Some(tab) = self.tabs.get_mut(self.active) {
-            if let Some(page) = &mut tab.cached {
-                handles.extend(page.collect_dirty_handles(Rc::clone(&region)));
-            }
-        }
-        handles
+    /// One slot per tab; only the active tab's page is filled.
+    fn child_count(&self) -> usize {
+        self.tabs.len()
     }
 
-    fn collect_focusable_bounds(&mut self) -> Vec<Rect> {
-        if let Some(tab) = self.tabs.get_mut(self.active) {
-            if let Some(page) = &mut tab.cached {
-                return page.collect_focusable_bounds();
-            }
+    fn child(&self, index: usize) -> Option<&dyn ViNode> {
+        if index != self.active {
+            return None;
         }
-        Vec::new()
+        self.tabs.get(index)?.cached.as_deref()
     }
 
-    fn activate_at(&mut self, target: Rect) -> bool {
-        if let Some(tab) = self.tabs.get_mut(self.active) {
-            if let Some(page) = &mut tab.cached {
-                return page.activate_at(target);
-            }
+    fn child_mut(&mut self, index: usize) -> Option<&mut dyn ViNode> {
+        if index != self.active {
+            return None;
         }
-        false
+        let page = self.tabs.get_mut(index)?.cached.as_deref_mut()?;
+        Some(page)
     }
 }

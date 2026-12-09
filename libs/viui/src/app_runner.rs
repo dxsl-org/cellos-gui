@@ -36,6 +36,9 @@
 //! }
 //! ```
 
+#[path = "app_focus.rs"]
+mod app_focus;
+
 extern crate alloc;
 use alloc::{boxed::Box, collections::VecDeque, rc::Rc, vec::Vec};
 use core::cell::RefCell;
@@ -51,69 +54,7 @@ use crate::render_ctx::RenderCtx;
 use crate::renderer::ViRenderer;
 use crate::signal::SubscriptionHandle;
 use crate::theme::ViTheme;
-
-// ─── Focus state ─────────────────────────────────────────────────────────────
-
-/// Tracks Tab-order focus across all focusable widgets in the tree.
-///
-/// `list` is rebuilt after every layout pass (bounds are stale until then).
-/// `idx` is clamped or cleared whenever the list shrinks.
-struct FocusState {
-    /// Screen rects of all focusable widgets, in tree (tab) order.
-    list: alloc::vec::Vec<crate::layout::Rect>,
-    /// Currently focused index into `list`, or `None` when no widget is focused.
-    idx: Option<usize>,
-}
-
-impl FocusState {
-    fn new() -> Self {
-        Self {
-            list: alloc::vec::Vec::new(),
-            idx: None,
-        }
-    }
-
-    /// Advance or reverse focus by one step, wrapping around.
-    fn advance(&mut self, reverse: bool) {
-        if self.list.is_empty() {
-            self.idx = None;
-            return;
-        }
-        self.idx = Some(match self.idx {
-            None => {
-                if reverse {
-                    self.list.len() - 1
-                } else {
-                    0
-                }
-            }
-            Some(i) => {
-                if reverse {
-                    if i == 0 {
-                        self.list.len() - 1
-                    } else {
-                        i - 1
-                    }
-                } else {
-                    (i + 1) % self.list.len()
-                }
-            }
-        });
-    }
-
-    /// Focus the widget containing a pointer press, clearing focus on empty space.
-    fn focus_at(&mut self, point: crate::layout::Point) -> bool {
-        let next = self.list.iter().position(|bounds| bounds.contains(point));
-        let changed = self.idx != next;
-        self.idx = next;
-        changed
-    }
-
-    /// Returns the screen rect of the currently focused widget, if any.
-    fn current_bounds(&self) -> Option<crate::layout::Rect> {
-        self.idx.and_then(|i| self.list.get(i).copied())
-    }
-}
+use app_focus::FocusState;
 
 // ─── Key repeat ──────────────────────────────────────────────────────────────
 
@@ -179,7 +120,7 @@ pub struct ViApp {
     theme_serial: u32,
     /// Software key-repeat state. See `KeyRepeatState` for rationale.
     key_repeat: KeyRepeatState,
-    /// Tab-order focus state. Rebuilt after every layout pass.
+    /// The keyboard focus owner (see `app_focus`). Re-checked after every layout.
     focus: FocusState,
     /// Stack of overlay widgets (dialogs, drop-down popups). Rendered and
     /// dispatched on top of `root`; topmost entry wins events first.
@@ -355,63 +296,23 @@ impl ViApp {
         self.remeasure();
 
         // ── Process input events ──────────────────────────────────────────────
-        for e in events {
-            // Tab focus cycling — consumed by the focus system, not dispatched to root.
-            if let Event::KeyPress {
-                key: KeyCode::Tab,
-                modifiers,
-            } = e
-            {
-                let old = self.focus.current_bounds();
-                self.focus.advance(modifiers.shift);
-                self.repaint_focus(old);
+        for ev in events {
+            // Keys and characters go to the focused node only.
+            if let Event::KeyPress { key, modifiers } = ev {
+                self.key_repeat.held_key = Some(*key);
+                self.key_repeat.held_mods = *modifiers;
+                self.key_repeat.held_ms = 0;
+                self.key_repeat.since_last_ms = 0;
+            }
+            if let Event::KeyRelease { .. } = ev {
+                self.key_repeat.held_key = None;
+            }
+            if matches!(
+                ev,
+                Event::KeyPress { .. } | Event::KeyRelease { .. } | Event::Char(_)
+            ) {
+                self.route_key(ev);
                 continue;
-            }
-
-            // Enter activation — route directly to the focused widget via activate_at().
-            // When a blocking overlay is active, activate_at on the overlay is more
-            // appropriate; skip root activation in that case.
-            if let Event::KeyPress {
-                key: KeyCode::Enter,
-                ..
-            } = e
-            {
-                let top_blocking = self.overlays.last().map(|o| o.blocking).unwrap_or(false);
-                if !top_blocking {
-                    if let Some(b) = self.focus.current_bounds() {
-                        if self.root.activate_at(b) {
-                            self.dirty_region.borrow_mut().mark(b);
-                        }
-                    }
-                }
-                continue;
-            }
-
-            let ev = e;
-
-            if let Event::MousePress {
-                pos,
-                button: crate::event::MouseButton::Left,
-            } = ev
-            {
-                let old = self.focus.current_bounds();
-                if self.focus.focus_at(*pos) {
-                    self.repaint_focus(old);
-                }
-            }
-
-            // Track held key for software repeat injection (see KeyRepeatState).
-            match ev {
-                Event::KeyPress { key, modifiers } => {
-                    self.key_repeat.held_key = Some(*key);
-                    self.key_repeat.held_mods = *modifiers;
-                    self.key_repeat.held_ms = 0;
-                    self.key_repeat.since_last_ms = 0;
-                }
-                Event::KeyRelease { .. } => {
-                    self.key_repeat.held_key = None;
-                }
-                _ => {}
             }
 
             // A press outside the topmost dismissable (non-blocking) overlay closes
@@ -432,6 +333,15 @@ impl ViApp {
             }) {
                 self.overlays.pop();
                 self.layout_dirty = true;
+            }
+
+            // A press focuses what is under it before that widget sees it.
+            if let Event::MousePress {
+                pos,
+                button: crate::event::MouseButton::Left,
+            } = ev
+            {
+                self.focus_at(*pos);
             }
 
             // Route event: topmost overlay wins, then falls through if non-blocking.
@@ -459,7 +369,7 @@ impl ViApp {
                         key,
                         modifiers: self.key_repeat.held_mods,
                     };
-                    self.dispatch(&repeat_event);
+                    self.route_key(&repeat_event);
                 }
             }
         }
@@ -507,34 +417,15 @@ impl ViApp {
                 entry.widget.layout(screen, &mut self.font_ctx);
             }
 
-            // Rebuild focus list.  When a blocking overlay is active, focus is
-            // confined to that overlay's focusable bounds.
-            if self.overlays.last().map(|e| e.blocking).unwrap_or(false) {
-                self.focus.list = self
-                    .overlays
-                    .last_mut()
-                    .map(|e| e.widget.collect_focusable_bounds())
-                    .unwrap_or_default();
-            } else {
-                self.focus.list = self.root.collect_focusable_bounds();
-            }
-            // Clamp idx if the list shrank (e.g. widget removed).
-            if let Some(i) = self.focus.idx {
-                if i >= self.focus.list.len() {
-                    self.focus.idx = None;
-                }
-            }
+            self.refresh_focus();
 
             // Rebuild signal subscriptions for root + overlays.
-            self.dirty_handles = self
-                .root
-                .collect_dirty_handles(Rc::clone(&self.dirty_region));
+            let mut handles = Vec::new();
+            crate::tree::subscribe_tree(&mut *self.root, &self.dirty_region, &mut handles);
             for entry in &mut self.overlays {
-                let handles = entry
-                    .widget
-                    .collect_dirty_handles(Rc::clone(&self.dirty_region));
-                self.dirty_handles.extend(handles);
+                crate::tree::subscribe_tree(&mut *entry.widget, &self.dirty_region, &mut handles);
             }
+            self.dirty_handles = handles;
 
             self.dirty_region.borrow_mut().mark_all(w as f32, h as f32);
         }
@@ -688,7 +579,7 @@ mod bench_markdown;
 mod tests {
     extern crate alloc;
 
-    use super::{FocusState, ViApp};
+    use super::ViApp;
     use alloc::{boxed::Box, rc::Rc, vec::Vec};
     use core::cell::Cell;
 
@@ -721,6 +612,7 @@ mod tests {
         stats: Rc<ProbeStats>,
         bounds: Rect,
         reaction: Reaction,
+        focusable: bool,
     }
 
     impl ProbeNode {
@@ -730,6 +622,7 @@ mod tests {
                 stats,
                 bounds: Rect::ZERO,
                 reaction,
+                focusable: false,
             }
         }
     }
@@ -749,6 +642,10 @@ mod tests {
 
         fn bounds(&self) -> Rect {
             self.bounds
+        }
+
+        fn is_focusable(&self) -> bool {
+            self.focusable
         }
 
         fn paint(&self, _cx: &mut RenderCtx<'_>) {
@@ -849,32 +746,37 @@ mod tests {
     #[test]
     fn a_press_after_an_idle_wait_is_not_repeated_in_the_same_tick() {
         let stats = stats();
-        let mut app = app_with_probe(Signal::new(0), stats.clone(), Reaction::Consume);
+        let mut probe = ProbeNode::new(Signal::new(0), stats.clone(), Reaction::Consume);
+        probe.focusable = true;
+        let mut app = ViApp::new(
+            Box::new(probe),
+            Box::new(TargetRenderer::new(BufferTarget::new(32, 24))),
+        );
         app.tick(&[]);
+        let tab = KeyCode::Tab;
+        app.tick(&[
+            Event::KeyPress {
+                key: tab,
+                modifiers: Modifiers::default(),
+            },
+            Event::KeyRelease { key: tab },
+        ]);
+        let focused = stats.events.get(); // Focus, then the Tab release
         let press = Event::KeyPress {
             key: KeyCode::Backspace,
             modifiers: Modifiers::default(),
         };
         app.tick_with_dt(&[press], 900);
-        assert_eq!(stats.events.get(), 1, "the press alone, no software repeat");
+        assert_eq!(
+            stats.events.get(),
+            focused + 1,
+            "the press alone, no software repeat"
+        );
         // Still held 600 ms later: past the repeat delay, so one repeat fires.
         app.tick_with_dt(&[], 600);
-        assert_eq!(stats.events.get(), 2);
+        assert_eq!(stats.events.get(), focused + 2);
     }
 
-    #[test]
-    fn pointer_press_focuses_the_widget_under_the_cursor() {
-        let mut focus = FocusState::new();
-        focus.list = alloc::vec![
-            Rect::new(0.0, 0.0, 10.0, 10.0),
-            Rect::new(20.0, 0.0, 10.0, 10.0),
-        ];
-
-        assert!(focus.focus_at(Point::new(25.0, 5.0)));
-        assert_eq!(focus.current_bounds(), Some(focus.list[1]));
-        assert!(focus.focus_at(Point::new(15.0, 5.0)));
-        assert_eq!(focus.current_bounds(), None);
-    }
     #[test]
     fn initial_tick_renders_once_and_idle_tick_skips_work() {
         let signal = Signal::new(0);
@@ -896,7 +798,9 @@ mod tests {
         let mut app = app_with_probe(Signal::new(0), Rc::clone(&stats), Reaction::Consume);
         app.tick(&[]);
 
-        assert!(!app.tick(&[Event::Char('x')]));
+        assert!(!app.tick(&[Event::MouseMove {
+            pos: Point::new(1.0, 1.0)
+        }]));
         assert_eq!(stats.events.get(), 1);
         assert_eq!(stats.layouts.get(), 1);
         assert_eq!(stats.paints.get(), 1);
@@ -907,13 +811,17 @@ mod tests {
         let stats = self::stats();
         let mut app = app_with_probe(Signal::new(0), Rc::clone(&stats), Reaction::Repaint);
         app.tick(&[]);
-        assert!(app.tick(&[Event::Char('x')]));
+        assert!(app.tick(&[Event::MouseMove {
+            pos: Point::new(1.0, 1.0)
+        }]));
         assert_eq!((stats.layouts.get(), stats.paints.get()), (1, 2));
 
         let stats = self::stats();
         let mut app = app_with_probe(Signal::new(0), Rc::clone(&stats), Reaction::Relayout);
         app.tick(&[]);
-        assert!(app.tick(&[Event::Char('x')]));
+        assert!(app.tick(&[Event::MouseMove {
+            pos: Point::new(1.0, 1.0)
+        }]));
         assert_eq!((stats.layouts.get(), stats.paints.get()), (2, 2));
     }
 

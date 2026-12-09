@@ -47,58 +47,56 @@ pub trait ViNode: 'static {
     ///
     /// Consuming implies no repaint: a widget whose look changed calls
     /// `cx.repaint(..)`, one whose size or children changed `cx.relayout()`.
-    /// Containers forward `cx` to their children.
+    /// Containers forward pointer events and `cx` to their children. Keys
+    /// and characters never travel down the tree: `ViApp` sends them to the
+    /// focused node only.
     fn event(&mut self, event: &Event, cx: &EventCx<'_>) -> bool;
 
-    /// Subscribe all internal `Signal`s to mark `region` dirty when they change.
+    /// Subscribe this node's own `Signal`s to mark `region` dirty when they change.
     ///
-    /// Called by `ViApp` after each layout pass. The returned handles keep
-    /// subscriptions alive; `ViApp` stores them and drops them before the next
-    /// layout so closures capture fresh bounds. Containers must recurse into
-    /// children. Default: returns empty vec (widgets with no Signals).
+    /// Called by `ViApp` after each layout pass for every node in the tree
+    /// (children are visited through [`child_mut`](Self::child_mut), never by
+    /// this method). The returned handles keep the subscriptions alive; `ViApp`
+    /// drops them before the next layout so closures capture fresh bounds.
     fn collect_dirty_handles(&mut self, _region: DirtyRegion) -> Vec<SubscriptionHandle> {
         Vec::new()
     }
 
-    /// Returns true if this widget can receive keyboard focus.
+    /// Number of child slots.
     ///
-    /// Leaf interactive widgets (Button, CheckBox, Slider, TextEdit) override
-    /// this to return `true`. Containers and decorative widgets leave the default.
+    /// Containers override this together with [`child`](Self::child) and
+    /// [`child_mut`](Self::child_mut); the tree walks (signal subscriptions,
+    /// focus order, focus hit-testing, keyboard routing) see children only
+    /// through these. A slot may be empty, and slot `i` must name the same
+    /// child between layouts so a focus path stays valid. Hidden children
+    /// (an inactive tab) are not exposed.
+    fn child_count(&self) -> usize {
+        0
+    }
+
+    /// Child in slot `index`, if the slot exists and is filled.
+    fn child(&self, _index: usize) -> Option<&dyn ViNode> {
+        None
+    }
+
+    /// Mutable child in slot `index`, if the slot exists and is filled.
+    fn child_mut(&mut self, _index: usize) -> Option<&mut dyn ViNode> {
+        None
+    }
+
+    /// Whether this widget can hold keyboard focus.
+    ///
+    /// A focused widget receives `Focus`/`Blur`, every `KeyPress`/`KeyRelease`
+    /// and `Char`; nothing else does.
     fn is_focusable(&self) -> bool {
         false
     }
 
-    /// Collect screen rects of all focusable descendants (and self, if focusable).
+    /// Activate the focused widget: Enter that its `event` did not consume.
     ///
-    /// Called by `ViApp` after each layout pass to build the Tab-order list.
-    /// Containers must override to recurse into children. Default: returns `self.bounds()`
-    /// when `is_focusable()` is true, otherwise empty.
-    fn collect_focusable_bounds(&mut self) -> alloc::vec::Vec<crate::layout::Rect> {
-        if self.is_focusable() {
-            alloc::vec![self.bounds()]
-        } else {
-            alloc::vec::Vec::new()
-        }
-    }
-
-    /// Activate the widget (called when Enter is pressed while this widget is focused).
-    ///
-    /// Returns `true` if the activation was consumed (triggers layout re-check).
-    /// Button: fires `on_click`. CheckBox: toggles state. Default: no-op → false.
+    /// Returns `true` if something happened (its bounds are repainted).
     fn activate(&mut self) -> bool {
         false
-    }
-
-    /// Walk the tree and activate the widget whose bounds exactly match `target`.
-    ///
-    /// Default impl handles leaf widgets: if focusable and bounds match, calls
-    /// `activate()`. Containers must override to recurse into children.
-    fn activate_at(&mut self, target: crate::layout::Rect) -> bool {
-        if self.is_focusable() && self.bounds() == target {
-            self.activate()
-        } else {
-            false
-        }
     }
 }
 

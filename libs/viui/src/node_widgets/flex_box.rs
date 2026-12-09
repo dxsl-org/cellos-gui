@@ -16,16 +16,14 @@
 //! Column direction swaps w↔h and x↔y throughout.
 
 extern crate alloc;
-use alloc::{boxed::Box, rc::Rc, vec, vec::Vec};
+use alloc::{boxed::Box, vec, vec::Vec};
 use core::cell::Cell;
 
 use crate::build::IntoNode;
-use crate::dirty::DirtyRegion;
 use crate::event::{Event, EventCx};
 use crate::layout::{Constraints, Point, Rect, Size};
 use crate::node::ViNode;
 use crate::render_ctx::RenderCtx;
-use crate::signal::SubscriptionHandle;
 
 // ─── Direction ───────────────────────────────────────────────────────────────
 
@@ -968,23 +966,18 @@ impl ViNode for FlexBox {
         crate::node::event_children(self.children.iter_mut().map(|i| i.node.as_mut()), event, cx)
     }
 
-    fn collect_focusable_bounds(&mut self) -> alloc::vec::Vec<crate::layout::Rect> {
+    fn child_count(&self) -> usize {
+        self.children.len()
+    }
+
+    fn child(&self, index: usize) -> Option<&dyn ViNode> {
+        self.children.get(index).map(|c| &*c.node)
+    }
+
+    fn child_mut(&mut self, index: usize) -> Option<&mut dyn ViNode> {
         self.children
-            .iter_mut()
-            .flat_map(|c| c.node.collect_focusable_bounds())
-            .collect()
-    }
-
-    fn activate_at(&mut self, target: crate::layout::Rect) -> bool {
-        self.children.iter_mut().any(|c| c.node.activate_at(target))
-    }
-
-    fn collect_dirty_handles(&mut self, region: DirtyRegion) -> Vec<SubscriptionHandle> {
-        let mut handles = Vec::new();
-        for item in &mut self.children {
-            handles.extend(item.node.collect_dirty_handles(Rc::clone(&region)));
-        }
-        handles
+            .get_mut(index)
+            .map(|c| &mut *c.node as &mut dyn ViNode)
     }
 }
 
