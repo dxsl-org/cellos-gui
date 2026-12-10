@@ -441,6 +441,7 @@ pub static PAPER_THEME: PaperTheme = PaperTheme;
 /// Standard system appearance palettes.
 #[repr(u8)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum SystemPalette {
     #[default]
     Light = 0,

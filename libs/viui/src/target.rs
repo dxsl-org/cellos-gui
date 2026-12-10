@@ -10,6 +10,7 @@ use alloc::{vec, vec::Vec};
 
 /// Byte layout of one pixel in [`PixelTarget::pixels_mut`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum PixelFormat {
     /// B, G, R, A at ascending addresses; 4 bytes per pixel.
     Bgra8888,

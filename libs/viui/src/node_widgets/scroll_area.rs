@@ -167,7 +167,7 @@ impl ViNode for ScrollArea {
         let b = self.bounds_cache.get();
 
         match event {
-            Event::Scroll { pos, delta_y } if b.contains(*pos) => {
+            Event::Scroll { pos, delta_y, .. } if b.contains(*pos) => {
                 // delta_y: negative = scroll down (conventional mouse wheel direction)
                 let new_y =
                     (self.scroll_y.get() - delta_y * SCROLL_SPEED).clamp(0.0, self.max_scroll());
@@ -222,6 +222,7 @@ mod tests {
             send(
                 &mut area,
                 &crate::event::Event::Scroll {
+                    delta_x: 0.0,
                     pos: crate::layout::Point::new(5.0, 5.0),
                     delta_y: -1.0,
                 },

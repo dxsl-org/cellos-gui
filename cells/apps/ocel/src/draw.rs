@@ -97,12 +97,13 @@ pub mod code_ink {
     pub const INLINE: Color = DARK.inline;
 
     impl CodePalette {
-        /// Code palette painted under the document palette `palette`.
+        /// Code palette painted under the document palette `palette`
+        /// (the Light one for a palette added after this one).
         pub const fn for_palette(palette: SystemPalette) -> &'static Self {
             match palette {
-                SystemPalette::Light => &LIGHT,
                 SystemPalette::Dark => &DARK,
                 SystemPalette::Paper => &PAPER,
+                _ => &LIGHT,
             }
         }
 

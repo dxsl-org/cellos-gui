@@ -22,6 +22,7 @@ use wire::input::{InputEvent, KeyEvent, KeyState};
 const MOD_SHIFT: u8 = 0b0000_0001;
 const MOD_CTRL: u8 = 0b0000_0010;
 const MOD_ALT: u8 = 0b0000_0100;
+const MOD_META: u8 = 0b0000_1000;
 
 // ─── Public API ──────────────────────────────────────────────────────────────
 
@@ -76,7 +77,8 @@ fn input_event_to_viui(ev: &InputEvent, cursor: &mut Point) -> Vec<Event> {
             alloc::vec![Event::MouseMove { pos: *cursor }]
         }
         InputEvent::MouseButton { button, state } => convert_mouse_button(button, state, *cursor),
-        InputEvent::MouseScroll { dy, .. } => alloc::vec![Event::Scroll {
+        InputEvent::MouseScroll { dx, dy } => alloc::vec![Event::Scroll {
+            delta_x: *dx as f32,
             pos: *cursor,
             delta_y: *dy as f32,
         }],
@@ -93,14 +95,14 @@ fn convert_key(k: &KeyEvent) -> Vec<Event> {
 
     match k.state {
         KeyState::Released => {
-            if let Some(key) = keysym_to_keycode(keysym_u32) {
-                return alloc::vec![Event::KeyRelease { key }];
+            match keysym_to_keycode(keysym_u32).or_else(|| typed_key(k.character)) {
+                Some(key) => alloc::vec![Event::KeyRelease { key }],
+                None => Vec::new(),
             }
-            Vec::new()
         }
         KeyState::Pressed | KeyState::Repeated => {
             let mut events = Vec::with_capacity(2);
-            if let Some(key) = keysym_to_keycode(keysym_u32) {
+            if let Some(key) = keysym_to_keycode(keysym_u32).or_else(|| typed_key(k.character)) {
                 events.push(Event::KeyPress {
                     key,
                     modifiers: mods,
@@ -140,10 +142,25 @@ fn convert_mouse_button(
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 fn decode_modifiers(bits: u8) -> Modifiers {
-    Modifiers {
-        shift: (bits & MOD_SHIFT) != 0,
-        ctrl: (bits & MOD_CTRL) != 0,
-        alt: (bits & MOD_ALT) != 0,
+    Modifiers::new(
+        (bits & MOD_SHIFT) != 0,
+        (bits & MOD_CTRL) != 0,
+        (bits & MOD_ALT) != 0,
+        (bits & MOD_META) != 0,
+    )
+}
+
+/// The `KeyCode` of a key that types `character`: Space, or the character in
+/// lower case. Ctrl+letter arrives as a control code (Ctrl+S = 0x13) and maps
+/// back to its letter.
+fn typed_key(character: u32) -> Option<KeyCode> {
+    let c = char::from_u32(character)?;
+    match c {
+        '\0' => None,
+        ' ' => Some(KeyCode::Space),
+        '\u{1}'..='\u{1a}' => Some(KeyCode::Char((b'a' + character as u8 - 1) as char)),
+        c if c.is_control() => None,
+        c => Some(KeyCode::Char(c.to_lowercase().next().unwrap_or(c))),
     }
 }
 
@@ -194,7 +211,7 @@ mod tests {
             matches!(pressed[..], [Event::MousePress { pos, .. }] if pos == Point::new(40.0, 7.0))
         );
         let scrolled = input_event_to_viui(&InputEvent::MouseScroll { dx: 0, dy: -2 }, &mut cursor);
-        assert!(matches!(scrolled[..], [Event::Scroll { pos, delta_y }]
+        assert!(matches!(scrolled[..], [Event::Scroll { pos, delta_y, .. }]
             if pos == Point::new(40.0, 7.0) && delta_y == -2.0));
         // A real click at the origin stays at the origin.
         input_event_to_viui(
@@ -210,6 +227,15 @@ mod tests {
         assert!(
             matches!(at_origin[..], [Event::MousePress { pos, .. }] if pos == Point::new(0.0, 0.0))
         );
+    }
+
+    #[test]
+    fn typed_keys_report_their_letter_for_shortcuts() {
+        assert_eq!(typed_key(0x13), Some(KeyCode::Char('s')), "Ctrl+S");
+        assert_eq!(typed_key('A' as u32), Some(KeyCode::Char('a')));
+        assert_eq!(typed_key(' ' as u32), Some(KeyCode::Space));
+        assert_eq!(typed_key(0), None);
+        assert_eq!(typed_key(0x7f), None, "DEL is not a typed key");
     }
 
     #[test]

@@ -34,6 +34,7 @@ use crate::render_ctx::RenderCtx;
 // ─── Direction ───────────────────────────────────────────────────────────────
 
 /// Main-axis direction for a `FlexBox`.
+#[non_exhaustive]
 pub enum FlexDirection {
     /// Children arranged left-to-right (horizontal main axis).
     Row,
@@ -45,6 +46,7 @@ pub enum FlexDirection {
 
 /// How free main-axis space is distributed among items within a line.
 #[derive(Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub enum Justify {
     /// Pack items toward the start of the line.
     Start,
@@ -64,6 +66,7 @@ pub enum Justify {
 
 /// Cross-axis alignment for items within a single flex line.
 #[derive(Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub enum AlignItems {
     /// Pack items at the cross-start of the line.
     Start,
@@ -79,6 +82,7 @@ pub enum AlignItems {
 
 /// Alignment of multiple lines within the container (only relevant with `wrap`).
 #[derive(Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub enum AlignContent {
     /// Pack lines toward the cross-start.
     Start,
@@ -98,6 +102,7 @@ pub enum AlignContent {
 
 /// Whether items wrap to additional lines when the main axis overflows.
 #[derive(Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub enum FlexWrap {
     /// All items fit on a single line (may overflow).
     NoWrap,

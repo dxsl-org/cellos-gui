@@ -8,15 +8,25 @@ use crate::overlay::{ActionQueue, OverlayAction, OverlayEntry};
 
 // ─── Input types ─────────────────────────────────────────────────────────────
 
+/// A mouse button viUI distinguishes.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum MouseButton {
     Left,
     Right,
     Middle,
 }
 
+/// A key, as `KeyPress`/`KeyRelease` report it. Text input arrives
+/// separately as `Event::Char`.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum KeyCode {
+    /// A key that types a character, as its unshifted lower-case character
+    /// (`Char('s')` for S, also with Ctrl held), for shortcuts.
+    Char(char),
+    /// The space bar.
+    Space,
     Backspace,
     Delete,
     Enter,
@@ -33,17 +43,40 @@ pub enum KeyCode {
     F(u8),
 }
 
-#[derive(Copy, Clone, Default, Debug)]
+/// Modifier keys held with a key press.
+#[derive(Copy, Clone, Default, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Modifiers {
+    /// Shift.
     pub shift: bool,
+    /// Control.
     pub ctrl: bool,
+    /// Alt (Option on macOS).
     pub alt: bool,
+    /// The logo key: Super, Windows or Command.
+    pub logo: bool,
+}
+
+impl Modifiers {
+    /// No modifier held.
+    pub const NONE: Self = Self::new(false, false, false, false);
+
+    /// Modifiers with each key's state.
+    pub const fn new(shift: bool, ctrl: bool, alt: bool, logo: bool) -> Self {
+        Self {
+            shift,
+            ctrl,
+            alt,
+            logo,
+        }
+    }
 }
 
 // ─── Event ───────────────────────────────────────────────────────────────────
 
 /// All input events delivered to widgets.
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub enum Event {
     // BottomUp — dispatched by hit-testing, bubbles from leaf to root
     MouseMove {
@@ -58,8 +91,11 @@ pub enum Event {
         pos: Point,
         button: MouseButton,
     },
+    /// Wheel or touchpad scroll, in lines; positive `delta_y` scrolls up
+    /// (content moves down), positive `delta_x` scrolls left.
     Scroll {
         pos: Point,
+        delta_x: f32,
         delta_y: f32,
     },
 

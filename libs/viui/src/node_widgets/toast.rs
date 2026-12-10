@@ -28,6 +28,7 @@ const STRIPE_INSET: f32 = 4.0;
 
 /// Semantic category of a toast — controls the severity stripe colour.
 #[derive(Clone)]
+#[non_exhaustive]
 pub enum ToastKind {
     Info,
     Success,

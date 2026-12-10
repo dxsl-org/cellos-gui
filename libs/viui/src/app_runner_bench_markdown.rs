@@ -85,6 +85,7 @@ fn bench_markdown_document() {
         measure(&mut |i| {
             let delta_y = if i % 2 == 0 { -1.0 } else { 1.0 };
             alloc::vec![Event::Scroll {
+                delta_x: 0.0,
                 pos: Point::new(640.0, 400.0),
                 delta_y,
             }]

@@ -2,11 +2,8 @@ use super::*;
 use winit::dpi::PhysicalPosition;
 use winit::keyboard::SmolStr;
 
-const NONE: Modifiers = Modifiers {
-    shift: false,
-    ctrl: false,
-    alt: false,
-};
+const NONE: Modifiers = Modifiers::NONE;
+const CTRL: Modifiers = Modifiers::new(false, true, false, false);
 
 fn chars(events: &[Event]) -> String {
     events
@@ -50,31 +47,37 @@ fn named_keys_press_and_release() {
 fn typed_text_becomes_chars_except_ctrl_shortcuts() {
     let a = Key::Character(SmolStr::new("ế"));
     assert_eq!(chars(&key(&a, ElementState::Pressed, Some("ế"), NONE)), "ế");
-    let ctrl = Modifiers { ctrl: true, ..NONE };
-    assert!(key(&a, ElementState::Pressed, Some("ế"), ctrl).is_empty());
+    // Ctrl+key is a shortcut: the key, no text.
+    let shortcut = key(&a, ElementState::Pressed, Some("ế"), CTRL);
+    assert!(chars(&shortcut).is_empty());
+    assert!(matches!(
+        shortcut.as_slice(),
+        [Event::KeyPress {
+            key: KeyCode::Char('ế'),
+            ..
+        }]
+    ));
     // macOS Option and Windows AltGr (Ctrl+Alt) compose characters.
     let at = Key::Character(SmolStr::new("@"));
-    let alt = Modifiers { alt: true, ..NONE };
+    let alt = Modifiers::new(false, false, true, false);
     assert_eq!(chars(&key(&at, ElementState::Pressed, Some("@"), alt)), "@");
-    let altgr = Modifiers {
-        ctrl: true,
-        alt: true,
-        ..NONE
-    };
+    let altgr = Modifiers::new(false, true, true, false);
     assert_eq!(
         chars(&key(&at, ElementState::Pressed, Some("@"), altgr)),
         "@"
     );
-    let shift = Modifiers {
-        shift: true,
-        ..NONE
-    };
+    let shift = Modifiers::new(true, false, false, false);
     assert_eq!(
         chars(&key(&a, ElementState::Pressed, Some("Ế"), shift)),
         "Ế"
     );
-    // A released character key reports nothing, like the Cellos adapter.
-    assert!(key(&a, ElementState::Released, None, NONE).is_empty());
+    // A released character key reports its key, like the Cellos adapter.
+    assert!(matches!(
+        key(&a, ElementState::Released, None, NONE).as_slice(),
+        [Event::KeyRelease {
+            key: KeyCode::Char('ế')
+        }]
+    ));
 }
 
 #[test]
@@ -103,8 +106,8 @@ fn buttons_carry_the_cursor_position() {
 #[test]
 fn wheel_lines_and_pixels_share_one_unit() {
     let pos = Point::new(1.0, 2.0);
-    let line = scroll(MouseScrollDelta::LineDelta(0.0, 2.0), pos);
-    assert!(matches!(line, Event::Scroll { delta_y, .. } if delta_y == 2.0));
+    let line = scroll(MouseScrollDelta::LineDelta(1.0, 2.0), pos);
+    assert!(matches!(line, Event::Scroll { delta_x, delta_y, .. } if delta_x == 1.0 && delta_y == 2.0));
     let pixels = scroll(
         MouseScrollDelta::PixelDelta(PhysicalPosition::new(0.0, -40.0)),
         pos,
@@ -113,7 +116,7 @@ fn wheel_lines_and_pixels_share_one_unit() {
 }
 
 #[test]
-fn modifier_state_maps_shift_ctrl_alt() {
-    let m = modifiers(ModifiersState::SHIFT | ModifiersState::ALT);
-    assert!(m.shift && m.alt && !m.ctrl);
+fn modifier_state_maps_shift_ctrl_alt_logo() {
+    let m = modifiers(ModifiersState::SHIFT | ModifiersState::ALT | ModifiersState::SUPER);
+    assert!(m.shift && m.alt && m.logo && !m.ctrl);
 }

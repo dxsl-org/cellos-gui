@@ -156,6 +156,7 @@ impl Rect {
 /// How a widget declares its preferred size along one axis.
 /// Mirrors `iced_core::Length` for API compatibility.
 #[derive(Copy, Clone, PartialEq, Debug, Default)]
+#[non_exhaustive]
 pub enum Length {
     /// Expand to fill all remaining available space.
     Fill,

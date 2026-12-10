@@ -14,17 +14,22 @@ use winit::keyboard::{Key, ModifiersState, NamedKey};
 const PIXELS_PER_LINE: f32 = 20.0;
 
 pub fn modifiers(state: ModifiersState) -> Modifiers {
-    Modifiers {
-        shift: state.shift_key(),
-        ctrl: state.control_key(),
-        alt: state.alt_key(),
-    }
+    Modifiers::new(
+        state.shift_key(),
+        state.control_key(),
+        state.alt_key(),
+        state.super_key(),
+    )
 }
 
 /// Events for one keyboard event; `text` is what the key typed, if anything.
 pub fn key(key: &Key, state: ElementState, text: Option<&str>, mods: Modifiers) -> Vec<Event> {
     let code = match key {
         Key::Named(named) => key_code(*named),
+        Key::Character(typed) => typed
+            .chars()
+            .next()
+            .map(|c| KeyCode::Char(c.to_lowercase().next().unwrap_or(c))),
         _ => None,
     };
     match state {
@@ -51,6 +56,7 @@ pub fn key(key: &Key, state: ElementState, text: Option<&str>, mods: Modifiers) 
 
 fn key_code(key: NamedKey) -> Option<KeyCode> {
     Some(match key {
+        NamedKey::Space => KeyCode::Space,
         NamedKey::Backspace => KeyCode::Backspace,
         NamedKey::Delete => KeyCode::Delete,
         NamedKey::Enter => KeyCode::Enter,
@@ -96,11 +102,18 @@ pub fn button(button: winit::event::MouseButton, state: ElementState, pos: Point
 
 /// Wheel lines, positive = scroll up (content moves down), as on Cellos.
 pub fn scroll(delta: MouseScrollDelta, pos: Point) -> Event {
-    let delta_y = match delta {
-        MouseScrollDelta::LineDelta(_, y) => y,
-        MouseScrollDelta::PixelDelta(d) => d.y as f32 / PIXELS_PER_LINE,
+    let (delta_x, delta_y) = match delta {
+        MouseScrollDelta::LineDelta(x, y) => (x, y),
+        MouseScrollDelta::PixelDelta(d) => (
+            d.x as f32 / PIXELS_PER_LINE,
+            d.y as f32 / PIXELS_PER_LINE,
+        ),
     };
-    Event::Scroll { pos, delta_y }
+    Event::Scroll {
+        pos,
+        delta_x,
+        delta_y,
+    }
 }
 
 #[cfg(test)]

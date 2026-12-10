@@ -89,11 +89,7 @@ impl KeyRepeatState {
     const fn new() -> Self {
         Self {
             held_key: None,
-            held_mods: Modifiers {
-                shift: false,
-                ctrl: false,
-                alt: false,
-            },
+            held_mods: Modifiers::NONE,
             held_ms: 0,
             since_last_ms: 0,
         }
@@ -881,6 +877,7 @@ mod tests {
         app.tick(&[]);
         let (before, laid) = (content_bounds.get(), content_layouts.get());
         let notch = Event::Scroll {
+            delta_x: 0.0,
             pos: Point::new(50.0, 50.0),
             delta_y: -1.0,
         };

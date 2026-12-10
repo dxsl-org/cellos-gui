@@ -194,6 +194,7 @@ pub fn shell_theme(palette: SystemPalette) -> &'static dyn ShellTheme {
         SystemPalette::Light => &viui::theme::LIGHT_THEME,
         SystemPalette::Dark => &viui::theme::DARK_THEME,
         SystemPalette::Paper => &viui::theme::PAPER_THEME,
+        _ => &viui::theme::LIGHT_THEME,
     }
 }
 

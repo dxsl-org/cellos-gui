@@ -26,12 +26,13 @@ pub const fn from_appearance(palette: AppearancePalette) -> SystemPalette {
     }
 }
 
-/// The compositor chrome palette for a viUI palette (what the desktop announces).
+/// The compositor chrome palette for a viUI palette (what the desktop
+/// announces). A palette the compositor does not know shows as Light.
 pub const fn to_appearance(palette: SystemPalette) -> AppearancePalette {
     match palette {
-        SystemPalette::Light => AppearancePalette::Light,
         SystemPalette::Dark => AppearancePalette::Dark,
         SystemPalette::Paper => AppearancePalette::Paper,
+        _ => AppearancePalette::Light,
     }
 }
 
