@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Layout of the emitted Rust: indentation, lists, method chains, literals.
 //!
 //! The emitter lays code out the way rustfmt would for the shapes it produces

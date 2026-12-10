@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! TouchArea — transparent hit-zone for raw gesture capture.
 //!
 //! Wraps a child widget and intercepts pointer/touch events before they

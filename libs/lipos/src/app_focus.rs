@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Keyboard focus for `App`: one owner, named by a tree path.
 //!
 //! Focus lives in one layer, the topmost blocking overlay or else the root

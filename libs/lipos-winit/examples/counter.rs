@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! The Cellos `viui-demo` counter (the same `.lps` markup, here inline through
 //! `lps!`) and a dropdown, beside a Markdown pane: `cargo run --example counter`.
 

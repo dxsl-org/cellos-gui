@@ -1,19 +1,30 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! `.lps` output is plain builder code: lipos-compiler's snapshots compile here as
 //! ejected Rust and render exactly what the hand-written builder renders.
 
-use alloc::string::String;
+use std::cell::RefCell;
+use std::rc::Rc;
 
-use super::tests::frame;
-use crate::prelude::widget::*;
+use lipos::prelude::widget::*;
+use lipos::{BufferTarget, TargetRenderer};
+
+/// Renders `root` once and returns the frame's bytes.
+fn frame(root: impl IntoNode) -> Vec<u8> {
+    let target = Rc::new(RefCell::new(BufferTarget::new(160, 120)));
+    let renderer = TargetRenderer::from_shared(Rc::clone(&target));
+    let mut app = App::new(root, Box::new(renderer));
+    app.tick(&[]);
+    let pixels = target.borrow().pixels().to_vec();
+    pixels
+}
 
 mod counter {
-    include!("../../../tools/lipos-compiler/tests/snapshots/counter.rs");
+    include!("../../lipos-compiler/tests/snapshots/counter.rs");
 }
 
 mod widgets {
-    use crate::prelude::widget::*;
-    use alloc::{string::String, sync::Arc, vec::Vec};
+    use lipos::prelude::widget::*;
+    use std::sync::Arc;
 
     // The Rust functions `widgets.lps` names.
     pub(super) fn draw(_: &mut RenderCtx<'_>, _: Rect) {}
@@ -21,16 +32,16 @@ mod widgets {
         false
     }
     pub(super) fn intro_spans() -> Vec<TextSpan> {
-        alloc::vec![
+        vec![
             TextSpan::bold("Lipos"),
-            TextSpan::plain(" builds UI three ways")
+            TextSpan::plain(" builds UI three ways"),
         ]
     }
     pub(super) fn rows() -> Vec<String> {
-        alloc::vec![String::from("one"), String::from("two")]
+        vec![String::from("one"), String::from("two")]
     }
     pub(super) fn heights() -> Signal<Vec<f32>> {
-        Signal::new(alloc::vec![20.0, 30.0, 20.0])
+        Signal::new(vec![20.0, 30.0, 20.0])
     }
     pub(super) fn selection() -> Signal<Option<usize>> {
         Signal::new(Some(1))
@@ -39,13 +50,13 @@ mod widgets {
         Signal::new(None)
     }
 
-    include!("../../../tools/lipos-compiler/tests/snapshots/widgets.rs");
+    include!("../../lipos-compiler/tests/snapshots/widgets.rs");
 }
 
 fn hand_written_counter(count: &Signal<i32>) -> impl IntoNode {
     let c = count.clone();
-    crate::column![
-        text(count.map(|n| alloc::format!("Count: {n}"))).color(Color::rgb(255, 255, 255)),
+    lipos::column![
+        text(count.map(|n| format!("Count: {n}"))).color(Color::rgb(255, 255, 255)),
         button("Increment").on_click(move || c.update(|n| *n += 1)),
     ]
     .padding(16.0)

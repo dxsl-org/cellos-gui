@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! The winit `ApplicationHandler` that drives one Lipos `App` in one window.
 //!
 //! Frame contract:

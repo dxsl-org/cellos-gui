@@ -1,12 +1,12 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! The Rust builder: one function per widget, returning the widget itself.
 //!
-//! ```rust,ignore
+//! ```rust
 //! use lipos::prelude::*;
 //! let count = Signal::new(0);
 //! let c = count.clone();
 //! let ui = lipos::column![
-//!     text(count.map(|n| alloc::format!("Count: {n}"))),
+//!     text(count.map(|n| format!("Count: {n}"))),
 //!     button("Increment").on_click(move || c.update(|n| *n += 1)),
 //! ]
 //! .padding(16.0)
@@ -176,7 +176,3 @@ pub fn when(cond: impl Into<Value<bool>>, then: impl IntoNode) -> When {
 #[cfg(test)]
 #[path = "build_tests.rs"]
 pub(crate) mod tests;
-
-#[cfg(test)]
-#[path = "lps_eject_tests.rs"]
-mod lps_eject_tests;

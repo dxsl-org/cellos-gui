@@ -1,27 +1,25 @@
 # Lipos
 
 A small retained UI toolkit for Rust: `no_std` + `alloc`, CPU rendering into a
-pixel buffer, signal-driven partial repaint. It was built for the Cellos OS and
-runs on the desktop through an adapter.
+pixel buffer, signal-driven partial repaint. Widgets read `Signal`s; a changed
+signal repaints only the widgets that read it.
 
 ## Crates
 
 | Crate | Role | License |
 |---|---|---|
-| `lipos` | Core: layout, widgets, signals, themes, renderer, `PixelTarget` contract | MIT |
+| `lipos` | Core: layout, widgets, signals, themes, renderer, `PixelTarget` contract | MIT OR Apache-2.0 |
 | `lipos-raster` | Pixel primitives: canvas, rounded rects, shadow, line icons, 8×8 bitmap font | MPL-2.0 |
 | `lipos-text` | Glyph atlas and typography over `ab_glyph` | MPL-2.0 |
 | `lipos-fonts` | Bundled Inter 4.1 and JetBrains Mono 2.304 | OFL-1.1 |
-| `lipos-macros` | `lps!`: `.lps` markup inline in Rust | MIT |
-| `lipos-compiler` | The `.lps` compiler (lexer, parser, Rust codegen) | Apache-2.0 OR MIT |
-| `lipos-build` | `build.rs` helper that compiles `*.lps` files | Apache-2.0 OR MIT |
-| `lipos-winit` | Desktop adapter: winit window plus softbuffer presentation (std) | MIT |
-| `lipos-cellos` | Cellos adapter: compositor surface, window lifecycle, input, palette | MIT |
+| `lipos-macros` | `lps!`: `.lps` markup inline in Rust | MIT OR Apache-2.0 |
+| `lipos-compiler` | The `.lps` compiler: source to Rust builder code | MIT OR Apache-2.0 |
+| `lipos-build` | `build.rs` helper that compiles `*.lps` files | MIT OR Apache-2.0 |
+| `lipos-winit` | Desktop adapter: winit window plus softbuffer presentation (std) | MIT OR Apache-2.0 |
 
 A platform plugs in through `lipos::render::PixelTarget` (a CPU pixel buffer
-plus damage) and feeds `lipos::event::Event`s and `lipos::theme::set_system`.
-`lipos` itself depends on no OS crate. `scripts/check-lipos-standalone.sh`
-builds and tests the set outside the Cellos tree to keep it that way.
+plus damage), feeds `lipos::event::Event`s and may set the system palette with
+`lipos::theme::set_system`. `lipos` itself depends on no OS crate.
 
 ## Three ways to build UI
 
@@ -30,6 +28,8 @@ All three produce the same widget tree.
 - **Rust builder** (`use lipos::prelude::*`):
 
   ```rust
+  use lipos::prelude::*;
+
   let count = Signal::new(0);
   let inc = count.clone();
   let ui = lipos::column![
@@ -41,26 +41,23 @@ All three produce the same widget tree.
 - **`.lps` files** compiled by `lipos-build` in `build.rs`
   (`lipos_build::compile("*.lps")`), then
   `include!(concat!(env!("OUT_DIR"), "/counter.rs"))` and `Counter::new()`.
-- **`lps!`**: the same markup inline in a Rust file.
+- **`lps!`**: the same markup inline in a Rust file (feature `macros`, on by
+  default).
 
-## Desktop quick start
+## Running it
 
-```sh
-cargo run --manifest-path gui/libs/lipos-winit/Cargo.toml --example counter
-```
+`lipos::App` owns the widget tree and a renderer. A platform adapter calls
+`App::tick` once per frame with the input it collected; the app lays out,
+repaints the damaged region and presents it through the `PixelTarget`.
 
+On the desktop, `lipos-winit` does all of that:
 `lipos_winit::run(title, (width, height), || root.into_node())` opens one
-window and runs until it closes. `run_app` lets the app build its `App`,
-for a shared action queue, animations, toasts or its own theme.
-
-Frames are drawn on the CPU, and only the damaged region is copied to the
-window. Layout is in physical pixels; `run` sizes the default font from the
-DPI scale, and again when the scale changes.
+window and runs until it closes.
 
 ## Licenses
 
-- MIT covers `lipos`, `lipos-macros`, `lipos-winit` and `lipos-cellos`.
-- `lipos-compiler` and `lipos-build` are Apache-2.0 OR MIT.
+- `lipos`, `lipos-macros`, `lipos-compiler`, `lipos-build` and `lipos-winit`
+  are MIT OR Apache-2.0, at your option.
 - `lipos-raster` and `lipos-text` are MPL-2.0, which is file-level copyleft. An
   application that links them keeps its own license. Changes to those files
   stay MPL-2.0. A binary that contains them, changed or not, must tell

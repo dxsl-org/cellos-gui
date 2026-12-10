@@ -1,6 +1,7 @@
 [package]
 name = "ocel-js"
 version = "0.1.0"
+publish = false
 edition = "2021"
 license.workspace = true
 description = "Ocel Tier 2 JavaScript Service Cell for CellOS"

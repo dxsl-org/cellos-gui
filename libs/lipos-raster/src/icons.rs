@@ -1,19 +1,25 @@
-//! CellOS Linear icon set: a 16x16 grid drawn only with 1px strokes on whole
+// SPDX-License-Identifier: MPL-2.0
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+//! Line icon set: a 16x16 grid drawn only with 1px strokes on whole
 //! pixels — no fills, no anti-aliasing — so every icon stays sharp at any
-//! position and keeps the weight of the window chrome. Circles use even
+//! position and keeps the weight of 1px window chrome. Circles use even
 //! diameters: an odd one degenerates into an octagon at this size.
 //!
-//! Shared by the compositor and Lipos, so Cell Tabs show the same app icons
-//! that apps draw in their own UI. The `as u8` value is the `SET_ICON` wire value.
+//! A [`LineIcon`]'s `as u8` value is stable, so it can name an icon across a
+//! process or wire boundary (Cellos sends it in `SET_ICON`).
 
 use super::{Bgra, Canvas, Radii, RoundRect};
 
 /// Side of the icon grid in pixels.
 pub const ICON_SIZE: u32 = 16;
 
-/// Wire values (`as u8`) are part of `SET_ICON`; append new icons, never reorder.
+/// An icon of the set. The `as u8` values are stable public API: new icons
+/// are appended, existing ones are never reordered.
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[allow(missing_docs)] // Each variant is the icon its name says.
 pub enum LineIcon {
     Application,
     Appearance,

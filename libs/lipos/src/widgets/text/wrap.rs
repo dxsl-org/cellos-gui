@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Word wrapping of `TextSpan`s, and painting / hit-testing of the result.
 //!
 //! Positions are relative to the text's own top-left, so a wrapped block can be

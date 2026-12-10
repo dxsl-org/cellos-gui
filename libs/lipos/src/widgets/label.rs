@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Label v2 — text widget driven by a `Signal<String>`.
 
 use crate::canvas::Color;

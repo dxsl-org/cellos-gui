@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! `lipos-compiler [--emit rust] <file.lps> [-o <out.rs>]`
 //!
 //! Prints (or writes) the builder code a `.lps` file compiles to. The output is

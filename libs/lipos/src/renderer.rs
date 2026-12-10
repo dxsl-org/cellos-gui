@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: MIT
-//! Renderer trait — abstract rendering backend for Lipos v2.
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! Renderer trait — abstract rendering backend.
 //!
 //! `TargetRenderer` is the CPU software rasterizer over any `PixelTarget`;
 //! another backend implements the same trait without changing widget code.
@@ -45,7 +45,7 @@ pub trait Renderer {
 
 // ─── TargetRenderer ──────────────────────────────────────────────────────────
 
-/// G1 CPU renderer drawing into a [`PixelTarget`] through `FramebufferCanvas`.
+/// CPU renderer drawing into a [`PixelTarget`] through `FramebufferCanvas`.
 ///
 /// The `FramebufferCanvas<'fb>` borrow is confined to the `render()` call
 /// stack frame — no heap allocation, no unsafe, no self-referential struct.

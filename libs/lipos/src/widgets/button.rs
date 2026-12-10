@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Button v2 — clickable widget with a `Box<dyn Fn()>` callback.
 
 extern crate alloc;

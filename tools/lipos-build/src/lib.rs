@@ -1,20 +1,19 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Compile `.lps` files from `build.rs`.
 //!
-//! ```rust,ignore
-//! // build.rs
-//! fn main() {
-//!     lipos_build::compile("ui/*.lps");
-//! }
-//!
-//! // src/main.rs: `ui/counter.lps` became `$OUT_DIR/counter.rs`
-//! include!(concat!(env!("OUT_DIR"), "/counter.rs"));
+//! ```no_run
+//! // In build.rs's `main`:
+//! lipos_build::compile("ui/*.lps");
 //! ```
+//!
+//! `ui/counter.lps` becomes `$OUT_DIR/counter.rs`; the crate includes it with
+//! `include!(concat!(env!("OUT_DIR"), "/counter.rs"));`.
 //!
 //! Each `dir/*.lps` file becomes `$OUT_DIR/<file stem>.rs`. Cargo re-runs the
 //! build script when a matched file changes and when files are added to or
 //! removed from `dir`.
 
-#![warn(missing_docs)]
+#![deny(missing_docs)]
 
 use lipos_compiler::{Diagnostic, Options};
 use std::fmt;

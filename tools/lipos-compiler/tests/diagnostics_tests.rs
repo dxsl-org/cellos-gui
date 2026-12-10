@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Invalid `.lps` is an error at the offending text, never wrong output.
 
 use lipos_compiler::{compile, Diagnostic, Options};

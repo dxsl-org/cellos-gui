@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! First-class PixelTarget painting helpers and reusable UI primitives for Lipos.
 
 use crate::canvas::Color;

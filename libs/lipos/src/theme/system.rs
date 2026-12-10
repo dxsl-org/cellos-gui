@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! The system theme: one palette for every Lipos app in the session.
 //!
 //! The platform adapter reports the session palette with [`set_system`] (on

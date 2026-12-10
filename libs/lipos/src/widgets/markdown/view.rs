@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! `Markdown` — a document rendered from Markdown source.
 //!
 //! The source is parsed into blocks and each block is laid out on its own (see

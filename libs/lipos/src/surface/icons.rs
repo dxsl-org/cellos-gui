@@ -1,4 +1,5 @@
-//! PixelTarget wrappers over the CellOS Linear icon set
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! PixelTarget wrappers over the line icon set
 //! (`lipos_raster::icons`).
 
 use crate::target::PixelTarget;

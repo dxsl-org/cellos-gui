@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Geometry primitives, Length and Constraints.
 //!
 //! `Node::layout(constraints)` returns the size a widget consumes; containers

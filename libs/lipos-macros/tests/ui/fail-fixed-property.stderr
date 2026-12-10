@@ -2,13 +2,13 @@ error: lps!:4:34: property `count` cannot be read here: this value is set once, 
          |
        4 |         Text { text: "n"; color: count; }
          |                                  ^^^^^
- --> tests/ui/fail-fixed-property.rs:1:13
+ --> tests/ui/fail-fixed-property.rs:2:13
   |
-1 |   lipos::lps!(r#"
+2 |   lipos::lps!(r#"
   |  _____________^
-2 | |     component Panel {
-3 | |         property <int> count: 0;
-4 | |         Text { text: "n"; color: count; }
-5 | |     }
-6 | | "#);
+3 | |     component Panel {
+4 | |         property <int> count: 0;
+5 | |         Text { text: "n"; color: count; }
+6 | |     }
+7 | | "#);
   | |__^

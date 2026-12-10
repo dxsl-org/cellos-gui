@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! The desktop's palette preference, ordered by revision.
 
 use lipos::theme::SystemPalette;

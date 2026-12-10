@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 use super::*;
 use winit::dpi::PhysicalPosition;
 use winit::keyboard::SmolStr;

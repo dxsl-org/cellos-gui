@@ -1,6 +1,7 @@
 [package]
 name = "tetris-c"
 version = "0.1.0"
+publish = false
 edition = "2021"
 license.workspace = true
 description = "Tetris-C port via Banaxi-Tech/Tetris-OS — runs on the Cellos compositor with keyboard input"

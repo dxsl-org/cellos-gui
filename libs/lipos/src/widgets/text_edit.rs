@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! TextEdit — single-line text input with cursor and keyboard editing.
 
 extern crate alloc;

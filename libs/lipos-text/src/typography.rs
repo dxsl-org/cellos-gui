@@ -24,17 +24,26 @@ pub fn normalized_chars(text: &str) -> impl Iterator<Item = char> + '_ {
     text.nfc()
 }
 
+/// One of the bundled faces: Inter for UI text, JetBrains Mono for code and
+/// terminals.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum FontFace {
+    /// Inter Regular.
     UiRegular,
+    /// Inter SemiBold.
     UiSemibold,
+    /// Inter Italic.
     UiItalic,
+    /// Inter SemiBold Italic.
     UiSemiboldItalic,
+    /// JetBrains Mono Regular.
     MonoRegular,
+    /// JetBrains Mono Bold.
     MonoBold,
 }
 
 impl FontFace {
+    /// The face's TrueType bytes, from `lipos-fonts`.
     pub fn bytes(self) -> &'static [u8] {
         match self {
             Self::UiRegular => INTER_REGULAR,
@@ -54,36 +63,43 @@ pub struct TextFonts {
 }
 
 impl TextFonts {
+    /// No face loaded yet; each loads on first use.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// The atlas of `face`, loading the face on first use.
     pub fn atlas(&mut self, face: FontFace) -> &mut GlyphAtlas {
         self.faces
             .entry(face)
             .or_insert_with(|| GlyphAtlas::from_static(face.bytes()).expect("invalid bundled font"))
     }
 
+    /// Advance width of `text` at `px` pixels, kerning included.
     #[track_caller]
     pub fn measure(&mut self, face: FontFace, text: &str, px: f32) -> f32 {
         self.atlas(face).measure(text, px)
     }
 
+    /// Advance width of one character at `px` pixels.
     #[track_caller]
     pub fn advance(&mut self, face: FontFace, c: char, px: f32) -> f32 {
         self.atlas(face).advance(c, px)
     }
 
+    /// Kerning adjustment between `left` and `right` at `px` pixels.
     #[track_caller]
     pub fn kerning(&mut self, face: FontFace, left: char, right: char, px: f32) -> f32 {
         self.atlas(face).kerning(left, right, px)
     }
 
+    /// Line box height at `px` pixels.
     #[track_caller]
     pub fn line_height(&mut self, face: FontFace, px: f32) -> f32 {
         self.atlas(face).line_height(px)
     }
 
+    /// Distance from the line top to the baseline at `px` pixels.
     #[track_caller]
     pub fn ascender(&mut self, face: FontFace, px: f32) -> f32 {
         self.atlas(face).ascender(px)

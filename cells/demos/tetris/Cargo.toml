@@ -1,6 +1,7 @@
 [package]
 name = "tetris"
 version = "0.1.0"
+publish = false
 edition = "2021"
 license.workspace = true
 description = "Tetris — canonical native Rust implementation for Cellos"

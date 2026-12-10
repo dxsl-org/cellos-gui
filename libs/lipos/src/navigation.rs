@@ -1,12 +1,12 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Multi-screen navigation for Lipos apps.
 //!
 //! # Stack navigation
-//! Use [`StackNavigator`] when screens form a linear history (push/pop).
-//! Wrap it as the root widget of your [`crate::app_runner::App`].
+//! Use `StackNavigator` when screens form a linear history (push/pop).
+//! Wrap it as the root widget of your `App`.
 //!
 //! # Tab navigation
-//! Use [`TabNavigator`] for top-level sections with instant switching.
+//! Use `TabNavigator` for top-level sections with instant switching.
 //! Pages are built lazily on first activation and kept alive until the
 //! navigator is dropped.
 

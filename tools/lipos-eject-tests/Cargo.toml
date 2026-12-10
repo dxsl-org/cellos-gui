@@ -1,0 +1,15 @@
+# Workspace-only tests (never published): lipos-compiler's snapshots compile
+# against lipos as ejected Rust. They live outside both crates because each
+# packaged crate must test on its own.
+# Test: cargo test --manifest-path gui/tools/lipos-eject-tests/Cargo.toml
+[workspace]
+
+[package]
+name = "lipos-eject-tests"
+version = "0.0.0"
+edition = "2021"
+publish = false
+license = "MIT OR Apache-2.0"
+
+[dev-dependencies]
+lipos = { path = "../../libs/lipos" }

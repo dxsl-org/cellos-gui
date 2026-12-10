@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Colours of the Cellos shell chrome: browser tabs, taskbar, Spotlight and
 //! reader mode. They extend `lipos::theme::Theme` for the system palettes;
 //! Lipos widgets never use them.

@@ -1,6 +1,7 @@
 [package]
 name = "doom"
 version = "0.1.0"
+publish = false
 edition = "2021"
 license = "GPL-2.0-only"
 description = "DOOM port via doomgeneric — runs on the Cellos compositor with VirtIO keyboard input"

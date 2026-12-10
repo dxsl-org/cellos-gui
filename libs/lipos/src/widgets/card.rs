@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Card — panel container with a background fill, border, and inner padding.
 
 extern crate alloc;

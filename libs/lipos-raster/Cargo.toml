@@ -2,7 +2,12 @@
 name = "lipos-raster"
 version = "0.3.0"
 edition = "2021"
+rust-version = "1.88"
 license = "MPL-2.0"
 description = "Pixel-grid raster primitives for Lipos: round rects, 1px line icons, shadows, an 8x8 bitmap font"
+repository = "https://github.com/dxsl-org/lipos"
+readme = "README.md"
+keywords = ["raster", "pixel", "no-std", "embedded", "lipos"]
+categories = ["graphics", "rendering", "no-std", "embedded"]
 
 [dependencies]

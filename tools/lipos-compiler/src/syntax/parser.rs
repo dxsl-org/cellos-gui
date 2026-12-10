@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Tokens → [`File`]. Recursive descent; the first syntax error stops the
 //! parse (later errors would mostly be its echoes).
 

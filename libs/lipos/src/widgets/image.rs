@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Image — renders a raw BGRA8888 pixel buffer into a fixed-size slot.
 
 extern crate alloc;

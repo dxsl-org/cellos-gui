@@ -1,4 +1,8 @@
-//! Linear-style raster primitives shared by the compositor and Lipos.
+// SPDX-License-Identifier: MPL-2.0
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+//! Pixel-grid raster primitives for Lipos.
 //!
 //! Contract: every stroke is exactly one device pixel wide and every edge lands
 //! on the pixel grid (no anti-aliasing), so window chrome, boxes and icons stay
@@ -12,6 +16,7 @@
 
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
+#![deny(missing_docs)]
 
 extern crate alloc;
 
@@ -25,29 +30,33 @@ mod tests;
 
 pub use canvas::Canvas;
 pub use clip::clip_segment;
-pub use shadow::Shadow;
+pub use shadow::{Shadow, MAX_SPREAD};
 
 /// One pixel in buffer byte order: blue, green, red, alpha.
 pub type Bgra = [u8; 4];
 
-/// Corner radius of buttons, badges, rows and other controls (CellOS Linear).
+/// Corner radius of buttons, badges, rows and other controls.
 pub const CONTROL_RADIUS: u32 = 4;
-/// Corner radius of window frames, panels, cards and popovers (CellOS Linear).
-/// The compositor rounds floating Panel surfaces with this radius, so a shell
-/// that outlines its panel with the same radius gets an unbroken border.
+/// Corner radius of window frames, panels, cards and popovers. A shell that
+/// outlines a panel rounded with this radius gets an unbroken border.
 pub const PANEL_RADIUS: u32 = 6;
 
 /// Per-corner radii in pixels. Each radius is clamped to half the shape's
 /// shorter side when used.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Radii {
+    /// Top-left corner radius.
     pub top_left: u32,
+    /// Top-right corner radius.
     pub top_right: u32,
+    /// Bottom-right corner radius.
     pub bottom_right: u32,
+    /// Bottom-left corner radius.
     pub bottom_left: u32,
 }
 
 impl Radii {
+    /// The same radius `r` on all four corners.
     pub const fn all(r: u32) -> Self {
         Self {
             top_left: r,
@@ -61,14 +70,20 @@ impl Radii {
 /// Axis-aligned rectangle with independently rounded corners.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RoundRect {
+    /// Left edge in pixels.
     pub x: i32,
+    /// Top edge in pixels.
     pub y: i32,
+    /// Width in pixels.
     pub w: u32,
+    /// Height in pixels.
     pub h: u32,
+    /// Corner radii.
     pub radii: Radii,
 }
 
 impl RoundRect {
+    /// A `w`×`h` rectangle at `(x, y)` with the given corner radii.
     pub const fn new(x: i32, y: i32, w: u32, h: u32, radii: Radii) -> Self {
         Self { x, y, w, h, radii }
     }

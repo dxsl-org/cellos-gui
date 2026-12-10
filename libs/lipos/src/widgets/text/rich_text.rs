@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! `RichText` — styled spans with word wrapping and link presses.
 //!
 //! The wrap is cached for the width and font size it was made for. A change of

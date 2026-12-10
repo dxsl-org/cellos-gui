@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Element checks: unknown or repeated properties, uses of other components,
 //! and flex children with their item properties.
 

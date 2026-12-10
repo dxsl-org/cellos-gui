@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Cellos platform adapter for Lipos.
 //!
 //! Everything that talks to the Cellos OS lives here, so `lipos` itself has no

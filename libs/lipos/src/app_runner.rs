@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Minimal tick-based app runner for Lipos.
 //!
 //! # Repaint strategy
@@ -17,24 +17,7 @@
 //!
 //! Add `Box<dyn Animatable>` via `add_animation()`. On every `tick_with_dt()`
 //! call all active animations are advanced by `dt_ms` before event processing.
-//! Animations that change a `Signal<f32>` trigger Path B automatically.
-//!
-//! # Usage
-//!
-//! ```rust,ignore
-//! let count = Signal::new(0i32);
-//! let c = count.clone();
-//! let root = lipos::column![
-//!     text(count.map(|n| format!("Count: {n}"))),
-//!     button("Increment").on_click(move || c.update(|n| *n += 1)),
-//! ];
-//!
-//! let mut app = App::new(Box::new(root), Box::new(renderer));
-//! loop {
-//!     app.tick(&collect_input_events());
-//!     // or: app.tick_with_dt(&events, elapsed_ms);
-//! }
-//! ```
+//! An animation that changes a `Signal<f32>` repaints like any signal change.
 
 #[path = "app_focus.rs"]
 mod app_focus;
@@ -98,9 +81,26 @@ impl KeyRepeatState {
 
 /// Tick-based app runner.
 ///
-/// Call `tick()` or `tick_with_dt()` from the cell's main loop, passing any
+/// Call `tick()` or `tick_with_dt()` from the platform's main loop, passing any
 /// buffered input events and — for animation — the milliseconds elapsed since
 /// the last call.
+///
+/// ```rust
+/// use lipos::prelude::*;
+/// use lipos::{BufferTarget, TargetRenderer};
+///
+/// let count = Signal::new(0i32);
+/// let c = count.clone();
+/// let root = lipos::column![
+///     text(count.map(|n| format!("Count: {n}"))),
+///     button("Increment").on_click(move || c.update(|n| *n += 1)),
+/// ];
+///
+/// let renderer = TargetRenderer::new(BufferTarget::new(320, 240));
+/// let mut app = App::new(root, Box::new(renderer));
+/// // A platform calls this once per frame with the input it collected.
+/// app.tick(&[]);
+/// ```
 pub struct App {
     root: Box<dyn Node>,
     renderer: Box<dyn Renderer>,

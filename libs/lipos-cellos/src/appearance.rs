@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! The compositor's session palette, fed into `lipos::theme`.
 //!
 //! ostd records `APPEARANCE_CHANGED` on every compositor receive path. This

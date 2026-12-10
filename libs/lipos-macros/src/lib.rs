@@ -1,7 +1,8 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! `lps!`: `.lps` components inline in Rust. Re-exported as `lipos::lps` (the
 //! default `macros` feature); depend on `lipos`, not on this crate.
 
-#![warn(missing_docs)]
+#![deny(missing_docs)]
 
 use proc_macro::TokenStream;
 
@@ -14,7 +15,7 @@ use proc_macro::TokenStream;
 /// as `Signal` fields. Names the expansion uses (Rust functions in
 /// `paint: draw;`, other components) resolve in the surrounding module.
 ///
-/// ```ignore
+/// ```
 /// lipos::lps!(r#"
 ///     component Counter {
 ///         pub property <int> count: 0;

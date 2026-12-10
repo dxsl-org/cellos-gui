@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Every widget type, in one flat module. Build them with the functions in
 //! [`build`](crate::build) or their own constructors.
 //!

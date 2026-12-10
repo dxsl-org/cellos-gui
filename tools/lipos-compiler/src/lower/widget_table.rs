@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! The data of the widget table (see `widgets.rs` for its shape).
 
 use super::widgets::{Args, Call, Children, HandlerSpec, Kind, PropSpec, Slot, Widget, ALIGN};

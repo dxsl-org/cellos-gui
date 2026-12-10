@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Names the generated Rust declares must be valid, unique and unable to
 //! collide with what it imports.
 

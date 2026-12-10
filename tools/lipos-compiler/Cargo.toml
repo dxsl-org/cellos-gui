@@ -1,5 +1,4 @@
-# Standalone crate — NOT part of the ViCell embedded workspace.
-# ViCell workspace targets riscv64gc-unknown-none-elf; lipos-compiler needs host std.
+# Host (std) crate, its own workspace: the gui workspace builds no_std targets.
 # Build: cargo run --manifest-path gui/tools/lipos-compiler/Cargo.toml -- <file.lps>
 [workspace]
 
@@ -7,8 +6,13 @@
 name        = "lipos-compiler"
 version     = "0.3.0"
 edition     = "2021"
-license     = "Apache-2.0 OR MIT"
+rust-version = "1.88"
+license     = "MIT OR Apache-2.0"
 description = "Compiler for the Lipos .lps UI language: .lps source to Rust builder code"
+repository  = "https://github.com/dxsl-org/lipos"
+readme      = "README.md"
+keywords    = ["ui", "dsl", "compiler", "codegen", "lipos"]
+categories  = ["compilers", "gui", "development-tools::build-utils"]
 
 [[bin]]
 name = "lipos-compiler"

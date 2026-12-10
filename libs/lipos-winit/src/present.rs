@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Copies Lipos's back buffer to the window through softbuffer.
 //!
 //! Lipos repaints only dirty regions, so it needs a buffer that keeps the last

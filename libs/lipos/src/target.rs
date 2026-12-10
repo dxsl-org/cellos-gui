@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! The one surface contract Lipos draws into: a CPU pixel buffer plus damage.
 //!
 //! Every platform supplies a [`PixelTarget`] (a Cellos compositor surface, a

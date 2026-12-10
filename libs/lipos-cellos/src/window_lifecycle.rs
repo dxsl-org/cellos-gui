@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Window lifecycle shared by every app with a compositor-managed window.
 //!
 //! The compositor resizes windows (user resize, maximize, Stack & Tile),

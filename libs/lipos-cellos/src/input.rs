@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Converts `ostd::input` events to `lipos::event::Event`.
 //!
 //! `request_input_focus` and `collect_input_events` delegate to `ostd::input`

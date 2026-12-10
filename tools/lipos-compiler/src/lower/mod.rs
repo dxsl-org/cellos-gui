@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Checked `.lps` AST → Rust builder code, in one pass: every name, type and
 //! widget property is checked as it is emitted, and each problem becomes a
 //! [`Diagnostic`] (the output is discarded when there is any).

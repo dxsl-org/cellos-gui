@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: MPL-2.0
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
 //! Soft drop shadow.
 
 use super::{isqrt, Bgra, Canvas, RoundRect};
@@ -5,7 +9,7 @@ use super::{isqrt, Bgra, Canvas, RoundRect};
 /// Soft drop shadow, alpha-blended over what is already painted.
 ///
 /// The caller must have painted everything below the caster inside the clip
-/// first (the compositor repaints its dirty region bottom-to-top), so each
+/// first (repainting a dirty region bottom-to-top does), so each
 /// pixel is blended exactly once per frame. Opacity falls off as `(1 - t)^2`
 /// from `opacity / 255` at the caster's outline to zero at `spread` pixels;
 /// a per-call table indexed by distance (1/16 px) holds it, so a ring pixel
@@ -14,14 +18,19 @@ use super::{isqrt, Bgra, Canvas, RoundRect};
 /// never written.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Shadow {
+    /// Shadow color; its alpha is ignored in favor of `opacity`.
     pub color: Bgra,
+    /// Opacity at the caster's outline, 0–255.
     pub opacity: u8,
     /// Fade distance in pixels; values above [`MAX_SPREAD`] are clamped.
     pub spread: u32,
+    /// Horizontal offset of the shadow from the caster, in pixels.
     pub offset_x: i32,
+    /// Vertical offset of the shadow from the caster, in pixels.
     pub offset_y: i32,
 }
 
+/// Largest [`Shadow::spread`] that is honored.
 pub const MAX_SPREAD: u32 = 32;
 /// Callers cast one window (tab + body) at a time; a fixed bound keeps the
 /// per-row interior spans on the stack.

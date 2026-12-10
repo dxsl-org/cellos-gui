@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! `Theme` trait and built-in theme implementations.
 //!
 //! Widgets read colors/spacing from `cx.theme` instead of hardcoding values.

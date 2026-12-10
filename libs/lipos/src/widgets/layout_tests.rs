@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! The layout contract: unbounded axes, single-pass FlexBox, `Length`.
 extern crate alloc;
 use alloc::{boxed::Box, rc::Rc, vec};

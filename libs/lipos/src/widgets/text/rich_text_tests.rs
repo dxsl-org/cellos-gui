@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! `RichText` and wrapping: ported v1 tests plus the v2 cache and dirty rules.
 
 extern crate alloc;

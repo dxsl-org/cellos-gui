@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Shared scalable typography for layout and paint. GUI defaults to bundled Inter 16px.
 
 use crate::canvas::Color;
@@ -221,7 +221,8 @@ mod tests {
         }
         let mut partial_coverage = false;
         let mut painted = false;
-        for (index, (r, b)) in red.chunks_exact(4).zip(blue.chunks_exact(4)).enumerate() {
+        let (red_px, blue_px) = (red.as_chunks::<4>().0, blue.as_chunks::<4>().0);
+        for (index, (r, b)) in red_px.iter().zip(blue_px).enumerate() {
             assert_eq!(r[3], b[3]);
             assert_eq!(r[2], b[0]);
             assert_eq!(r[0], 0);

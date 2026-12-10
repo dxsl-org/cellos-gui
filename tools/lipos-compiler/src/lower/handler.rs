@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Handlers (`clicked => { count += 1; }`) → `move` closures for the builder's
 //! callback, capturing clones of the signals they touch.
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Space — invisible spacer widget that consumes layout space without painting.
 
 extern crate alloc;

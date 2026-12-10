@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Shared theme-derived colour helpers for the v2 node widgets.
 
 use crate::canvas::Color;

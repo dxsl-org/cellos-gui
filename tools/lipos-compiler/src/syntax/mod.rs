@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Reading `.lps` source: lexer, parser and the AST they produce.
 
 pub(crate) mod ast;

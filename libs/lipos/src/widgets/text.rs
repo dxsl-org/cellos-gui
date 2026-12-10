@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Rich text: `TextSpan`, word wrapping, and the `RichText` widget.
 
 extern crate alloc;

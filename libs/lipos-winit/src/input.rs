@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! winit input → `lipos::event::Event`, with the same conventions as the Cellos
 //! adapter: a pressed key yields `KeyPress` for named keys plus `Char` for
 //! typed text; pointer events carry the last cursor position. Text typed with

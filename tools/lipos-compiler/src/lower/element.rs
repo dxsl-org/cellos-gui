@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Elements, `if` and `for` → builder expressions. Each element is one
 //! builder call (see the widget table), so the output is what a person would
 //! write with the Rust builder.

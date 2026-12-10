@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! FlexBox — CSS flex-like container with grow, shrink, wrap, gap, and alignment.
 //!
 //! ## Layout algorithm (single-line, Row direction)

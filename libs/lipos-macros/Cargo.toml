@@ -2,8 +2,13 @@
 name = "lipos-macros"
 version = "0.3.0"
 edition = "2021"
-license = "MIT"
+rust-version = "1.88"
+license = "MIT OR Apache-2.0"
 description = "The lps! macro: Lipos .lps components inline in Rust"
+repository = "https://github.com/dxsl-org/lipos"
+readme = "README.md"
+keywords = ["ui", "gui", "dsl", "macro", "lipos"]
+categories = ["gui", "development-tools::procedural-macro-helpers"]
 
 [lib]
 proc-macro = true

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Drawing — free drawing that still lives in the widget tree.
 //!
 //! The app's paint callback draws into the canvas's bounds (clipped to them)

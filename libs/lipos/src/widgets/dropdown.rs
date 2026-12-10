@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Drop-down selector widget.
 //!
 //! Renders a labelled trigger button showing the selected value. When clicked,
@@ -8,11 +8,13 @@
 //!
 //! # Usage
 //!
-//! ```rust,ignore
-//! let selected = Signal::new("Option A".into());
-//! let dd = Dropdown::new(
+//! ```rust
+//! use lipos::prelude::*;
+//!
+//! let selected = Signal::new(String::from("Option A"));
+//! let dd = dropdown(
 //!     selected.clone(),
-//!     alloc::vec!["Option A".into(), "Option B".into(), "Option C".into()],
+//!     vec!["Option A".into(), "Option B".into(), "Option C".into()],
 //! );
 //! ```
 

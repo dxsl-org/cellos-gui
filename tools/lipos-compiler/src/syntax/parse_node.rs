@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Elements, bindings, handlers and their statements, `if` and `for`.
 
 use super::ast::*;

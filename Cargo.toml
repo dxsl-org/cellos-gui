@@ -16,10 +16,11 @@
 
 [workspace]
 resolver = "2"
-# Standalone std host tools for the `.lps` DSL; each is its own [workspace] root.
+# Std host crates of the Lipos set; each is its own [workspace] root.
 exclude = [
     "tools/lipos-compiler",
     "tools/lipos-build",
+    "tools/lipos-eject-tests",
     "libs/lipos-winit",
 ]
 members = [

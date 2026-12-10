@@ -12,11 +12,10 @@ DEFAULT
   Full texts: https://opensource.org/licenses/MIT
               https://www.apache.org/licenses/LICENSE-2.0
 
-UTILITY LIBRARIES (permissive)
-  libs/lipos/         — MIT License
-  libs/lipos-macros/  — MIT License
-  libs/lipos-cellos/  — MIT License
-  libs/lipos-winit/   — MIT License
+Lipos — MIT License OR Apache License 2.0 (each crate ships LICENSE-MIT and
+LICENSE-APACHE)
+  libs/lipos/             libs/lipos-macros/     libs/lipos-cellos/
+  libs/lipos-winit/       tools/lipos-compiler/  tools/lipos-build/
 
 Lipos RASTER AND TEXT (file-level copyleft)
   libs/lipos-raster/  — Mozilla Public License 2.0 (see libs/lipos-raster/LICENSE)

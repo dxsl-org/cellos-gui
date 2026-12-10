@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Desktop platform adapter for Lipos: one `App` in one winit window,
 //! presented with softbuffer (CPU frames, no GPU).
 //!
@@ -11,7 +11,7 @@
 //! Layout is in physical pixels. [`run`] sizes the default font from the
 //! window's DPI scale, and again when the scale changes.
 
-#![warn(missing_docs)]
+#![deny(missing_docs)]
 
 mod app;
 mod error;

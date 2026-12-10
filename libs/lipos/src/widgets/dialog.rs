@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Dialog overlay widget — blocking modal card with title, message, and buttons.
 //!
 //! Construct via `Dialog::alert` (single OK button) or `Dialog::confirm`

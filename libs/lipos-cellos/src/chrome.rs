@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Cellos app chrome drawn straight onto a `PixelTarget`: Toolbar,
 //! SegmentedControl, PlacesSidebar, ListView, GridView, StatusBar, ScrollBar,
 //! ProgressIndicator, AddressBar and NavigationButtons.

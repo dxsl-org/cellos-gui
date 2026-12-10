@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! LineChart — time-series polyline widget driven by `Signal<Vec<f32>>`.
 //!
 //! Renders one polyline per series. Y axis auto-scales unless `y_range` is set.

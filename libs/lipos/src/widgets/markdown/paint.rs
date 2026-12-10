@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Painting of a laid-out Markdown document.
 
 use super::block_layout::{Body, LaidBlock, CODE_PAD};

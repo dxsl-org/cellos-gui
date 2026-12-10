@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: MIT
-//! Animation engine — easing, tweens, and animated signals for Lipos v2.
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! Animation engine — easing, tweens, and animated signals.
 //!
 //! # Design
 //!
@@ -7,19 +7,7 @@
 //! `App::tick_with_dt(events, dt_ms)`. Each registered `Animatable` is
 //! advanced by `dt_ms` per tick. Animated values flow back through `Signal<f32>`
 //! which trigger dirty-rect marks and partial repaints — no special wiring needed.
-//!
-//! # Usage
-//!
-//! ```rust,ignore
-//! let mut battery = AnimatedSignal::new(0.0_f32);
-//! let bar = ProgressBar::new(battery.signal());
-//!
-//! let mut app = App::new(Box::new(bar), renderer);
-//! app.add_animation(Box::new(battery));
-//!
-//! // Later, animate to a new value over 400ms:
-//! // battery is moved into app, so drive it from a shared Signal<f32> instead
-//! ```
+//! [`AnimatedSignal`] shows the usual setup.
 
 extern crate alloc;
 
@@ -136,11 +124,19 @@ impl Tween {
 ///
 /// # Example
 ///
-/// ```rust,ignore
-/// let battery = AnimatedSignal::new(0.0_f32);
-/// let bar = ProgressBar::new(battery.signal());
+/// ```rust
+/// use lipos::animation::AnimatedSignal;
+/// use lipos::prelude::*;
+/// use lipos::{BufferTarget, TargetRenderer};
+///
+/// let battery = AnimatedSignal::new(0.0);
+/// let renderer = TargetRenderer::new(BufferTarget::new(160, 40));
+/// let mut app = App::new(progress(battery.signal()), Box::new(renderer));
 /// app.add_animation(Box::new(battery.clone()));
+///
 /// battery.animate_to(0.8, 300);
+/// app.tick_with_dt(&[], 300);
+/// assert_eq!(*battery.signal().get(), 0.8);
 /// ```
 #[derive(Clone)]
 pub struct AnimatedSignal {

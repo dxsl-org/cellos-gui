@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: MPL-2.0
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
 //! `GlyphAtlas` — on-demand outline rasterization for Lipos.
 //!
 //! Uses ab_glyph with its no_std/libm backend. Bundled font data is borrowed;
@@ -45,10 +49,13 @@ struct CachedGlyph {
 // A long-lived console or document must not retain every scalar/size ever seen.
 const MAX_CACHED_GLYPHS: usize = 512;
 const MAX_CACHE_BYTES: usize = 256 * 1024;
+/// Largest font size in pixels; larger requests are clamped to it.
 pub const MAX_FONT_PX: f32 = 128.0;
 /// Coverage budget of one glyph bitmap; larger outlines are skipped.
 const MAX_GLYPH_PIXELS: usize = 64 * 1024;
 
+/// Whether `px` is drawn at its own size: finite, positive and at most
+/// [`MAX_FONT_PX`].
 pub fn supported_size(px: f32) -> bool {
     px.is_finite() && px > 0.0 && px <= MAX_FONT_PX
 }
@@ -70,14 +77,12 @@ fn usable_px(px: f32) -> f32 {
 /// for the same character at the same size are essentially free.
 ///
 /// # Usage
-/// ```no_run
+/// ```
 /// use lipos_text::font_atlas::GlyphAtlas;
 ///
-/// # fn rasterize(font_bytes: &[u8]) {
-/// let mut atlas = GlyphAtlas::new(font_bytes).expect("valid font");
+/// let mut atlas = GlyphAtlas::from_static(lipos_fonts::INTER_REGULAR).expect("valid font");
 /// let (metrics, bitmap) = atlas.rasterize('A', 16.0);
-/// # let _ = (metrics, bitmap);
-/// # }
+/// assert_eq!(bitmap.len(), metrics.width * metrics.height);
 /// ```
 pub struct GlyphAtlas {
     font: FontArc,
@@ -394,10 +399,9 @@ mod tests {
             assert!((advance - measured).abs() < 0.001);
         }
         assert_eq!(composed_pixels, decomposed_pixels);
-        assert!(composed_pixels
-            .chunks_exact(4)
-            .any(|p| p[0] > 30 && p[0] < 255));
-        assert!(composed_pixels.chunks_exact(4).all(|p| p[3] == 255));
+        let (composed_px, _) = composed_pixels.as_chunks::<4>();
+        assert!(composed_px.iter().any(|p| p[0] > 30 && p[0] < 255));
+        assert!(composed_px.iter().all(|p| p[3] == 255));
     }
 
     #[test]

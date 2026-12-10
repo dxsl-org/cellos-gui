@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! `Value<T>` — what a widget property accepts: a constant, a `Signal<T>`
 //! shared with the app, or a `Computed<T>` derived from another signal.
 

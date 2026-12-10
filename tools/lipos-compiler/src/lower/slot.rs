@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! A widget property's binding → the code its builder call takes, by the
 //! property's [`Slot`].
 

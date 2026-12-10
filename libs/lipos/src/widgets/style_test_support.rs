@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! A canvas that records what widgets draw, for paint tests.
 extern crate alloc;
 use alloc::{string::String, vec, vec::Vec};

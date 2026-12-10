@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! The parsed `.lps` file. Every node keeps the byte span it came from, so
 //! later passes report errors at the source text and slice it verbatim.
 

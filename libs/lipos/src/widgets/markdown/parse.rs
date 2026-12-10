@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Markdown → blocks, ported from the v1 `MarkdownView` parser.
 //!
 //! Markdown is untrusted when an app renders a document: both passes are a

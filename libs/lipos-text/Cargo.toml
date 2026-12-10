@@ -2,8 +2,13 @@
 name = "lipos-text"
 version = "0.3.0"
 edition = "2021"
+rust-version = "1.88"
 license = "MPL-2.0"
 description = "Outline text for Lipos: bounded glyph atlas, Unicode-normalized measuring and drawing"
+repository = "https://github.com/dxsl-org/lipos"
+readme = "README.md"
+keywords = ["text", "font", "glyph", "no-std", "lipos"]
+categories = ["text-processing", "rendering", "no-std", "embedded"]
 
 [dependencies]
 lipos-fonts = { path = "../lipos-fonts", version = "0.3.0" }

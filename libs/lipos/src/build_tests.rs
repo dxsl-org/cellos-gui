@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! The builder produces the same widgets, and pixels, as their constructors.
 
 extern crate alloc;

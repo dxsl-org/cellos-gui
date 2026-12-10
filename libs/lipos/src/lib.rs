@@ -1,19 +1,5 @@
-// SPDX-License-Identifier: MIT
-//! Lipos — a `no_std` retained UI toolkit. Widgets are [`Node`]s driven by
-//! [`Signal`]s; a changed signal repaints only the widgets that read it.
-//! Platforms plug in through a [`PixelTarget`] (`lipos-winit` on the desktop,
-//! `lipos-cellos` on Cellos).
-//!
-//! ```rust,ignore
-//! use lipos::prelude::*;
-//!
-//! let count = Signal::new(0);
-//! let c = count.clone();
-//! let ui = lipos::column![
-//!     text(count.map(|n| alloc::format!("Count: {n}"))),
-//!     button("+1").on_click(move || c.update(|n| *n += 1)),
-//! ];
-//! ```
+// SPDX-License-Identifier: MIT OR Apache-2.0
+#![doc = include_str!("../README.md")]
 //!
 //! ## Modules
 //! - [`build`] — one function per widget, and [`column!`]/[`row!`]
@@ -27,12 +13,9 @@
 
 #![no_std]
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
+#![deny(missing_docs)]
 
 extern crate alloc;
-// `.lps` output names the crate `lipos::`; lps_eject_tests compiles it in-crate.
-#[cfg(test)]
-extern crate self as lipos;
 
 pub mod animation;
 mod app_runner;
@@ -107,7 +90,7 @@ pub mod __lps {
 /// A column of anything that is a widget: a [`FlexBox`](crate::widgets::FlexBox)
 /// that hugs its content (`build::column_of`), 4 px gap by default.
 ///
-/// ```rust,ignore
+/// ```rust
 /// use lipos::prelude::*;
 /// let ui = lipos::column![text("Count"), button("+").on_click(|| {})].gap(8.0);
 /// ```
@@ -123,8 +106,10 @@ macro_rules! column {
 /// A row of anything that is a widget: a [`FlexBox`](crate::widgets::FlexBox)
 /// that hugs its content (`build::row_of`), 4 px gap by default.
 ///
-/// ```rust,ignore
-/// let toolbar = lipos::row![button("Back"), text(title)];
+/// ```rust
+/// use lipos::prelude::*;
+/// let title = Signal::new(String::from("Inbox"));
+/// let toolbar = lipos::row![button("Back"), text(&title)];
 /// ```
 #[macro_export]
 macro_rules! row {

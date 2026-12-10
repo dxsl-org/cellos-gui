@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! `When` — shows one child while a condition holds, and optionally another
 //! while it does not. The condition is a [`Value<bool>`]: a change lays the
 //! tree out again, so the shown branch follows it.

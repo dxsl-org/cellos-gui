@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Toast notification widget — transient, auto-dismiss, non-blocking overlay.
 //!
 //! Toasts are positioned at the bottom-center of the screen. Auto-dismiss is

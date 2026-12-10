@@ -1,16 +1,22 @@
-//! Minimal bitmap font renderer for ViCell G1.
+// SPDX-License-Identifier: MPL-2.0
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+//! Minimal 8×8 bitmap font renderer.
 //!
 //! Uses an 8×8 CP437-compatible bitmap font (public domain).
 //! Each glyph = 8 bytes, one byte per row, LSB = leftmost pixel (bit 0 = col 0).
 //! Covers ASCII 0x20–0x7E (printable range).
 //!
 //! ## Usage
-//! ```no_run
+//! ```
 //! use lipos_raster::font8x8::draw_text;
 //!
-//! # fn paint(pixels: &mut [u8], stride: usize) {
-//! draw_text(pixels, stride, 8, 8, "ViCell 0.3", 0xFF_FF_FF_FF);
-//! # }
+//! let (width, height) = (96, 16);
+//! let stride = width * 4;
+//! let mut pixels = vec![0u8; stride * height];
+//! draw_text(&mut pixels, stride, 4, 4, "Lipos", 0xFF_FF_FF_FF);
+//! assert!(pixels.iter().any(|&b| b != 0));
 //! ```
 
 /// 8×8 CP437 bitmap font: ASCII 0x20 (space) to 0x7E (~).

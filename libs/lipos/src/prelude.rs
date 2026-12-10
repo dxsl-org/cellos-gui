@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! What an app needs: `use lipos::prelude::*` imports the builder (`text`,
 //! `button`, …), the types its closures name and the app runner. A widget
 //! author adds [`widget`].

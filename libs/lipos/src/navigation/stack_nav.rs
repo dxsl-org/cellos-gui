@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 extern crate alloc;
 use alloc::boxed::Box;
 use core::cell::Cell;

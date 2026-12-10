@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! `Canvas` trait + `FramebufferCanvas` software rasterizer.
 //!
 //! Color layout: `Color(u32)` = BGRA packed LE: bits 0–7 = B, 8–15 = G, 16–23 = R, 24–31 = A.
@@ -9,7 +10,7 @@ use lipos_raster::{self as linear, Radii, RoundRect};
 
 // ─── Color ───────────────────────────────────────────────────────────────────
 
-/// Packed BGRA colour (matches VirtIO GPU wire format and compositor blending).
+/// Packed BGRA colour, the byte order of `PixelFormat::Bgra8888`.
 #[derive(Copy, Clone, Default, Debug, PartialEq, Eq)]
 pub struct Color(pub(crate) u32);
 
@@ -215,7 +216,7 @@ const CLIP_STACK_DEPTH: usize = 16;
 
 /// Software rasterizer that writes directly into a BGRA8888 framebuffer slice.
 ///
-/// `'fb` ties the canvas to the caller's borrow of the compositor surface buffer.
+/// `'fb` ties the canvas to the caller's borrow of the target's pixel buffer.
 /// `width`/`height` are clamped to what `pixels` and `stride` really hold, so a
 /// short buffer or a too-small stride loses pixels instead of panicking.
 pub struct FramebufferCanvas<'fb> {

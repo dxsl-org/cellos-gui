@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Link hit-testing and press/release handling for text with link spans.
 
 extern crate alloc;

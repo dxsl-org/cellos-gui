@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! `LayoutCx` — what `Node::measure` and `Node::layout` may read.
 
 use core::sync::atomic::{AtomicU32, Ordering};

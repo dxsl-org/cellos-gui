@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: MPL-2.0
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
 //! Clipped BGRA canvas: spans, rectangles, rounded rectangles and 1px lines.
 
 use super::{Bgra, Radii, RoundRect};
@@ -42,19 +46,23 @@ impl<'a> Canvas<'a> {
         self
     }
 
+    /// Fill the `w`×`h` rectangle at `(x, y)` with `color`.
     pub fn fill_rect(&mut self, x: i32, y: i32, w: u32, h: u32, color: Bgra) {
         self.fill_round(&RoundRect::new(x, y, w, h, Radii::default()), color);
     }
 
+    /// Draw the 1px outline of the `w`×`h` rectangle at `(x, y)`.
     pub fn stroke_rect(&mut self, x: i32, y: i32, w: u32, h: u32, color: Bgra) {
         self.stroke_round(&RoundRect::new(x, y, w, h, Radii::default()), color);
     }
 
+    /// Horizontal 1px line of `len` pixels starting at `(x, y)`.
     pub fn hline(&mut self, x: i32, y: i32, len: u32, color: Bgra) {
         let x = i64::from(x);
         self.span(i64::from(y), x, x + i64::from(len), color);
     }
 
+    /// Vertical 1px line of `len` pixels starting at `(x, y)`.
     pub fn vline(&mut self, x: i32, y: i32, len: u32, color: Bgra) {
         for row in 0..i64::from(len) {
             self.pixel(i64::from(x), i64::from(y) + row, color);
@@ -91,6 +99,7 @@ impl<'a> Canvas<'a> {
         }
     }
 
+    /// Fill `shape`, rounded corners included.
     pub fn fill_round(&mut self, shape: &RoundRect, color: Bgra) {
         for row in self.rows(shape) {
             let (li, ri) = shape.insets(row);

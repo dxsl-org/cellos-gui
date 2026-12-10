@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Operators, conditionals, lists and the built-in functions of `.lps`
 //! expressions (see `expr.rs` for names, strings and the modes).
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! `.lps` → Rust: what bindings, handlers and control flow compile to, and
 //! the fixture snapshots that Lipos compiles and renders.
 

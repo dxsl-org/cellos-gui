@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Host micro-benchmark of a long Markdown document (phase 05 of the
 //! unified-API plan).
 //!

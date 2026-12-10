@@ -2,12 +2,12 @@ error: lps!:3:34: expected color, found int
          |
        3 |         Text { text: "n"; color: 5; }
          |                                  ^
- --> tests/ui/fail-type-error.rs:1:13
+ --> tests/ui/fail-type-error.rs:2:13
   |
-1 |   lipos::lps!(r#"
+2 |   lipos::lps!(r#"
   |  _____________^
-2 | |     component Panel {
-3 | |         Text { text: "n"; color: 5; }
-4 | |     }
-5 | | "#);
+3 | |     component Panel {
+4 | |         Text { text: "n"; color: 5; }
+5 | |     }
+6 | | "#);
   | |__^

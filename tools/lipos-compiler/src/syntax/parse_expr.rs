@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Expressions: a closed grammar (see the `.lps` spec). Anything else is an
 //! error here, not Rust pasted into the output; Rust goes in `rust { .. }`.
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Errors in `.lps` source: a message at a byte span, printed with the line
 //! it points into.
 

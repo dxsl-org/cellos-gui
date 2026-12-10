@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! BarChart — discrete comparison widget driven by `Signal<Vec<f32>>`.
 //!
 //! Renders one vertical bar per data point. Labels appear below each bar;

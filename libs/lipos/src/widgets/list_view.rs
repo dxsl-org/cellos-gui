@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! ListView — scrollable list driven by `Signal<Vec<String>>`.
 //!
 //! ## Scroll behaviour
@@ -68,7 +68,7 @@ fn row_at_offset(prefix: &[f32], offset: f32) -> usize {
 /// # Invariants
 /// - `scroll_offset` is always clamped to `[0.0, max_scroll()]`.
 /// - `bounds_cache` holds the last rect from `layout()`; `Rect::ZERO` before first layout.
-/// - `item_heights` == `None` ⟹ fixed-height mode (unchanged G1 behaviour).
+/// - `item_heights` == `None` ⟹ fixed-height mode (every row `item_height` tall).
 /// - `hovered_index` is set by `MouseMove`; clears to `None` when pointer leaves bounds.
 pub struct ListView {
     /// The list of items to display.
@@ -232,7 +232,7 @@ impl Node for ListView {
             let hovered = self.hovered_index.get();
 
             match &self.item_heights {
-                // ── Fixed-height path (unchanged G1 behaviour) ──────────────
+                // ── Fixed-height path (every row `item_height` tall) ──────────────
                 None => {
                     // Only render the visible row range.
                     // Adding 2 ensures partial items at top/bottom are drawn.

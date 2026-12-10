@@ -2,12 +2,12 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
-//! Outline text for Lipos and the Cellos compositor: a bounded glyph atlas
-//! (`font_atlas`) and the bundled faces with Unicode-normalized measuring and
-//! drawing (`typography`). Moved from `ostd` unchanged; font bytes live in
-//! `lipos-fonts`.
+//! Outline text for Lipos: a bounded glyph atlas ([`font_atlas`]) and the
+//! bundled faces with Unicode-normalized measuring and drawing
+//! ([`typography`]). The font bytes live in `lipos-fonts`.
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
+#![deny(missing_docs)]
 
 extern crate alloc;
 

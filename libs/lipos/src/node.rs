@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! `Node` trait — the widget interface.
 //!
 //! - Callbacks live in widget structs as `Box<dyn Fn()>`.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Block layout for `Markdown`, with reuse of unchanged blocks.
 //!
 //! Each block is laid out relative to its own top-left, so a block keeps its

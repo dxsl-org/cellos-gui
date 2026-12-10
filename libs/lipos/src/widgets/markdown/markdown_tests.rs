@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Markdown: ported v1 parser tests, per-block relayout, culling and bounds.
 
 extern crate alloc;

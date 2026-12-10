@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! `RenderCtx` — combined canvas + font context + theme for `Node::paint()`.
 //!
 //! Bundles a mutable canvas reference with the frame's `FontContext` and

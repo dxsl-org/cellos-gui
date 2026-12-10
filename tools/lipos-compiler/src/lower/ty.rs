@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! `.lps` value types and how they appear in Rust.
 
 use std::fmt;

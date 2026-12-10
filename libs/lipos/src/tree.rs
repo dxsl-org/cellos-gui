@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Generic walks over a `Node` tree, through `child_count`/`child`/`child_mut`.
 //!
 //! A node is addressed by its path: the child slot index at each level, from

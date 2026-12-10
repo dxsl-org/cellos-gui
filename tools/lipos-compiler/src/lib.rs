@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! The Lipos `.lps` compiler: `.lps` source → Rust builder code.
 //!
 //! The language is specified in `docs/specs/29-lps-language.md` of the Cellos
@@ -21,7 +22,7 @@
 //! assert!(out.rust.contains("pub struct Counter"));
 //! ```
 
-#![warn(missing_docs)]
+#![deny(missing_docs)]
 
 mod diagnostic;
 mod lower;

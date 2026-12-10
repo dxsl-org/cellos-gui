@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! `TextSpan` — one run of styled text inside a `RichText` or a Markdown block.
 
 extern crate alloc;

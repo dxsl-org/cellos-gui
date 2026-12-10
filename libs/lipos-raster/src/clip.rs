@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
 //! Segment clipping, so a 1px line walks only the pixels it can draw.
 
 /// Clip the segment `p0`–`p1` to the inclusive pixel box `min`–`max`

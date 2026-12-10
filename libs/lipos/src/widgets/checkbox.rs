@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Checkbox — toggleable boolean widget with optional text label.
 
 extern crate alloc;

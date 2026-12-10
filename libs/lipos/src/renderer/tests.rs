@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 use super::{clipped_damage, Renderer, TargetRenderer};
 use crate::canvas::{Canvas, Color};
 use crate::layout::Rect;

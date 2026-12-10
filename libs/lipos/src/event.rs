@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Input event types delivered to `Node` widgets.
 
 use crate::build::IntoNode;

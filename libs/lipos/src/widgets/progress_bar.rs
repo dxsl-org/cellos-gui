@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! ProgressBar — display-only widget for sensor levels, battery, task completion.
 
 extern crate alloc;

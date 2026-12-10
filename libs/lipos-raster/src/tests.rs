@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: MPL-2.0
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
 use super::*;
 
 const W: u32 = 48;
@@ -102,7 +106,12 @@ fn clip_limits_every_primitive() {
 fn lines_are_one_pixel_and_include_both_ends() {
     let mut pixels = buffer();
     Canvas::new(&mut pixels, W, H, W as usize * 4).line(2, 3, 12, 8, INK);
-    let count = pixels.chunks_exact(4).filter(|px| *px == INK).count();
+    let count = pixels
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .filter(|px| **px == INK)
+        .count();
     assert_eq!(count, 11, "one pixel per major-axis step");
     assert!(inked(&pixels, 2, 3) && inked(&pixels, 12, 8));
 }

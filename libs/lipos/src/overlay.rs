@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Overlay layer: what widgets ask `App` to show above the tree.
 //!
 //! A widget cannot reach `App` while it handles an event (the app is

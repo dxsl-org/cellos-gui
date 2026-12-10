@@ -2,12 +2,12 @@ error: lps!:3:9: unknown widget `VBox`; did you mean `Column`?
          |
        3 |         VBox { }
          |         ^^^^
- --> tests/ui/fail-unknown-widget.rs:1:13
+ --> tests/ui/fail-unknown-widget.rs:2:13
   |
-1 |   lipos::lps!(r#"
+2 |   lipos::lps!(r#"
   |  _____________^
-2 | |     component Panel {
-3 | |         VBox { }
-4 | |     }
-5 | | "#);
+3 | |     component Panel {
+4 | |         VBox { }
+5 | |     }
+6 | | "#);
   | |__^

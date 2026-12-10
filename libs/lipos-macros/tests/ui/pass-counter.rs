@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 // A std binary using an inline component: no `extern crate alloc` needed.
 use lipos::prelude::*;
 

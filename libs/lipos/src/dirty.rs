@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Dirty-rectangle accumulator for Lipos partial repaint.
 //!
 //! Each widget marks its bounds dirty when a Signal it depends on changes.

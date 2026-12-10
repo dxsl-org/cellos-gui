@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! The widgets `.lps` knows: one entry per widget, naming its builder call,
 //! every property with the kind of value it takes, its handlers and what
 //! children it holds. Checking and code generation both read this table, so

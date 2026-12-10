@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Finding the end of a `rust { .. }` escape: the brace that closes it, read
 //! the way rustc reads Rust, so braces in strings, chars and comments do not
 //! count.

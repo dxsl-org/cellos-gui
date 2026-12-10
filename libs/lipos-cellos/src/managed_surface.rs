@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Lifecycle adapter for one compositor-managed Lipos surface.
 //!
 //! The adapter owns a [`lipos::App`] and handles compositor

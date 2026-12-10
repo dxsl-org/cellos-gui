@@ -7,8 +7,13 @@
 name = "lipos-winit"
 version = "0.3.0"
 edition = "2021"
-license = "MIT"
+rust-version = "1.88"
+license = "MIT OR Apache-2.0"
 description = "Desktop platform adapter for Lipos (winit window + softbuffer presentation)"
+repository = "https://github.com/dxsl-org/lipos"
+readme = "README.md"
+keywords = ["ui", "gui", "winit", "desktop", "lipos"]
+categories = ["gui"]
 
 [dependencies]
 lipos = { path = "../lipos", version = "0.3.0" }

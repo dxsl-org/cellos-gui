@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //! Host micro-benchmark of `App::tick` (phase 02 of the unified-API plan).
 //!
 //! Run with
