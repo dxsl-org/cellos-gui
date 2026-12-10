@@ -42,7 +42,6 @@ use crate::node_widgets::{
     text_edit::TextEdit,
     touch_area::TouchArea,
 };
-use crate::overlay::OverlayActionQueue;
 use crate::render_ctx::RenderCtx;
 use crate::signal::Signal;
 use crate::value::Value;
@@ -125,14 +124,9 @@ pub fn touch(child: impl IntoNode) -> TouchArea {
     TouchArea::new(child.into_node())
 }
 
-/// A drop-down picker; its popup is an overlay pushed through `queue`
-/// (`ViApp::action_queue`).
-pub fn dropdown(
-    selected: Signal<String>,
-    items: Vec<String>,
-    queue: OverlayActionQueue,
-) -> DropDown {
-    DropDown::new(selected, items, queue)
+/// A drop-down picker; its list opens as a popup overlay.
+pub fn dropdown(selected: Signal<String>, items: Vec<String>) -> DropDown {
+    DropDown::new(selected, items)
 }
 
 /// Wrapped, styled text; `.on_link(|url| ..)` reports pressed links.

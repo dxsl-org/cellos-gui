@@ -158,7 +158,8 @@ pub fn event_children<'a>(
 #[cfg(test)]
 pub(crate) fn send(node: &mut (impl ViNode + ?Sized), event: &Event) -> bool {
     let region = DirtyRegion::default();
-    node.event(event, &EventCx::new(&region))
+    let actions = crate::overlay::ActionQueue::default();
+    node.event(event, &EventCx::new(&region, &actions))
 }
 
 /// `measure` or `layout`, for containers that share one sizing routine

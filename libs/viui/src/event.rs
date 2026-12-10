@@ -1,7 +1,10 @@
 //! Input event types delivered to `ViNode` widgets.
 
+use crate::build::IntoNode;
 use crate::dirty::DirtyRegion;
 use crate::layout::{Point, Rect};
+use crate::node_widgets::toast::ToastConfig;
+use crate::overlay::{ActionQueue, OverlayAction, OverlayEntry};
 
 // ─── Input types ─────────────────────────────────────────────────────────────
 
@@ -136,11 +139,12 @@ impl Event {
 /// their subscriptions mark the widget already.
 pub struct EventCx<'a> {
     region: &'a DirtyRegion,
+    actions: &'a ActionQueue,
 }
 
 impl<'a> EventCx<'a> {
-    pub fn new(region: &'a DirtyRegion) -> Self {
-        Self { region }
+    pub(crate) fn new(region: &'a DirtyRegion, actions: &'a ActionQueue) -> Self {
+        Self { region, actions }
     }
 
     /// Repaint `rect` this frame; no layout.
@@ -158,5 +162,33 @@ impl<'a> EventCx<'a> {
     /// still asks for the repaint it needs.
     pub fn relayout_in_place(&self) {
         self.region.borrow_mut().request_layout_in_place();
+    }
+
+    /// Show `widget` as a modal overlay after this event pass: it takes every
+    /// input and the keyboard focus until it is popped (Escape pops it).
+    pub fn push_modal(&self, widget: impl IntoNode) {
+        self.push(OverlayEntry::modal(widget.into_node()));
+    }
+
+    /// Show `widget` as a popup after this event pass: input it does not use
+    /// passes to the tree below, and a press outside it closes it.
+    pub fn push_popup(&self, widget: impl IntoNode) {
+        self.push(OverlayEntry::popup(widget.into_node()));
+    }
+
+    /// Close the topmost overlay after this event pass.
+    pub fn pop_overlay(&self) {
+        self.actions.borrow_mut().push(OverlayAction::Pop);
+    }
+
+    /// Show a toast after this event pass.
+    pub fn show_toast(&self, config: ToastConfig) {
+        self.actions
+            .borrow_mut()
+            .push(OverlayAction::ShowToast(config));
+    }
+
+    fn push(&self, entry: OverlayEntry) {
+        self.actions.borrow_mut().push(OverlayAction::Push(entry));
     }
 }

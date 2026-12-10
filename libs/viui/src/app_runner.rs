@@ -49,7 +49,7 @@ use crate::event::{Event, EventCx, KeyCode, Modifiers};
 use crate::font_context::FontContext;
 use crate::layout::{Constraints, Size};
 use crate::node::ViNode;
-use crate::overlay::{new_action_queue, OverlayAction, OverlayActionQueue, OverlayEntry};
+use crate::overlay::{ActionQueue, OverlayAction, OverlayEntry};
 use crate::render_ctx::RenderCtx;
 use crate::renderer::ViRenderer;
 use crate::signal::SubscriptionHandle;
@@ -127,7 +127,7 @@ pub struct ViApp {
     overlays: Vec<OverlayEntry>,
     /// Deferred overlay mutations queued by widgets during `event()`.
     /// Drained once per frame after all input events are processed.
-    action_queue: OverlayActionQueue,
+    action_queue: ActionQueue,
     /// Active toast notifications, in chronological order.
     toast_entries: VecDeque<crate::node_widgets::toast::ToastEntry>,
 }
@@ -151,28 +151,12 @@ impl ViApp {
             key_repeat: KeyRepeatState::new(),
             focus: FocusState::new(),
             overlays: Vec::new(),
-            action_queue: new_action_queue(),
+            action_queue: ActionQueue::default(),
             toast_entries: VecDeque::new(),
         }
     }
 
     // ── Overlay API ──────────────────────────────────────────────────────────
-
-    /// Return a clone of the action queue.
-    ///
-    /// Pass this clone to `Dialog` / `DropDown` constructors so they can push
-    /// `OverlayAction` items without holding a borrow on `ViApp`.
-    pub fn action_queue(&self) -> OverlayActionQueue {
-        Rc::clone(&self.action_queue)
-    }
-
-    /// Use `queue` (from `overlay::new_action_queue`) as this app's action
-    /// queue, so a tree built before the app (e.g. with a `dropdown`) can
-    /// already hold it.
-    pub fn with_action_queue(mut self, queue: OverlayActionQueue) -> Self {
-        self.action_queue = queue;
-        self
-    }
 
     /// Whether ticks must keep coming without input: an animation is running
     /// or a toast is counting down. Idle animations do not count.
@@ -180,19 +164,17 @@ impl ViApp {
         self.animations.iter().any(|anim| anim.is_active()) || !self.toast_entries.is_empty()
     }
 
-    /// Push a widget as a blocking or non-blocking overlay.
-    ///
-    /// `blocking = true` — modal: all input is consumed by the overlay, the
-    /// root does not see events while it is on screen (e.g. Dialog).
-    /// `blocking = false` — non-modal: input passes through when not consumed
-    /// by the overlay (e.g. DropDown popup).
-    pub fn push_overlay(&mut self, widget: Box<dyn ViNode>, blocking: bool) {
-        self.overlays.push(OverlayEntry {
-            widget,
-            blocking,
-            dismiss_outside: !blocking,
-            anchor_bounds: None,
-        });
+    /// Show `widget` as a modal overlay: it takes every input and the
+    /// keyboard focus until it is popped (Escape pops it).
+    pub fn push_modal(&mut self, widget: impl crate::build::IntoNode) {
+        self.overlays.push(OverlayEntry::modal(widget.into_node()));
+        self.layout_dirty = true;
+    }
+
+    /// Show `widget` as a popup: input it does not use passes to the tree
+    /// below, and a press outside it closes it.
+    pub fn push_popup(&mut self, widget: impl crate::build::IntoNode) {
+        self.overlays.push(OverlayEntry::popup(widget.into_node()));
         self.layout_dirty = true;
     }
 
@@ -526,10 +508,6 @@ impl ViApp {
                     self.overlays.pop();
                     self.layout_dirty = true;
                 }
-                OverlayAction::PopAll => {
-                    self.overlays.clear();
-                    self.layout_dirty = true;
-                }
                 OverlayAction::ShowToast(config) => {
                     let widget = crate::node_widgets::toast::Toast::new(&config);
                     self.toast_entries
@@ -552,7 +530,7 @@ impl ViApp {
     /// Route `ev`: the topmost overlay first; a non-blocking overlay passes
     /// on what it does not consume, a blocking one keeps everything.
     fn dispatch(&mut self, ev: &Event) {
-        let cx = EventCx::new(&self.dirty_region);
+        let cx = EventCx::new(&self.dirty_region, &self.action_queue);
         if let Some(top) = self.overlays.last_mut() {
             if top.widget.event(ev, &cx) || top.blocking {
                 return;
@@ -720,21 +698,16 @@ mod tests {
     fn a_press_on_another_dropdown_opens_it_instead_of_reselecting_the_first() {
         use crate::build::{dropdown, IntoNode};
         use alloc::string::String;
-        let queue = crate::overlay::new_action_queue();
         let items = || alloc::vec![String::from("one"), String::from("two")];
         let (a, b) = (
             Signal::new(String::from("one")),
             Signal::new(String::from("one")),
         );
-        let root = crate::row![
-            dropdown(a.clone(), items(), queue.clone()),
-            dropdown(b.clone(), items(), queue.clone())
-        ];
+        let root = crate::row![dropdown(a.clone(), items()), dropdown(b.clone(), items())];
         let mut app = ViApp::new(
             root.into_node(),
             Box::new(TargetRenderer::new(BufferTarget::new(500, 300))),
-        )
-        .with_action_queue(queue);
+        );
         let click = |app: &mut ViApp, x: f32, y: f32| {
             let pos = Point::new(x, y);
             let button = crate::event::MouseButton::Left;

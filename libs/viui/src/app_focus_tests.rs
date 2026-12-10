@@ -106,7 +106,7 @@ fn a_modal_traps_focus_and_escape_restores_the_field_behind_it() {
     let (behind, inside) = (Signal::new(String::new()), Signal::new(String::new()));
     let mut app = app(crate::column![text_edit(behind.clone())]);
     click_nth(&mut app, 0);
-    app.push_overlay(crate::column![text_edit(inside.clone())].into_node(), true);
+    app.push_modal(crate::column![text_edit(inside.clone())]);
     app.tick(&[]);
     app.tick(&[Event::Char('x')]); // nothing in the modal is focused yet
     key(&mut app, KeyCode::Tab, false);

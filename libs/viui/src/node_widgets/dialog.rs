@@ -2,8 +2,8 @@
 //! Dialog overlay widget — blocking modal card with title, message, and buttons.
 //!
 //! Construct via `Dialog::alert` (single OK button) or `Dialog::confirm`
-//! (Cancel + Confirm). Both constructors accept an `OverlayActionQueue`; button
-//! callbacks push `OverlayAction::Pop` to close the dialog after the user action.
+//! (Cancel + Confirm). Show one with `ViApp::push_modal` or
+//! `EventCx::push_modal`; a button runs its callback and then closes the dialog.
 //!
 //! # Event handling
 //!
@@ -20,7 +20,6 @@ use crate::event::{Event, EventCx, MouseButton};
 use crate::layout::{Constraints, Length, Point, Rect, Size};
 use crate::node::ViNode;
 use crate::node_widgets::style::{self, HOVER_TINT, PRESSED_TINT};
-use crate::overlay::{OverlayAction, OverlayActionQueue};
 use crate::render_ctx::RenderCtx;
 use crate::signal::SubscriptionHandle;
 use viui_raster::{CONTROL_RADIUS, PANEL_RADIUS};
@@ -30,7 +29,8 @@ use viui_raster::{CONTROL_RADIUS, PANEL_RADIUS};
 struct DialogButton {
     label: String,
     is_primary: bool,
-    /// Called on confirmed click (MouseRelease inside bounds after MousePress).
+    /// Called on confirmed click (MouseRelease inside bounds after MousePress),
+    /// before the dialog closes.
     action: Box<dyn Fn()>,
     bounds: Cell<Rect>,
     hovered: bool,
@@ -49,8 +49,6 @@ pub struct Dialog {
     message: String,
     buttons: Vec<DialogButton>,
     bounds: Cell<Rect>,
-    /// Used by `event()` to push `Pop` after a button action executes.
-    queue: OverlayActionQueue,
     /// Width of the card, at most the screen width minus 32 px.
     width: Length,
     /// Height of the card.
@@ -76,20 +74,15 @@ impl Dialog {
     pub fn alert(
         title: impl Into<String>,
         message: impl Into<String>,
-        queue: OverlayActionQueue,
         on_ok: impl Fn() + 'static,
     ) -> Self {
-        let q = queue.clone();
         Self {
             title: title.into(),
             message: message.into(),
             buttons: alloc::vec![DialogButton {
                 label: "OK".into(),
                 is_primary: true,
-                action: Box::new(move || {
-                    on_ok();
-                    q.borrow_mut().push(OverlayAction::Pop);
-                }),
+                action: Box::new(on_ok),
                 bounds: Cell::new(Rect::ZERO),
                 hovered: false,
                 pressed: false,
@@ -97,7 +90,6 @@ impl Dialog {
             bounds: Cell::new(Rect::ZERO),
             width: Length::Fixed(320.0),
             height: Length::Fixed(160.0),
-            queue,
         }
     }
 
@@ -107,12 +99,9 @@ impl Dialog {
     pub fn confirm(
         title: impl Into<String>,
         message: impl Into<String>,
-        queue: OverlayActionQueue,
         on_confirm: impl Fn() + 'static,
         on_cancel: impl Fn() + 'static,
     ) -> Self {
-        let q1 = queue.clone();
-        let q2 = queue.clone();
         Self {
             title: title.into(),
             message: message.into(),
@@ -120,10 +109,7 @@ impl Dialog {
                 DialogButton {
                     label: "Cancel".into(),
                     is_primary: false,
-                    action: Box::new(move || {
-                        on_cancel();
-                        q1.borrow_mut().push(OverlayAction::Pop);
-                    }),
+                    action: Box::new(on_cancel),
                     bounds: Cell::new(Rect::ZERO),
                     hovered: false,
                     pressed: false,
@@ -131,10 +117,7 @@ impl Dialog {
                 DialogButton {
                     label: "Confirm".into(),
                     is_primary: true,
-                    action: Box::new(move || {
-                        on_confirm();
-                        q2.borrow_mut().push(OverlayAction::Pop);
-                    }),
+                    action: Box::new(on_confirm),
                     bounds: Cell::new(Rect::ZERO),
                     hovered: false,
                     pressed: false,
@@ -143,7 +126,6 @@ impl Dialog {
             bounds: Cell::new(Rect::ZERO),
             width: Length::Fixed(320.0),
             height: Length::Fixed(160.0),
-            queue,
         }
     }
 
@@ -270,7 +252,7 @@ impl ViNode for Dialog {
                     }
                 } else {
                     // Click outside → dismiss.
-                    self.queue.borrow_mut().push(OverlayAction::Pop);
+                    cx.pop_overlay();
                 }
             }
             Event::MouseRelease {
@@ -286,6 +268,7 @@ impl ViNode for Dialog {
                 }
                 if let Some(i) = clicked {
                     (self.buttons[i].action)();
+                    cx.pop_overlay();
                 }
             }
             _ => {}
@@ -315,14 +298,31 @@ mod tests {
     use crate::node::ViNode;
     use crate::node_widgets::style::test_support::{fills, paint_node, strokes, text_color};
     use crate::node_widgets::style::{text_on, tint, HOVER_TINT};
-    use crate::overlay::new_action_queue;
     use crate::theme::{ViTheme, DARK_THEME, LIGHT_THEME};
+
+    #[test]
+    fn a_button_runs_its_callback_then_closes_the_dialog() {
+        use crate::event::{Event, EventCx, MouseButton};
+        use crate::overlay::{ActionQueue, OverlayAction};
+        let fired = alloc::rc::Rc::new(core::cell::Cell::new(false));
+        let f = fired.clone();
+        let mut dialog = Dialog::alert("Saved", "Done", move || f.set(true));
+        paint_node(&mut dialog, &LIGHT_THEME); // lays it out
+        let ok = dialog.buttons[0].bounds.get();
+        let pos = crate::layout::Point::new(ok.x + 4.0, ok.y + 4.0);
+        let (region, actions) = (crate::dirty::DirtyRegion::default(), ActionQueue::default());
+        let cx = EventCx::new(&region, &actions);
+        let button = MouseButton::Left;
+        dialog.event(&Event::MousePress { pos, button }, &cx);
+        dialog.event(&Event::MouseRelease { pos, button }, &cx);
+        assert!(fired.get());
+        assert!(matches!(actions.borrow()[..], [OverlayAction::Pop]));
+    }
 
     #[test]
     fn card_text_and_buttons_use_theme_tokens() {
         for theme in [&LIGHT_THEME as &dyn ViTheme, &DARK_THEME] {
-            let mut dialog =
-                Dialog::confirm("Delete?", "Gone for good", new_action_queue(), || {}, || {});
+            let mut dialog = Dialog::confirm("Delete?", "Gone for good", || {}, || {});
             let buf = paint_node(&mut dialog, theme);
             let painted = fills(&buf);
             assert_eq!(painted[0], (dialog.bounds(), theme.surface()));

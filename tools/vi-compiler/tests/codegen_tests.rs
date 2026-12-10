@@ -276,8 +276,8 @@ fn unsupported_widgets_fail_the_rust_build() {
         ("FooWidget { }", "FooWidget"),
         ("LineChart { }", "LineChart"),
         ("BarChart { }", "BarChart"),
-        ("Dialog { }", "needs the app's overlay queue"),
-        ("DropDown { }", "needs the app's overlay queue"),
+        ("Dialog { }", "is not available in .vi files"),
+        ("DropDown { }", "is not available in .vi files"),
     ] {
         let rust = gen_in(dsl);
         assert_has(&rust, "compile_error!");

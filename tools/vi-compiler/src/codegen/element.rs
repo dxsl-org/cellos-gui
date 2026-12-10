@@ -137,12 +137,11 @@ impl Ctx<'_> {
             "Canvas" => canvas::canvas(self, elem, &mut calls, errors),
             "RichText" => document::rich_text(self, elem, &mut calls, errors),
             "Markdown" => document::markdown(self, elem, &mut calls, errors),
-            // Overlays draw through the app's action queue, which a `.vi`
-            // component has no access to; a private queue would never show them.
+            // Overlays are pushed from Rust (`EventCx::push_modal`, `build::dropdown`).
             "Dialog" | "DropDown" | "Dropdown" => {
                 return error_widget(format!(
-                    "{} at line {} needs the app's overlay queue (ViApp::action_queue); \
-                     build it in Rust (viui::build::dropdown, viui::node_widgets::dialog)",
+                    "{} at line {} is not available in .vi files; build it in Rust \
+                     (viui::build::dropdown, viui::node_widgets::dialog)",
                     elem.name, elem.span.line
                 ))
             }

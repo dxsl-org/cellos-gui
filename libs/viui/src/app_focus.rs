@@ -83,8 +83,8 @@ impl ViApp {
     /// Run `f` on the focused node, if it still exists.
     fn with_focused<R>(&mut self, f: impl FnOnce(&mut dyn ViNode, &EventCx<'_>) -> R) -> Option<R> {
         let path = self.focus.current.as_ref()?;
-        let region = Rc::clone(&self.dirty_region);
-        let cx = EventCx::new(&region);
+        let (region, actions) = (Rc::clone(&self.dirty_region), Rc::clone(&self.action_queue));
+        let cx = EventCx::new(&region, &actions);
         let layer: &mut dyn ViNode = match self.focus.layer {
             Layer::Root => &mut *self.root,
             Layer::Overlay(i) => &mut *self.overlays.get_mut(i)?.widget,

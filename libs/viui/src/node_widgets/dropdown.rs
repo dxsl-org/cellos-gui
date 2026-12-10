@@ -2,7 +2,7 @@
 //! Drop-down selector widget.
 //!
 //! Renders a labelled trigger button showing the selected value. When clicked,
-//! a `DropDownPopup` is pushed as a non-blocking overlay via the action queue.
+//! a `DropDownPopup` is pushed as a popup overlay (`EventCx::push_popup`).
 //! The popup lays out below (or above, if there is no room) the trigger button
 //! and dismisses itself on item selection or outside click.
 //!
@@ -10,23 +10,20 @@
 //!
 //! ```rust,ignore
 //! let selected = Signal::new("Option A".into());
-//! let queue    = app.action_queue();
 //! let dd = DropDown::new(
 //!     selected.clone(),
 //!     alloc::vec!["Option A".into(), "Option B".into(), "Option C".into()],
-//!     queue,
 //! );
 //! ```
 
 extern crate alloc;
-use alloc::{boxed::Box, string::String, vec::Vec};
+use alloc::{string::String, vec::Vec};
 use core::cell::Cell;
 
 use crate::dirty::DirtyRegion;
 use crate::event::{Event, EventCx, MouseButton};
 use crate::layout::{Constraints, Length, Point, Rect, Size};
 use crate::node::ViNode;
-use crate::overlay::{OverlayAction, OverlayActionQueue, OverlayEntry};
 use crate::render_ctx::RenderCtx;
 use crate::signal::{Signal, SubscriptionHandle};
 use viui_raster::{CONTROL_RADIUS, PANEL_RADIUS};
@@ -43,7 +40,6 @@ const ROW_INSET: f32 = 2.0;
 pub struct DropDown {
     selected: Signal<String>,
     items: Vec<String>,
-    queue: OverlayActionQueue,
     bounds: Cell<Rect>,
     hovered: bool,
     /// Width (natural: 200 px).
@@ -58,39 +54,23 @@ impl DropDown {
     }
 
     /// Create a drop-down with the given reactive `selected` value and item list.
-    ///
-    /// `queue` must be the clone obtained from `ViApp::action_queue()`.
-    pub fn new(selected: Signal<String>, items: Vec<String>, queue: OverlayActionQueue) -> Self {
+    pub fn new(selected: Signal<String>, items: Vec<String>) -> Self {
         Self {
             selected,
             items,
-            queue,
             bounds: Cell::new(Rect::ZERO),
             width: Length::Fixed(200.0),
             hovered: false,
         }
     }
 
-    /// Open the popup by pushing a `DropDownPopup` overlay.
-    ///
-    /// Uses the current `bounds` as the anchor so the popup can position itself
-    /// relative to the trigger. Called inside `event()` — `bounds` is already
-    /// valid from the most recent layout pass.
-    fn open_popup(&self) {
-        let popup = DropDownPopup::new(
+    /// Open the popup under (or above) the trigger's current bounds.
+    fn open_popup(&self, cx: &EventCx<'_>) {
+        cx.push_popup(DropDownPopup::new(
             self.items.clone(),
             self.selected.clone(),
             self.bounds.get(),
-            self.queue.clone(),
-        );
-        self.queue
-            .borrow_mut()
-            .push(OverlayAction::Push(OverlayEntry {
-                widget: Box::new(popup),
-                blocking: false,
-                dismiss_outside: true,
-                anchor_bounds: Some(self.bounds.get()),
-            }));
+        ));
     }
 }
 
@@ -151,7 +131,7 @@ impl ViNode for DropDown {
                 pos,
                 button: MouseButton::Left,
             } if self.bounds.get().contains(*pos) => {
-                self.open_popup();
+                self.open_popup(cx);
                 true
             }
             _ => false,
@@ -170,30 +150,23 @@ impl ViNode for DropDown {
 
 /// Popup list rendered as a non-blocking overlay below (or above) the trigger.
 ///
-/// Selecting an item updates the `selected` signal and pops itself via the queue.
-/// Clicking outside the popup also pops it (`dismiss_outside = true` in the entry).
+/// Selecting an item updates the `selected` signal and closes the popup; so
+/// does a press outside it.
 struct DropDownPopup {
     items: Vec<String>,
     selected: Signal<String>,
     anchor: Rect,
-    queue: OverlayActionQueue,
     bounds: Cell<Rect>,
     hovered: Option<usize>,
     item_height: f32,
 }
 
 impl DropDownPopup {
-    fn new(
-        items: Vec<String>,
-        selected: Signal<String>,
-        anchor: Rect,
-        queue: OverlayActionQueue,
-    ) -> Self {
+    fn new(items: Vec<String>, selected: Signal<String>, anchor: Rect) -> Self {
         Self {
             items,
             selected,
             anchor,
-            queue,
             bounds: Cell::new(Rect::ZERO),
             hovered: None,
             item_height: Self::ITEM_H,
@@ -299,7 +272,7 @@ impl ViNode for DropDownPopup {
                 if idx < self.items.len() {
                     self.selected.set(self.items[idx].clone());
                 }
-                self.queue.borrow_mut().push(OverlayAction::Pop);
+                cx.pop_overlay();
                 true
             }
             _ => false,
@@ -322,7 +295,6 @@ mod tests {
     use crate::layout::{Point, Rect};
     use crate::node::send;
     use crate::node_widgets::style::test_support::{fills, paint_node, strokes, text_color};
-    use crate::overlay::new_action_queue;
     use crate::signal::Signal;
     use crate::theme::{ViTheme, DARK_THEME, LIGHT_THEME};
 
@@ -333,7 +305,7 @@ mod tests {
     #[test]
     fn trigger_uses_theme_button_tokens() {
         for theme in [&LIGHT_THEME as &dyn ViTheme, &DARK_THEME] {
-            let mut dd = DropDown::new(Signal::new("Two".into()), items(), new_action_queue());
+            let mut dd = DropDown::new(Signal::new("Two".into()), items());
             let buf = paint_node(&mut dd, theme);
             let painted = fills(&buf);
             assert_eq!(painted[0].1, theme.button_normal());
@@ -350,7 +322,6 @@ mod tests {
                 items(),
                 Signal::new("Two".into()),
                 Rect::new(0.0, 0.0, 120.0, 36.0),
-                new_action_queue(),
             );
             let buf = paint_node(&mut popup, theme);
             let colors: alloc::vec::Vec<_> = fills(&buf).iter().map(|&(_, c)| c).collect();

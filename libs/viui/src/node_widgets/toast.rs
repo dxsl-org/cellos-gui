@@ -50,11 +50,11 @@ pub struct ToastConfig {
 
 /// Live toast tracked by `ViApp` — wraps the config with timer state and a
 /// pre-built widget so `paint()` does not need to allocate each frame.
-pub struct ToastEntry {
-    pub config: ToastConfig,
-    pub elapsed_ms: u32,
+pub(crate) struct ToastEntry {
+    pub(crate) config: ToastConfig,
+    pub(crate) elapsed_ms: u32,
     /// Pre-built widget. Laid out every frame by `ViApp` in Path A.
-    pub widget: Toast,
+    pub(crate) widget: Toast,
 }
 
 // ─── Toast ───────────────────────────────────────────────────────────────────

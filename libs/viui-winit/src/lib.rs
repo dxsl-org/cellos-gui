@@ -45,9 +45,8 @@ where
 }
 
 /// Like [`run`], but `make` builds the `ViApp` itself from the window's
-/// renderer and DPI scale, for apps that need it: an action queue shared with
-/// a `dropdown` (`ViApp::with_action_queue`), animations, toasts, a theme or
-/// font of their own.
+/// renderer and DPI scale, for apps that need it: animations, toasts, a
+/// theme or font of their own.
 pub fn run_app<F>(title: &str, size: (u32, u32), make: F) -> Result<(), String>
 where
     F: FnOnce(Box<dyn ViRenderer>, f32) -> ViApp + 'static,
