@@ -24,7 +24,7 @@ use crate::signal::{Signal, SubscriptionHandle};
 /// `data` must contain at least `height * width * 4` bytes when `Some`.
 /// Out-of-bounds reads are silently skipped by `FramebufferCanvas::draw_image`.
 pub struct Image {
-    pub data: Signal<Option<Arc<[u8]>>>,
+    pub(crate) data: Signal<Option<Arc<[u8]>>>,
     width: u32,
     height: u32,
     bounds_cache: Cell<Rect>,

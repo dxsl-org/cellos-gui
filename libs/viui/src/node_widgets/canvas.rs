@@ -134,7 +134,7 @@ mod tests {
         let (watched, other) = (Rc::new(Cell::new(0)), Rc::new(Cell::new(0)));
         let root = crate::column![counting(&watched).redraw_on(&data), counting(&other)];
         let mut app = ViApp::new(
-            Box::new(root),
+            root,
             Box::new(TargetRenderer::new(BufferTarget::new(40, 40))),
         );
         app.tick(&[]);

@@ -30,15 +30,15 @@ pub enum Orientation {
 /// Subscribes to the signal so the app runner repaints on change.
 pub struct ProgressBar {
     /// Value signal in `[0.0, 1.0]`.
-    pub value: Value<f32>,
+    pub(crate) value: Value<f32>,
     /// Track (background) color; `None` uses the theme's `slider_track`.
-    pub track_color: Option<Color>,
+    pub(crate) track_color: Option<Color>,
     /// Fill (foreground) color; `None` uses the theme's `progress_fill`.
-    pub fill_color: Option<Color>,
+    pub(crate) fill_color: Option<Color>,
     /// Bar orientation.
-    pub orientation: Orientation,
+    pub(crate) orientation: Orientation,
     /// Show a percentage label on top of the bar.
-    pub show_label: bool,
+    pub(crate) show_label: bool,
     bounds: Rect,
     _sub: Cell<Option<SubscriptionHandle>>,
 }

@@ -27,9 +27,9 @@ const LABEL_GAP: f32 = 6.0;
 /// `on_toggle` fires after the state change with the new value.
 pub struct CheckBox {
     /// Current checked state.
-    pub checked: Value<bool>,
+    pub(crate) checked: Value<bool>,
     /// Label shown to the right of the box. Empty string hides the label.
-    pub label: Value<String>,
+    pub(crate) label: Value<String>,
     on_toggle: Option<Box<dyn Fn(bool)>>,
     bounds_cache: Cell<Rect>,
 }

@@ -47,9 +47,9 @@ pub struct ScrollArea {
 }
 
 impl ScrollArea {
-    pub fn new(child: Box<dyn ViNode>) -> Self {
+    pub fn new(child: impl crate::build::IntoNode) -> Self {
         Self {
-            child,
+            child: child.into_node(),
             scroll_y: Cell::new(0.0),
             content_height: Cell::new(0.0),
             bounds_cache: Cell::new(Rect::ZERO),
@@ -214,7 +214,7 @@ mod tests {
         use crate::node::{send, ViNode};
         let content = crate::node_widgets::canvas::Canvas::new(|_, _| {})
             .height(crate::layout::Length::Fixed(1000.0));
-        let mut area = ScrollArea::new(Box::new(content));
+        let mut area = ScrollArea::new(content);
         let mut font = FontContext::default();
         let screen = Constraints::root(Size::new(100.0, 100.0));
         area.layout(screen, &mut LayoutCx::new(&mut font));
@@ -238,7 +238,7 @@ mod tests {
     #[test]
     fn scrollbar_track_and_thumb_use_theme_tokens() {
         for theme in [&LIGHT_THEME as &dyn ViTheme, &DARK_THEME] {
-            let mut area = ScrollArea::new(Box::new(Space::new(100.0, 2000.0)));
+            let mut area = ScrollArea::new(Space::new(100.0, 2000.0));
             let painted = fills(&paint_node(&mut area, theme));
             let colors: alloc::vec::Vec<_> = painted.iter().map(|&(_, c)| c).collect();
             assert_eq!(

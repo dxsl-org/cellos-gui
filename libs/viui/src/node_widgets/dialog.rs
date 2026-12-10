@@ -68,65 +68,71 @@ impl Dialog {
         self
     }
 
-    /// Simple alert dialog with a single OK button.
-    ///
-    /// `on_ok` is called before the dialog pops itself.
-    pub fn alert(
-        title: impl Into<String>,
-        message: impl Into<String>,
-        on_ok: impl Fn() + 'static,
-    ) -> Self {
+    /// A dialog titled `title` with no message or buttons yet; add them
+    /// with [`message`](Self::message), [`button`](Self::button) and
+    /// [`primary_button`](Self::primary_button). Show it with `push_modal`.
+    pub fn new(title: impl Into<String>) -> Self {
         Self {
             title: title.into(),
-            message: message.into(),
-            buttons: alloc::vec![DialogButton {
-                label: "OK".into(),
-                is_primary: true,
-                action: Box::new(on_ok),
-                bounds: Cell::new(Rect::ZERO),
-                hovered: false,
-                pressed: false,
-            }],
+            message: String::new(),
+            buttons: Vec::new(),
             bounds: Cell::new(Rect::ZERO),
             width: Length::Fixed(320.0),
             height: Length::Fixed(160.0),
         }
     }
 
-    /// Confirm dialog with Cancel (secondary) and Confirm (primary) buttons.
-    ///
-    /// `on_confirm` / `on_cancel` are called before the dialog pops itself.
+    /// The body text.
+    pub fn message(mut self, message: impl Into<String>) -> Self {
+        self.message = message.into();
+        self
+    }
+
+    /// Add a secondary button; `action` runs before the dialog closes.
+    pub fn button(self, label: impl Into<String>, action: impl Fn() + 'static) -> Self {
+        self.add_button(label.into(), false, Box::new(action))
+    }
+
+    /// Add the primary (accented) button; `action` runs before the dialog closes.
+    pub fn primary_button(self, label: impl Into<String>, action: impl Fn() + 'static) -> Self {
+        self.add_button(label.into(), true, Box::new(action))
+    }
+
+    fn add_button(mut self, label: String, is_primary: bool, action: Box<dyn Fn()>) -> Self {
+        self.buttons.push(DialogButton {
+            label,
+            is_primary,
+            action,
+            bounds: Cell::new(Rect::ZERO),
+            hovered: false,
+            pressed: false,
+        });
+        self
+    }
+
+    /// An alert with one OK button; `on_ok` runs before it closes.
+    pub fn alert(
+        title: impl Into<String>,
+        message: impl Into<String>,
+        on_ok: impl Fn() + 'static,
+    ) -> Self {
+        Self::new(title)
+            .message(message)
+            .primary_button("OK", on_ok)
+    }
+
+    /// A confirmation with Cancel and Confirm; the chosen callback runs
+    /// before it closes.
     pub fn confirm(
         title: impl Into<String>,
         message: impl Into<String>,
         on_confirm: impl Fn() + 'static,
         on_cancel: impl Fn() + 'static,
     ) -> Self {
-        Self {
-            title: title.into(),
-            message: message.into(),
-            buttons: alloc::vec![
-                DialogButton {
-                    label: "Cancel".into(),
-                    is_primary: false,
-                    action: Box::new(on_cancel),
-                    bounds: Cell::new(Rect::ZERO),
-                    hovered: false,
-                    pressed: false,
-                },
-                DialogButton {
-                    label: "Confirm".into(),
-                    is_primary: true,
-                    action: Box::new(on_confirm),
-                    bounds: Cell::new(Rect::ZERO),
-                    hovered: false,
-                    pressed: false,
-                },
-            ],
-            bounds: Cell::new(Rect::ZERO),
-            width: Length::Fixed(320.0),
-            height: Length::Fixed(160.0),
-        }
+        Self::new(title)
+            .message(message)
+            .button("Cancel", on_cancel)
+            .primary_button("Confirm", on_confirm)
     }
 
     /// Hover and press flags of every button, packed two bits per button,

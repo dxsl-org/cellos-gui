@@ -124,10 +124,10 @@ fn tab_and_enter_reach_rows_of_a_virtual_list() {
     let (clicked, on_click) = counter();
     let on_click = Rc::new(on_click);
     let rows = Signal::new(alloc::vec![0u8, 1]);
-    let list = VirtualListView::new(Box::new(VecProvider::new(rows, 30.0, move |_, _| {
+    let list = VirtualListView::new(VecProvider::new(rows, 30.0, move |_, _| {
         let on_click = on_click.clone();
         Box::new(button("row").on_click(move || on_click()))
-    })));
+    }));
     let mut app = app(list);
     key(&mut app, KeyCode::Tab, false);
     key(&mut app, KeyCode::Tab, false);

@@ -24,7 +24,7 @@ const THUMB_R: f32 = 8.0; // thumb circle radius
 /// Supports both mouse and touch input.
 pub struct Slider {
     /// Current normalized value `[0.0, 1.0]`.
-    pub value: Value<f32>,
+    pub(crate) value: Value<f32>,
     on_change: Option<Box<dyn Fn(f32)>>,
     dragging: Cell<bool>,
     /// Bounds cached from the last `layout()` call, used in `event()`.

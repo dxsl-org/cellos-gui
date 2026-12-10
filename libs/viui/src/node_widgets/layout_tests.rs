@@ -55,7 +55,7 @@ fn a_centred_flex_column_in_a_scroll_area_has_its_natural_height() {
         .justify(Justify::Center)
         .child(space(10.0, 20.0))
         .child(space(10.0, 20.0));
-    let mut area = ScrollArea::new(Box::new(column));
+    let mut area = ScrollArea::new(column);
     lay(&mut area, Size::new(200.0, 100.0));
     let column = area.child(0).unwrap();
     assert_eq!(column.bounds().h, 44.0, "two rows and one 4 px gap");

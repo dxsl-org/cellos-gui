@@ -15,30 +15,25 @@ use crate::node::ViNode;
 use crate::render_ctx::RenderCtx;
 use crate::signal::{Signal, SubscriptionHandle};
 
-/// One data series: reactive data, draw color, and display label.
+/// One line of a [`LineChart`]: its reactive data and colour.
 pub struct Series {
-    pub data: Signal<Vec<f32>>,
+    data: Signal<Vec<f32>>,
     /// Line colour; `None` uses the theme's `accent`.
-    pub color: Option<Color>,
-    pub label: String,
+    color: Option<Color>,
 }
 
 impl Series {
-    pub fn new(data: Signal<Vec<f32>>, color: Color, label: impl Into<String>) -> Self {
+    /// A line of `data` drawn in `color`.
+    pub fn new(data: Signal<Vec<f32>>, color: Color) -> Self {
         Self {
             data,
             color: Some(color),
-            label: label.into(),
         }
     }
 
-    /// Series drawn in the active theme's `accent` colour.
-    pub fn themed(data: Signal<Vec<f32>>, label: impl Into<String>) -> Self {
-        Self {
-            data,
-            color: None,
-            label: label.into(),
-        }
+    /// A line of `data` drawn in the theme's `accent` colour.
+    pub fn themed(data: Signal<Vec<f32>>) -> Self {
+        Self { data, color: None }
     }
 }
 
@@ -56,15 +51,22 @@ pub struct LineChart {
 }
 
 impl LineChart {
-    pub fn new(series: Vec<Series>) -> Self {
+    /// An empty chart; add lines with [`series`](Self::series).
+    pub fn new() -> Self {
         Self {
-            series,
+            series: Vec::new(),
             y_min: None,
             y_max: None,
             grid_lines: true,
             bounds: Rect::ZERO,
             subs: Vec::new(),
         }
+    }
+
+    /// Add a line.
+    pub fn series(mut self, series: Series) -> Self {
+        self.series.push(series);
+        self
     }
 
     /// Fix the Y axis range instead of auto-scaling.
@@ -252,10 +254,9 @@ mod tests {
     fn plot_grid_axis_and_series_use_theme_tokens() {
         for theme in [&LIGHT_THEME as &dyn ViTheme, &DARK_THEME] {
             let red = Color::rgb(220, 0, 0);
-            let mut chart = LineChart::new(alloc::vec![
-                Series::themed(Signal::new(alloc::vec![0.0, 1.0]), "a"),
-                Series::new(Signal::new(alloc::vec![1.0, 0.0]), red, "b"),
-            ]);
+            let mut chart = LineChart::new()
+                .series(Series::themed(Signal::new(alloc::vec![0.0, 1.0])))
+                .series(Series::new(Signal::new(alloc::vec![1.0, 0.0]), red));
             let buf = paint_node(&mut chart, theme);
             assert_eq!(fills(&buf)[0].1, theme.surface());
             assert_eq!(text_color(&buf, "1.0"), Some(theme.text_secondary()));
@@ -264,5 +265,11 @@ mod tests {
             assert_eq!(l[5..7], [theme.border(); 2]);
             assert_eq!(l[7..], [theme.accent(), red]);
         }
+    }
+}
+
+impl Default for LineChart {
+    fn default() -> Self {
+        Self::new()
     }
 }

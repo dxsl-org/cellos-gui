@@ -32,9 +32,9 @@ type SubmitHandler = Box<dyn Fn(&str)>;
 
 pub struct TextEdit {
     /// Current text content.
-    pub text: Value<String>,
+    pub(crate) text: Value<String>,
     /// Hint shown when the field is empty and unfocused.
-    pub placeholder: Value<String>,
+    pub(crate) placeholder: Value<String>,
     on_submit: Option<SubmitHandler>,
     /// Byte offset of the cursor in `text`.
     cursor_pos: Rc<Cell<usize>>,

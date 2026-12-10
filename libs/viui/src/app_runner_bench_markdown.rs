@@ -48,9 +48,9 @@ fn bench_markdown_document() {
         bounds: Rc::new(Cell::new(Rect::ZERO)),
         layouts: layouts.clone(),
     };
-    let root = ScrollArea::new(Box::new(spy));
+    let root = ScrollArea::new(spy);
     let mut app = ViApp::new(
-        Box::new(root),
+        root,
         Box::new(TargetRenderer::new(BufferTarget::new(1280, 800))),
     );
     app.tick(&[]);

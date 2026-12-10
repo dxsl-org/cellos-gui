@@ -116,17 +116,17 @@ pub enum FlexWrap {
 
 /// One child slot inside a `FlexBox`.
 pub struct FlexItem {
-    pub node: Box<dyn ViNode>,
+    pub(crate) node: Box<dyn ViNode>,
     /// `0.0` = fixed natural size; `> 0` = proportional share of remaining space.
-    pub flex_grow: f32,
+    pub(crate) flex_grow: f32,
     /// Proportional shrink factor when space is insufficient. Default `1.0`.
-    pub flex_shrink: f32,
+    pub(crate) flex_shrink: f32,
     /// Minimum main-axis size floor applied after proportional distribution.
-    pub min_size: f32,
+    pub(crate) min_size: f32,
     /// Maximum main-axis size cap applied after proportional distribution.
-    pub max_size: Option<f32>,
+    pub(crate) max_size: Option<f32>,
     /// Per-item override of parent `align_items`. `None` = use parent's value.
-    pub align_self: Option<AlignItems>,
+    pub(crate) align_self: Option<AlignItems>,
 }
 
 impl FlexItem {

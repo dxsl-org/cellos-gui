@@ -45,9 +45,9 @@ impl Measure for TextMeasure {
 /// `text` is a constant, a shared `Signal<String>` or a `Computed<String>`;
 /// setting the signal from anywhere repaints the label on the next tick.
 pub struct Label {
-    pub text: Value<String>,
+    pub(crate) text: Value<String>,
     /// Text colour; `None` uses the theme's `text_primary`.
-    pub color: Option<Color>,
+    pub(crate) color: Option<Color>,
     bounds: Rect,
     /// Size the text asked for at the last layout.
     laid_out: Rc<Cell<Size>>,

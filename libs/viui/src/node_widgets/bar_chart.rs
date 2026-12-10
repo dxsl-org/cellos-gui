@@ -53,8 +53,15 @@ impl BarChart {
         self
     }
 
+    /// Fix the top of the Y axis instead of the largest value.
     pub fn y_max(mut self, max: f32) -> Self {
         self.y_max = Some(max);
+        self
+    }
+
+    /// Whether values are written above the bars (default: yes).
+    pub fn show_values(mut self, show: bool) -> Self {
+        self.show_values = show;
         self
     }
 }

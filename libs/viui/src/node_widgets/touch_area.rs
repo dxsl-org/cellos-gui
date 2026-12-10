@@ -29,9 +29,9 @@ pub struct TouchArea {
 }
 
 impl TouchArea {
-    pub fn new(child: Box<dyn ViNode>) -> Self {
+    pub fn new(child: impl crate::build::IntoNode) -> Self {
         Self {
-            child,
+            child: child.into_node(),
             on_tap: None,
             on_drag: None,
             press_pos: Cell::new(None),

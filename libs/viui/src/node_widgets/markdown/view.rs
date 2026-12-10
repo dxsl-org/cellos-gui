@@ -94,7 +94,7 @@ impl Measure for SourceMeasure {
 
 /// Markdown document: headings, paragraphs, lists, code, quotes and rules.
 pub struct Markdown {
-    pub source: Value<String>,
+    pub(crate) source: Value<String>,
     font_scale: f32,
     on_link: LinkHandler,
     /// URL of the link under the last press, until the release.

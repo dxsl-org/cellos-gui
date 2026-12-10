@@ -72,9 +72,9 @@ fn row_at_offset(prefix: &[f32], offset: f32) -> usize {
 /// - `hovered_index` is set by `MouseMove`; clears to `None` when pointer leaves bounds.
 pub struct ListView {
     /// The list of items to display.
-    pub items: Value<Vec<alloc::string::String>>,
+    pub(crate) items: Value<Vec<alloc::string::String>>,
     /// Currently selected item index, or `None`.
-    pub selected: Signal<Option<usize>>,
+    pub(crate) selected: Signal<Option<usize>>,
     on_select: Option<Box<dyn Fn(usize)>>,
     item_height: f32,
     scroll_offset: Cell<f32>,
@@ -591,9 +591,9 @@ impl VirtualListView {
     }
 
     /// Create a new virtual list driven by `provider`.
-    pub fn new(provider: Box<dyn ListDataProvider>) -> Self {
+    pub fn new(provider: impl ListDataProvider + 'static) -> Self {
         Self {
-            provider,
+            provider: Box::new(provider),
             scroll_y: 0.0,
             scroll_vel: 0.0,
             last_touch_y: 0.0,
@@ -927,11 +927,9 @@ mod tests {
 
     fn list(items: usize, item_h: f32) -> VirtualListView {
         let rows = Signal::new((0..items).collect::<alloc::vec::Vec<usize>>());
-        VirtualListView::new(alloc::boxed::Box::new(VecProvider::new(
-            rows,
-            item_h,
-            |_, _| alloc::boxed::Box::new(crate::build::text("row")),
-        )))
+        VirtualListView::new(VecProvider::new(rows, item_h, |_, _| {
+            alloc::boxed::Box::new(crate::build::text("row"))
+        }))
     }
 
     #[test]

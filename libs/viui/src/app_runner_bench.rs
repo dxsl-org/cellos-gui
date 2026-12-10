@@ -120,7 +120,7 @@ fn fixture(n: usize) -> Fixture {
         layouts: layouts.clone(),
     };
     let mut app = ViApp::new(
-        Box::new(root),
+        root,
         Box::new(TargetRenderer::new(BufferTarget::new(1280, 800))),
     );
     app.tick(&[]);

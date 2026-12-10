@@ -17,8 +17,8 @@ const PAD: f32 = 6.0;
 /// `on_click` is called synchronously inside `event()` when a confirmed
 /// left-click occurs (press + release on the button bounds).
 pub struct Button {
-    pub label: String,
-    pub on_click: Box<dyn Fn()>,
+    pub(crate) label: String,
+    pub(crate) on_click: Box<dyn Fn()>,
     hovered: bool,
     pressed: bool,
     bounds: Rect,

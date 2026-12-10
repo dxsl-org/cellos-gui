@@ -132,10 +132,10 @@ impl ViApp {
     /// Create a new app using bundled Inter at 16px.
     ///
     /// The first tick always renders a full frame.
-    pub fn new(root: Box<dyn ViNode>, renderer: Box<dyn ViRenderer>) -> Self {
+    pub fn new(root: impl crate::build::IntoNode, renderer: Box<dyn ViRenderer>) -> Self {
         let dirty_region: DirtyRegion = Rc::new(RefCell::new(DirtyRect::new()));
         Self {
-            root,
+            root: root.into_node(),
             renderer,
             font_ctx: FontContext::default(),
             animations: Vec::new(),
@@ -685,7 +685,7 @@ mod tests {
 
     fn app_with_probe(signal: Signal<u8>, stats: Rc<ProbeStats>, reaction: Reaction) -> ViApp {
         ViApp::new(
-            Box::new(ProbeNode::new(signal, stats, reaction)),
+            ProbeNode::new(signal, stats, reaction),
             Box::new(TargetRenderer::new(BufferTarget::new(32, 24))),
         )
     }
@@ -743,7 +743,7 @@ mod tests {
         let mut probe = ProbeNode::new(Signal::new(0), stats.clone(), Reaction::Consume);
         probe.focusable = true;
         let mut app = ViApp::new(
-            Box::new(probe),
+            probe,
             Box::new(TargetRenderer::new(BufferTarget::new(32, 24))),
         );
         app.tick(&[]);
@@ -838,7 +838,7 @@ mod tests {
         let text = Signal::new(alloc::string::String::from("iii"));
         let root = crate::node_widgets::label::Label::new(text.clone());
         let mut app = ViApp::new(
-            Box::new(root),
+            root,
             Box::new(TargetRenderer::new(BufferTarget::new(200, 60))),
         );
         assert_eq!(app.font_ctx.size_px(), 16.0);
@@ -871,7 +871,7 @@ mod tests {
             spy(crate::node_widgets::space::Space::new(100.0, 1000.0));
         let (root, _, root_layouts) = spy(crate::column![crate::build::scroll(content)]);
         let mut app = ViApp::new(
-            Box::new(root),
+            root,
             Box::new(TargetRenderer::new(BufferTarget::new(200, 100))),
         );
         app.tick(&[]);
@@ -892,7 +892,7 @@ mod tests {
         let text = Signal::new(alloc::string::String::from("Count: 7"));
         let (root, _, layouts) = spy(crate::node_widgets::label::Label::new(text.clone()));
         let mut app = ViApp::new(
-            Box::new(root),
+            root,
             Box::new(TargetRenderer::new(BufferTarget::new(200, 60))),
         );
         app.tick(&[]);
@@ -919,7 +919,7 @@ mod tests {
             Box::new(ProbeNode::new(second, Rc::clone(&two), Reaction::Ignore)),
         ]);
         let mut app = ViApp::new(
-            Box::new(column),
+            column,
             Box::new(TargetRenderer::new(BufferTarget::new(32, 40))),
         );
         app.tick(&[]);
@@ -938,7 +938,7 @@ mod tests {
         let row = crate::build::row_of(alloc::vec![Box::new(a) as Box<dyn ViNode>, Box::new(b),]);
         let (root, _, layouts) = spy(row);
         let mut app = ViApp::new(
-            Box::new(root),
+            root,
             Box::new(TargetRenderer::new(BufferTarget::new(200, 60))),
         );
         app.tick(&[]);
@@ -989,7 +989,7 @@ mod tests {
             pixels: pixels.clone(),
         };
         let root = crate::node_widgets::label::Label::new(text);
-        (ViApp::new(Box::new(root), Box::new(renderer)), pixels)
+        (ViApp::new(root, Box::new(renderer)), pixels)
     }
 
     #[test]

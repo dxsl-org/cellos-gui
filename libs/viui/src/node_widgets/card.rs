@@ -28,9 +28,9 @@ pub struct Card {
 
 impl Card {
     /// Wrap `child` with default padding (8 px) and the theme's panel colours.
-    pub fn new(child: Box<dyn ViNode>) -> Self {
+    pub fn new(child: impl crate::build::IntoNode) -> Self {
         Self {
-            child,
+            child: child.into_node(),
             padding: 8.0,
             bg_color: None,
             border_color: None,
@@ -136,7 +136,6 @@ mod tests {
     extern crate alloc;
 
     use super::Card;
-    use alloc::boxed::Box;
 
     use crate::canvas::Color;
     use crate::node::ViNode;
@@ -147,15 +146,13 @@ mod tests {
     #[test]
     fn panel_uses_theme_surface_and_border_unless_overridden() {
         for theme in [&LIGHT_THEME as &dyn ViTheme, &DARK_THEME] {
-            let mut card = Card::new(Box::new(Space::new(20.0, 20.0)));
+            let mut card = Card::new(Space::new(20.0, 20.0));
             let buf = paint_node(&mut card, theme);
             assert_eq!(fills(&buf), [(card.bounds(), theme.surface())]);
             assert_eq!(strokes(&buf), [theme.border()]);
 
             let (bg, border) = (Color::rgb(1, 2, 3), Color::rgb(4, 5, 6));
-            let mut card = Card::new(Box::new(Space::new(20.0, 20.0)))
-                .bg(bg)
-                .border(border);
+            let mut card = Card::new(Space::new(20.0, 20.0)).bg(bg).border(border);
             let buf = paint_node(&mut card, theme);
             assert_eq!(fills(&buf)[0].1, bg);
             assert_eq!(strokes(&buf), [border]);

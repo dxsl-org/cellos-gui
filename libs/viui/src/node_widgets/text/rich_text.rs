@@ -62,7 +62,7 @@ impl Measure for SpanMeasure {
 /// Wrapped, styled text. `spans` is a constant, a shared `Signal` or a
 /// `Computed`.
 pub struct RichText {
-    pub spans: Value<Vec<TextSpan>>,
+    pub(crate) spans: Value<Vec<TextSpan>>,
     line_spacing: f32,
     /// Colour of spans without their own; `None` uses the theme's `text_primary`.
     color: Option<Color>,
