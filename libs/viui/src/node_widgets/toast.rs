@@ -91,11 +91,7 @@ impl Toast {
 }
 
 impl ViNode for Toast {
-    fn layout(
-        &mut self,
-        constraints: Constraints,
-        _font: &mut crate::font_context::FontContext,
-    ) -> Size {
+    fn layout(&mut self, constraints: Constraints, _cx: &mut crate::layout::LayoutCx<'_>) -> Size {
         let w = constraints.max.w.min(400.0);
         let h = 44.0f32;
         // Centre horizontally; sit 16 px above the bottom edge.

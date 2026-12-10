@@ -8,7 +8,7 @@ use core::cell::Cell;
 use crate::canvas::Color;
 use crate::event::{Event, EventCx};
 use crate::layout::{Constraints, Point, Rect, Size};
-use crate::node::ViNode;
+use crate::node::{MeasureOrLayout, ViNode};
 use crate::render_ctx::RenderCtx;
 use viui_raster::PANEL_RADIUS;
 
@@ -57,11 +57,13 @@ impl Card {
     }
 }
 
-impl ViNode for Card {
-    fn layout(
+impl Card {
+    /// Size the content; with `place`, also lay the children out and cache bounds.
+    fn arrange(
         &mut self,
         constraints: Constraints,
-        font: &mut crate::font_context::FontContext,
+        cx: &mut crate::layout::LayoutCx<'_>,
+        place: bool,
     ) -> Size {
         let pad = self.padding;
 
@@ -74,15 +76,28 @@ impl ViNode for Card {
                 h: (constraints.max.h - pad * 2.0).max(0.0),
             },
         };
-        let inner_size = self.child.layout(inner, font);
+        let inner_size = self.child.measure_or_layout(place, inner, cx);
 
         let size = constraints.constrain(Size {
             w: inner_size.w + pad * 2.0,
             h: inner_size.h + pad * 2.0,
         });
-        self.bounds_cache
-            .set(Rect::from_origin_size(constraints.origin, size));
+        if place {
+            self.bounds_cache
+                .set(Rect::from_origin_size(constraints.origin, size));
+        }
+
         size
+    }
+}
+
+impl ViNode for Card {
+    fn layout(&mut self, constraints: Constraints, cx: &mut crate::layout::LayoutCx<'_>) -> Size {
+        self.arrange(constraints, cx, true)
+    }
+
+    fn measure(&mut self, constraints: Constraints, cx: &mut crate::layout::LayoutCx<'_>) -> Size {
+        self.arrange(constraints, cx, false)
     }
 
     fn bounds(&self) -> Rect {

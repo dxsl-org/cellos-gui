@@ -152,4 +152,11 @@ impl<'a> EventCx<'a> {
     pub fn relayout(&self) {
         self.region.borrow_mut().request_layout();
     }
+
+    /// Lay out again only the nodes whose `ViNode::layout_in_place` reports a
+    /// pending change (a scroll offset), keeping the rest of the tree. The node
+    /// still asks for the repaint it needs.
+    pub fn relayout_in_place(&self) {
+        self.region.borrow_mut().request_layout_in_place();
+    }
 }

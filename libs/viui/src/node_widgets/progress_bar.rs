@@ -82,19 +82,15 @@ impl ProgressBar {
 }
 
 impl ViNode for ProgressBar {
-    fn layout(
-        &mut self,
-        constraints: Constraints,
-        _font: &mut crate::font_context::FontContext,
-    ) -> Size {
+    fn layout(&mut self, constraints: Constraints, _cx: &mut crate::layout::LayoutCx<'_>) -> Size {
         let size = match self.orientation {
             Orientation::Horizontal => constraints.constrain(Size {
-                w: constraints.max.w,
+                w: constraints.fill_w(120.0),
                 h: BAR_H,
             }),
             Orientation::Vertical => constraints.constrain(Size {
                 w: BAR_W,
-                h: constraints.max.h,
+                h: constraints.fill_h(120.0),
             }),
         };
         self.bounds = Rect::from_origin_size(constraints.origin, size);

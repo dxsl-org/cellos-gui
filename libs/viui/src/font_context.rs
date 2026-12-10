@@ -92,9 +92,9 @@ mod tests {
         let text = Signal::new(alloc::string::String::from("iii"));
         let mut label = crate::node_widgets::label::Label::new(text.clone());
         let constraints = Constraints::root(Size::new(300.0, 100.0));
-        let narrow = label.layout(constraints, &mut font);
+        let narrow = label.layout(constraints, &mut crate::layout::LayoutCx::new(&mut font));
         text.set(alloc::string::String::from("WWW"));
-        let wide = label.layout(constraints, &mut font);
+        let wide = label.layout(constraints, &mut crate::layout::LayoutCx::new(&mut font));
         assert!(wide.w > narrow.w);
         assert_eq!(wide.w, font.measure("WWW"));
         assert_eq!(wide.h, font.line_height());
@@ -105,7 +105,10 @@ mod tests {
         let mut font = FontContext::with_font(viui_fonts::INTER_REGULAR, 24.0).unwrap();
         let text = Signal::new(alloc::string::String::from("Tiếng Việt"));
         let mut label = crate::node_widgets::label::Label::new(text);
-        let size = label.layout(Constraints::root(Size::new(500.0, 100.0)), &mut font);
+        let size = label.layout(
+            Constraints::root(Size::new(500.0, 100.0)),
+            &mut crate::layout::LayoutCx::new(&mut font),
+        );
         assert_eq!(size.w, font.measure("Tiếng Việt"));
         assert_eq!(size.h, font.line_height());
     }

@@ -43,11 +43,7 @@ impl Space {
 }
 
 impl ViNode for Space {
-    fn layout(
-        &mut self,
-        constraints: Constraints,
-        _font: &mut crate::font_context::FontContext,
-    ) -> Size {
+    fn layout(&mut self, constraints: Constraints, _cx: &mut crate::layout::LayoutCx<'_>) -> Size {
         let size = constraints.constrain(Size {
             w: self.width,
             h: self.height,

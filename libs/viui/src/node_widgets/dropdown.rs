@@ -24,7 +24,7 @@ use core::cell::Cell;
 
 use crate::dirty::DirtyRegion;
 use crate::event::{Event, EventCx, MouseButton};
-use crate::layout::{Constraints, Point, Rect, Size};
+use crate::layout::{Constraints, Length, Point, Rect, Size};
 use crate::node::ViNode;
 use crate::overlay::{OverlayAction, OverlayActionQueue, OverlayEntry};
 use crate::render_ctx::RenderCtx;
@@ -46,9 +46,17 @@ pub struct DropDown {
     queue: OverlayActionQueue,
     bounds: Cell<Rect>,
     hovered: bool,
+    /// Width (natural: 200 px).
+    width: Length,
 }
 
 impl DropDown {
+    /// Width of the widget (default: Fixed(200.0)).
+    pub fn width(mut self, width: impl Into<Length>) -> Self {
+        self.width = width.into();
+        self
+    }
+
     /// Create a drop-down with the given reactive `selected` value and item list.
     ///
     /// `queue` must be the clone obtained from `ViApp::action_queue()`.
@@ -58,6 +66,7 @@ impl DropDown {
             items,
             queue,
             bounds: Cell::new(Rect::ZERO),
+            width: Length::Fixed(200.0),
             hovered: false,
         }
     }
@@ -86,14 +95,13 @@ impl DropDown {
 }
 
 impl ViNode for DropDown {
-    fn layout(
-        &mut self,
-        constraints: Constraints,
-        font: &mut crate::font_context::FontContext,
-    ) -> Size {
-        let w = constraints.max.w.min(200.0);
+    fn layout(&mut self, constraints: Constraints, cx: &mut crate::layout::LayoutCx<'_>) -> Size {
+        let w = self
+            .width
+            .resolve(constraints.max.w, 200.0)
+            .min(constraints.max.w);
         let h = 36.0f32
-            .max(font.line_height() + 16.0)
+            .max(cx.font.line_height() + 16.0)
             .min(constraints.max.h);
         self.bounds.set(Rect {
             x: constraints.origin.x,
@@ -199,12 +207,8 @@ impl DropDownPopup {
 }
 
 impl ViNode for DropDownPopup {
-    fn layout(
-        &mut self,
-        constraints: Constraints,
-        font: &mut crate::font_context::FontContext,
-    ) -> Size {
-        self.item_height = Self::ITEM_H.max(font.line_height() + 16.0);
+    fn layout(&mut self, constraints: Constraints, cx: &mut crate::layout::LayoutCx<'_>) -> Size {
+        self.item_height = Self::ITEM_H.max(cx.font.line_height() + 16.0);
         let item_h = self.item_height;
         let w = self.anchor.w;
         let h = (self.items.len() as f32 * item_h).min(Self::MAX_H);

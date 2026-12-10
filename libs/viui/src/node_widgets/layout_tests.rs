@@ -1,0 +1,123 @@
+// SPDX-License-Identifier: MIT
+//! The layout contract: unbounded axes, single-pass FlexBox, `Length`.
+extern crate alloc;
+use alloc::{boxed::Box, rc::Rc, vec};
+use core::cell::Cell;
+
+use crate::build::{checkbox, progress, slider, space, text_edit, IntoNode};
+use crate::font_context::FontContext;
+use crate::layout::{Constraints, LayoutCx, Length, Point, Rect, Size, UNBOUNDED};
+use crate::node::ViNode;
+use crate::node_widgets::{
+    divider::Divider, list_view::ListView, AlignItems, FlexBox, Justify, ScrollArea,
+};
+use crate::render_ctx::RenderCtx;
+use crate::signal::Signal;
+
+fn lay(node: &mut dyn ViNode, max: Size) -> Size {
+    let mut font = FontContext::default();
+    node.layout(
+        Constraints::new(Point::ZERO, max),
+        &mut LayoutCx::new(&mut font),
+    )
+}
+
+#[test]
+fn every_filling_widget_takes_a_finite_size_when_unbounded() {
+    let unbounded = Size::new(UNBOUNDED, UNBOUNDED);
+    let mut nodes: alloc::vec::Vec<Box<dyn ViNode>> = vec![
+        text_edit(Signal::new(alloc::string::String::new())).into_node(),
+        slider(Signal::new(0.5)).into_node(),
+        checkbox(Signal::new(false)).into_node(),
+        progress(Signal::new(0.5)).into_node(),
+        Box::new(Divider::horizontal()),
+        Box::new(Divider::vertical()),
+        Box::new(ListView::new(Signal::new(vec![
+            alloc::string::String::from("a"),
+        ]))),
+        Box::new(FlexBox::row().child(space(10.0, 10.0))),
+        Box::new(FlexBox::column().child(space(10.0, 10.0))),
+        Box::new(ScrollArea::new(space(10.0, 50.0).into_node())),
+        Box::new(crate::node_widgets::canvas::Canvas::new(|_, _| {})),
+    ];
+    for node in &mut nodes {
+        let size = lay(&mut **node, unbounded);
+        assert!(
+            size.w.is_finite() && size.h.is_finite(),
+            "{size:?} for a widget given unbounded space"
+        );
+    }
+}
+
+#[test]
+fn a_centred_flex_column_in_a_scroll_area_has_its_natural_height() {
+    let column = FlexBox::column()
+        .justify(Justify::Center)
+        .child(space(10.0, 20.0))
+        .child(space(10.0, 20.0));
+    let mut area = ScrollArea::new(Box::new(column));
+    lay(&mut area, Size::new(200.0, 100.0));
+    let column = area.child(0).unwrap();
+    assert_eq!(column.bounds().h, 44.0, "two rows and one 4 px gap");
+    let first = column.child(0).unwrap().bounds();
+    assert_eq!(first.y, 0.0, "no free space to centre in");
+}
+
+/// A leaf that counts its `layout` and `measure` calls.
+struct Counted(Rc<Cell<u32>>, Rect);
+
+impl ViNode for Counted {
+    fn layout(&mut self, c: Constraints, _cx: &mut LayoutCx<'_>) -> Size {
+        self.0.set(self.0.get() + 1);
+        self.1 = Rect::from_origin_size(c.origin, Size::new(10.0, 10.0));
+        self.1.size()
+    }
+    fn bounds(&self) -> Rect {
+        self.1
+    }
+    fn paint(&self, _cx: &mut RenderCtx<'_>) {}
+    fn event(&mut self, _e: &crate::event::Event, _cx: &crate::event::EventCx<'_>) -> bool {
+        false
+    }
+}
+
+#[test]
+fn nested_flex_boxes_size_each_leaf_a_bounded_number_of_times() {
+    for depth in [2usize, 8] {
+        let calls = Rc::new(Cell::new(0));
+        let mut node: Box<dyn ViNode> = Box::new(Counted(calls.clone(), Rect::ZERO));
+        for level in 0..depth {
+            let flex = if level % 2 == 0 {
+                FlexBox::row()
+            } else {
+                FlexBox::column()
+            };
+            node = Box::new(
+                flex.align_items(AlignItems::Center)
+                    .child(node)
+                    .flex_child(space(1.0, 1.0), 1.0),
+            );
+        }
+        lay(&mut *node, Size::new(400.0, 400.0));
+        // Each level measures a child at most twice (natural, then final) and
+        // lays it out once; the old algorithm made ~3^depth calls.
+        assert!(
+            calls.get() as usize <= 3 * depth + 1,
+            "{} leaf calls at depth {depth}",
+            calls.get()
+        );
+    }
+}
+
+#[test]
+fn length_resolves_against_bounded_and_unbounded_space() {
+    assert_eq!(Length::Fill.resolve(300.0, 50.0), 300.0);
+    assert_eq!(Length::Fill.resolve(UNBOUNDED, 50.0), 50.0);
+    assert_eq!(Length::Shrink.resolve(30.0, 50.0), 30.0);
+    assert_eq!(Length::Fixed(80.0).resolve(UNBOUNDED, 50.0), 80.0);
+    let mut list =
+        ListView::new(Signal::new(vec![alloc::string::String::from("a")])).height(Length::Fill);
+    assert_eq!(lay(&mut list, Size::new(100.0, 333.0)).h, 333.0);
+    let mut fixed = text_edit(Signal::new(alloc::string::String::new())).width(90.0);
+    assert_eq!(lay(&mut fixed, Size::new(400.0, 100.0)).w, 90.0);
+}

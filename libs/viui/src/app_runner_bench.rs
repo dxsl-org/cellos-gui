@@ -37,11 +37,17 @@ pub(super) struct Spy<N: ViNode> {
 }
 
 impl<N: ViNode> ViNode for Spy<N> {
-    fn layout(&mut self, c: Constraints, font: &mut crate::font_context::FontContext) -> Size {
+    fn layout(&mut self, c: Constraints, cx: &mut crate::layout::LayoutCx<'_>) -> Size {
         self.layouts.set(self.layouts.get() + 1);
-        let size = self.inner.layout(c, font);
+        let size = self.inner.layout(c, cx);
         self.bounds.set(self.inner.bounds());
         size
+    }
+    fn measure(&mut self, c: Constraints, cx: &mut crate::layout::LayoutCx<'_>) -> Size {
+        self.inner.measure(c, cx)
+    }
+    fn layout_in_place(&mut self, cx: &mut crate::layout::LayoutCx<'_>) -> bool {
+        self.inner.layout_in_place(cx)
     }
     fn bounds(&self) -> Rect {
         self.inner.bounds()

@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: MIT
 //! ScrollArea — vertically scrollable container wrapping any `ViNode` child.
 //!
-//! # Scroll implementation notes
+//! # Scrolling
 //!
-//! `ViCanvas` has no `translate()` method (G1 constraint). Scroll is implemented
-//! by shifting the child's layout origin by `-scroll_y` during the layout pass so
-//! the child's cached bounds are already in the correct (scrolled) screen position.
-//! `clip_push` hides out-of-viewport content.
+//! Bounds are screen-space, so the child is laid out at `origin.y - scroll_y`
+//! and the viewport clip hides the rest. A wheel notch lays out only this
+//! subtree again (`EventCx::relayout_in_place`), never the whole tree, and
+//! repaints only the viewport. `scroll_y` is clamped on every layout, so
+//! content that shrinks never leaves the viewport blank.
 //!
-//! This means `layout()` must be re-run whenever `scroll_y` changes. `ViApp`
-//! already re-lays out on every frame when dirty — so a scroll event marks the
-//! region dirty and the subsequent layout + paint shows the shifted content.
+//! The content gets the viewport width minus the scrollbar and an unbounded
+//! height. An unbounded ScrollArea (inside another one) takes its content's
+//! natural size.
 //!
 //! # Scrollbar
 //!
@@ -21,7 +22,7 @@ use alloc::boxed::Box;
 use core::cell::Cell;
 
 use crate::event::{Event, EventCx};
-use crate::layout::{Constraints, Point, Rect, Size};
+use crate::layout::{Constraints, LayoutCx, Point, Rect, Size, UNBOUNDED};
 use crate::node::ViNode;
 use crate::render_ctx::RenderCtx;
 
@@ -39,6 +40,10 @@ pub struct ScrollArea {
     /// Full unclipped height of the child content.
     content_height: Cell<f32>,
     bounds_cache: Cell<Rect>,
+    /// Constraints of the last layout, reused by an in-place layout.
+    last: Cell<Option<Constraints>>,
+    /// A scroll changed the offset since the last layout.
+    scrolled: Cell<bool>,
 }
 
 impl ScrollArea {
@@ -48,7 +53,27 @@ impl ScrollArea {
             scroll_y: Cell::new(0.0),
             content_height: Cell::new(0.0),
             bounds_cache: Cell::new(Rect::ZERO),
+            last: Cell::new(None),
+            scrolled: Cell::new(false),
         }
+    }
+
+    /// The content's width limit and unbounded height.
+    fn content_max(constraints: Constraints) -> Size {
+        Size::new((constraints.max.w - SCROLLBAR_W).max(0.0), UNBOUNDED)
+    }
+
+    /// The viewport size for content of `content` size.
+    fn viewport(constraints: Constraints, content: Size) -> Size {
+        constraints.constrain(Size {
+            w: constraints.fill_w(content.w + SCROLLBAR_W),
+            h: constraints.fill_h(content.h),
+        })
+    }
+
+    fn layout_content(&mut self, origin: Point, max: Size, cx: &mut LayoutCx<'_>) -> Size {
+        let at = Point::new(origin.x, origin.y - self.scroll_y.get());
+        self.child.layout(Constraints::new(at, max), cx)
     }
 
     /// Maximum scroll offset — zero when content fits in the viewport.
@@ -58,35 +83,41 @@ impl ScrollArea {
 }
 
 impl ViNode for ScrollArea {
-    fn layout(
-        &mut self,
-        constraints: Constraints,
-        font: &mut crate::font_context::FontContext,
-    ) -> Size {
-        let size = constraints.constrain(Size {
-            w: constraints.max.w,
-            h: constraints.max.h,
-        });
+    fn layout(&mut self, constraints: Constraints, cx: &mut LayoutCx<'_>) -> Size {
+        self.last.set(Some(constraints));
+        self.scrolled.set(false);
+        let max = Self::content_max(constraints);
+        let mut content = self.layout_content(constraints.origin, max, cx);
+        let size = Self::viewport(constraints, content);
         self.bounds_cache
             .set(Rect::from_origin_size(constraints.origin, size));
-
-        let scroll = self.scroll_y.get();
-
-        // Child gets full width minus scrollbar, unbounded height.
-        // Origin is shifted up by scroll_y so child bounds are already scrolled.
-        let child_constraints = Constraints {
-            origin: Point::new(constraints.origin.x, constraints.origin.y - scroll),
-            min: Size { w: 0.0, h: 0.0 },
-            max: Size {
-                w: (size.w - SCROLLBAR_W).max(0.0),
-                // Unlimited height — measure the full content.
-                h: f32::MAX,
-            },
-        };
-        let child_size = self.child.layout(child_constraints, font);
-        self.content_height.set(child_size.h);
-
+        self.content_height.set(content.h);
+        let clamped = self.scroll_y.get().clamp(0.0, self.max_scroll());
+        if clamped != self.scroll_y.get() {
+            // The content shrank under the offset: show its end instead.
+            self.scroll_y.set(clamped);
+            content = self.layout_content(constraints.origin, max, cx);
+            self.content_height.set(content.h);
+        }
         size
+    }
+
+    fn measure(&mut self, constraints: Constraints, cx: &mut LayoutCx<'_>) -> Size {
+        let content = self.child.measure(
+            Constraints::new(constraints.origin, Self::content_max(constraints)),
+            cx,
+        );
+        Self::viewport(constraints, content)
+    }
+
+    fn layout_in_place(&mut self, cx: &mut LayoutCx<'_>) -> bool {
+        match self.last.get() {
+            Some(constraints) if self.scrolled.get() => {
+                self.layout(constraints, cx);
+                true
+            }
+            _ => false,
+        }
     }
 
     fn bounds(&self) -> Rect {
@@ -142,8 +173,9 @@ impl ViNode for ScrollArea {
                     (self.scroll_y.get() - delta_y * SCROLL_SPEED).clamp(0.0, self.max_scroll());
                 if new_y != self.scroll_y.get() {
                     self.scroll_y.set(new_y);
-                    // The scroll offset is applied by shifting the child's layout origin.
-                    cx.relayout();
+                    self.scrolled.set(true);
+                    cx.relayout_in_place();
+                    cx.repaint(b);
                 }
                 true
             }
@@ -174,6 +206,33 @@ mod tests {
     use crate::node_widgets::space::Space;
     use crate::node_widgets::style::test_support::{fills, paint_node};
     use crate::theme::{ViTheme, DARK_THEME, LIGHT_THEME};
+
+    #[test]
+    fn the_offset_is_clamped_when_the_content_shrinks() {
+        use crate::font_context::FontContext;
+        use crate::layout::{Constraints, LayoutCx, Size};
+        use crate::node::{send, ViNode};
+        let content = crate::node_widgets::canvas::Canvas::new(|_, _| {})
+            .height(crate::layout::Length::Fixed(1000.0));
+        let mut area = ScrollArea::new(Box::new(content));
+        let mut font = FontContext::default();
+        let screen = Constraints::root(Size::new(100.0, 100.0));
+        area.layout(screen, &mut LayoutCx::new(&mut font));
+        for _ in 0..100 {
+            send(
+                &mut area,
+                &crate::event::Event::Scroll {
+                    pos: crate::layout::Point::new(5.0, 5.0),
+                    delta_y: -1.0,
+                },
+            );
+        }
+        assert_eq!(area.scroll_y.get(), 900.0);
+        area.child = Box::new(Space::new(10.0, 150.0));
+        area.layout(screen, &mut LayoutCx::new(&mut font));
+        assert_eq!(area.scroll_y.get(), 50.0, "the end of the shorter content");
+        assert_eq!(area.child.bounds().y, -50.0);
+    }
 
     #[test]
     fn scrollbar_track_and_thumb_use_theme_tokens() {

@@ -405,29 +405,43 @@ impl ViApp {
             let screen = Constraints::root(Size::new(w as f32, h as f32));
 
             // Layout root widget.
-            self.root.layout(screen, &mut self.font_ctx);
+            let theme: &dyn ViTheme = match &self.theme {
+                Some(theme) => &**theme,
+                None => crate::theme::system(),
+            };
+            let mut lcx = crate::layout::LayoutCx::with_theme(&mut self.font_ctx, theme);
+            self.root.layout(screen, &mut lcx);
 
             // Layout all overlay widgets (they need fresh screen constraints).
             for entry in &mut self.overlays {
-                entry.widget.layout(screen, &mut self.font_ctx);
+                entry.widget.layout(screen, &mut lcx);
             }
 
             // Layout toast widgets.
             for entry in &mut self.toast_entries {
-                entry.widget.layout(screen, &mut self.font_ctx);
+                entry.widget.layout(screen, &mut lcx);
             }
 
             self.refresh_focus();
-
-            // Rebuild signal subscriptions for root + overlays.
-            let mut handles = Vec::new();
-            crate::tree::subscribe_tree(&mut *self.root, &self.dirty_region, &mut handles);
-            for entry in &mut self.overlays {
-                crate::tree::subscribe_tree(&mut *entry.widget, &self.dirty_region, &mut handles);
-            }
-            self.dirty_handles = handles;
-
+            self.resubscribe();
+            self.dirty_region.borrow_mut().take_layout_in_place();
             self.dirty_region.borrow_mut().mark_all(w as f32, h as f32);
+        } else if self.dirty_region.borrow_mut().take_layout_in_place() {
+            // ── Path A': nodes moved content inside themselves (scrolling) ──
+            // Only they lay out again; their own repaint requests are the damage.
+            let theme: &dyn ViTheme = match &self.theme {
+                Some(theme) => &**theme,
+                None => crate::theme::system(),
+            };
+            let mut lcx = crate::layout::LayoutCx::with_theme(&mut self.font_ctx, theme);
+            crate::tree::layout_in_place(&mut *self.root, &mut lcx);
+            for entry in &mut self.overlays {
+                crate::tree::layout_in_place(&mut *entry.widget, &mut lcx);
+            }
+            let ring = self.focus.current_bounds();
+            self.refresh_focus();
+            self.repaint_focus(ring);
+            self.resubscribe();
         }
 
         // ── Path B: render accumulated dirty region ───────────────────────────
@@ -547,6 +561,17 @@ impl ViApp {
         self.root.event(ev, &cx);
     }
 
+    /// Rebuild signal subscriptions for root and overlays, so their closures
+    /// capture the bounds of the latest layout.
+    fn resubscribe(&mut self) {
+        let mut handles = Vec::new();
+        crate::tree::subscribe_tree(&mut *self.root, &self.dirty_region, &mut handles);
+        for entry in &mut self.overlays {
+            crate::tree::subscribe_tree(&mut *entry.widget, &self.dirty_region, &mut handles);
+        }
+        self.dirty_handles = handles;
+    }
+
     /// Repaint the focus ring's old and new place; focus never moves layout.
     fn repaint_focus(&mut self, old: Option<crate::layout::Rect>) {
         let mut dirty = self.dirty_region.borrow_mut();
@@ -631,7 +656,7 @@ mod tests {
         fn layout(
             &mut self,
             constraints: Constraints,
-            _font: &mut crate::font_context::FontContext,
+            _cx: &mut crate::layout::LayoutCx<'_>,
         ) -> Size {
             self.stats.layouts.set(self.stats.layouts.get() + 1);
             // A fixed-height row, so probes stack inside a column.
@@ -869,6 +894,27 @@ mod tests {
             layouts: layouts.clone(),
         };
         (spy, bounds, layouts)
+    }
+
+    #[test]
+    fn a_wheel_notch_lays_out_only_the_scrolled_content() {
+        let (content, content_bounds, content_layouts) =
+            spy(crate::node_widgets::space::Space::new(100.0, 1000.0));
+        let (root, _, root_layouts) = spy(crate::column![crate::build::scroll(content)]);
+        let mut app = ViApp::new(
+            Box::new(root),
+            Box::new(TargetRenderer::new(BufferTarget::new(200, 100))),
+        );
+        app.tick(&[]);
+        let (before, laid) = (content_bounds.get(), content_layouts.get());
+        let notch = Event::Scroll {
+            pos: Point::new(50.0, 50.0),
+            delta_y: -1.0,
+        };
+        assert!(app.tick(&[notch]), "the viewport repaints");
+        assert_eq!(root_layouts.get(), 1, "no full layout");
+        assert_eq!(content_layouts.get(), laid + 1, "only the content moves");
+        assert_eq!(content_bounds.get().y, before.y - 30.0);
     }
 
     #[test]

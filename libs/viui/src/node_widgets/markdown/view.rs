@@ -145,10 +145,10 @@ impl Markdown {
 }
 
 impl ViNode for Markdown {
-    fn layout(&mut self, constraints: Constraints, font: &mut FontContext) -> Size {
-        let px = font_px(font.size_px * self.font_scale, font.size_px);
+    fn layout(&mut self, constraints: Constraints, cx: &mut crate::layout::LayoutCx<'_>) -> Size {
+        let px = font_px(cx.font.size_px * self.font_scale, cx.font.size_px);
         let mut doc = self.doc.borrow_mut();
-        doc.update(&self.source.get(), constraints.max.w, px, font);
+        doc.update(&self.source.get(), constraints.max.w, px, cx.font);
         let size = constraints.constrain(doc.size);
         self.bounds = Rect::from_origin_size(constraints.origin, size);
         size

@@ -17,7 +17,7 @@ use core::cell::Cell;
 
 use crate::dirty::DirtyRegion;
 use crate::event::{Event, EventCx, MouseButton};
-use crate::layout::{Constraints, Point, Rect, Size};
+use crate::layout::{Constraints, Length, Point, Rect, Size};
 use crate::node::ViNode;
 use crate::node_widgets::style::{self, HOVER_TINT, PRESSED_TINT};
 use crate::overlay::{OverlayAction, OverlayActionQueue};
@@ -51,9 +51,25 @@ pub struct Dialog {
     bounds: Cell<Rect>,
     /// Used by `event()` to push `Pop` after a button action executes.
     queue: OverlayActionQueue,
+    /// Width of the card, at most the screen width minus 32 px.
+    width: Length,
+    /// Height of the card.
+    height: Length,
 }
 
 impl Dialog {
+    /// Width of the widget (default: Fixed(320.0)).
+    pub fn width(mut self, width: impl Into<Length>) -> Self {
+        self.width = width.into();
+        self
+    }
+
+    /// Height of the widget (default: Fixed(160.0)).
+    pub fn height(mut self, height: impl Into<Length>) -> Self {
+        self.height = height.into();
+        self
+    }
+
     /// Simple alert dialog with a single OK button.
     ///
     /// `on_ok` is called before the dialog pops itself.
@@ -79,6 +95,8 @@ impl Dialog {
                 pressed: false,
             }],
             bounds: Cell::new(Rect::ZERO),
+            width: Length::Fixed(320.0),
+            height: Length::Fixed(160.0),
             queue,
         }
     }
@@ -123,6 +141,8 @@ impl Dialog {
                 },
             ],
             bounds: Cell::new(Rect::ZERO),
+            width: Length::Fixed(320.0),
+            height: Length::Fixed(160.0),
             queue,
         }
     }
@@ -137,14 +157,14 @@ impl Dialog {
 }
 
 impl ViNode for Dialog {
-    fn layout(
-        &mut self,
-        constraints: Constraints,
-        _font: &mut crate::font_context::FontContext,
-    ) -> Size {
-        // Card: 320×160 px centred on screen, clamped to available space.
-        let w = 320.0f32.min(constraints.max.w - 32.0).max(120.0);
-        let h = 160.0f32;
+    fn layout(&mut self, constraints: Constraints, _cx: &mut crate::layout::LayoutCx<'_>) -> Size {
+        // Card: `width` × `height` (320×160 by default) centred on screen.
+        let w = self
+            .width
+            .resolve(constraints.max.w, 320.0)
+            .min(constraints.max.w - 32.0)
+            .max(120.0);
+        let h = self.height.resolve(constraints.max.h, 160.0);
         let x = constraints.origin.x + (constraints.max.w - w) / 2.0;
         let y = constraints.origin.y + (constraints.max.h - h) / 2.0;
         self.bounds.set(Rect { x, y, w, h });

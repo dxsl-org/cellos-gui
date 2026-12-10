@@ -12,7 +12,7 @@ use alloc::vec::Vec;
 
 use crate::dirty::DirtyRegion;
 use crate::event::{Event, EventCx};
-use crate::layout::{Constraints, Rect, Size};
+use crate::layout::{Constraints, LayoutCx, Rect, Size};
 use crate::render_ctx::RenderCtx;
 use crate::signal::SubscriptionHandle;
 
@@ -22,15 +22,25 @@ use crate::signal::SubscriptionHandle;
 /// return it from `bounds()` — `paint()` and `event()` use it for positioning
 /// and hit-testing respectively.
 pub trait ViNode: 'static {
-    /// Compute layout given available space; store the result as cached bounds.
+    /// Place this node in the slot `constraints` describes and cache the result
+    /// as its bounds; returns the size taken.
     ///
-    /// `constraints.origin` is the top-left of the assigned slot.
-    /// Returns the actual size consumed (≤ `constraints.max`).
-    fn layout(
-        &mut self,
-        constraints: Constraints,
-        font: &mut crate::font_context::FontContext,
-    ) -> Size;
+    /// `constraints.origin` is the screen-space top-left of the slot. A
+    /// `max` of `f32::INFINITY` on an axis means unbounded: take the natural
+    /// size there (see [`Constraints::fill_w`](crate::layout::Constraints::fill_w)).
+    /// The result stays within `min..=max` on bounded axes.
+    fn layout(&mut self, constraints: Constraints, cx: &mut LayoutCx<'_>) -> Size;
+
+    /// The size `layout` would return for `constraints`, without placing anything.
+    ///
+    /// Containers call this to size children before laying each out once.
+    /// The default lays the node out at `constraints.origin` and returns the
+    /// size, which is fine for leaves: the real `layout` follows and replaces
+    /// the cached bounds. Containers override it to measure their children
+    /// (never lay them out), so measuring costs one walk, not one per level.
+    fn measure(&mut self, constraints: Constraints, cx: &mut LayoutCx<'_>) -> Size {
+        self.layout(constraints, cx)
+    }
 
     /// Cached bounds from the last `layout()` call. Returns `Rect::ZERO` before
     /// first layout.
@@ -60,6 +70,15 @@ pub trait ViNode: 'static {
     /// drops them before the next layout so closures capture fresh bounds.
     fn collect_dirty_handles(&mut self, _region: DirtyRegion) -> Vec<SubscriptionHandle> {
         Vec::new()
+    }
+
+    /// Finish a change that moves content inside this node without changing
+    /// its size (a scroll): if this node asked for it through
+    /// [`EventCx::relayout_in_place`], lay it out again with its last
+    /// constraints and return `true`. Nodes that return `false` have their
+    /// children asked instead; the rest of the tree keeps its layout.
+    fn layout_in_place(&mut self, _cx: &mut LayoutCx<'_>) -> bool {
+        false
     }
 
     /// Number of child slots.
@@ -140,4 +159,30 @@ pub fn event_children<'a>(
 pub(crate) fn send(node: &mut (impl ViNode + ?Sized), event: &Event) -> bool {
     let region = DirtyRegion::default();
     node.event(event, &EventCx::new(&region))
+}
+
+/// `measure` or `layout`, for containers that share one sizing routine
+/// between the two (`place` = lay out).
+pub(crate) trait MeasureOrLayout {
+    fn measure_or_layout(
+        &mut self,
+        place: bool,
+        constraints: Constraints,
+        cx: &mut LayoutCx<'_>,
+    ) -> Size;
+}
+
+impl<N: ViNode + ?Sized> MeasureOrLayout for N {
+    fn measure_or_layout(
+        &mut self,
+        place: bool,
+        constraints: Constraints,
+        cx: &mut LayoutCx<'_>,
+    ) -> Size {
+        if place {
+            self.layout(constraints, cx)
+        } else {
+            self.measure(constraints, cx)
+        }
+    }
 }

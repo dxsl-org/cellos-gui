@@ -8,7 +8,7 @@ extern crate alloc;
 use alloc::{rc::Rc, vec::Vec};
 
 use crate::dirty::DirtyRegion;
-use crate::layout::{Point, Rect};
+use crate::layout::{LayoutCx, Point, Rect};
 use crate::node::ViNode;
 use crate::signal::SubscriptionHandle;
 
@@ -24,6 +24,18 @@ pub(crate) fn node_at_mut<'a>(
         node = node.child_mut(slot)?;
     }
     Some(node)
+}
+
+/// Serve pending in-place layouts (`ViNode::layout_in_place`) in the tree.
+pub(crate) fn layout_in_place(node: &mut dyn ViNode, cx: &mut LayoutCx<'_>) {
+    if node.layout_in_place(cx) {
+        return;
+    }
+    for slot in 0..node.child_count() {
+        if let Some(child) = node.child_mut(slot) {
+            layout_in_place(child, cx);
+        }
+    }
 }
 
 /// Subscribe every node of the tree, parents before children.

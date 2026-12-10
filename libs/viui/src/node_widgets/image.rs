@@ -48,11 +48,7 @@ impl Image {
 }
 
 impl ViNode for Image {
-    fn layout(
-        &mut self,
-        constraints: Constraints,
-        _font: &mut crate::font_context::FontContext,
-    ) -> Size {
+    fn layout(&mut self, constraints: Constraints, _cx: &mut crate::layout::LayoutCx<'_>) -> Size {
         let size = constraints.constrain(Size {
             w: self.width as f32,
             h: self.height as f32,

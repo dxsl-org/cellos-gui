@@ -60,11 +60,7 @@ impl BarChart {
 }
 
 impl ViNode for BarChart {
-    fn layout(
-        &mut self,
-        constraints: Constraints,
-        _font: &mut crate::font_context::FontContext,
-    ) -> Size {
+    fn layout(&mut self, constraints: Constraints, _cx: &mut crate::layout::LayoutCx<'_>) -> Size {
         self.bounds = Rect::from_origin_size(constraints.origin, constraints.max);
         constraints.max
     }

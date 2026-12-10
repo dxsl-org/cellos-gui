@@ -10,7 +10,7 @@ use alloc::{boxed::Box, vec::Vec};
 
 use crate::dirty::DirtyRegion;
 use crate::event::{Event, EventCx};
-use crate::layout::{Constraints, Rect, Size};
+use crate::layout::{Constraints, Length, Rect, Size};
 use crate::node::ViNode;
 use crate::render_ctx::RenderCtx;
 use crate::signal::{Signal, SubscriptionHandle};
@@ -24,8 +24,8 @@ pub struct Canvas {
     paint: Paint,
     on_event: Option<Handler>,
     triggers: Vec<Trigger>,
-    width: Option<f32>,
-    height: Option<f32>,
+    width: Length,
+    height: Length,
     bounds: Rect,
 }
 
@@ -35,22 +35,22 @@ impl Canvas {
             paint: Box::new(paint),
             on_event: None,
             triggers: Vec::new(),
-            width: None,
-            height: None,
+            width: Length::Fill,
+            height: Length::Fill,
             bounds: Rect::ZERO,
         }
     }
 
-    /// Fixed width; by default the canvas fills the width it is offered.
-    pub fn width(mut self, w: f32) -> Self {
-        self.width = Some(w);
+    /// Width; by default the canvas fills the width it is offered.
+    pub fn width(mut self, w: impl Into<Length>) -> Self {
+        self.width = w.into();
         self
     }
 
-    /// Fixed height; by default the canvas fills the height it is offered
+    /// Height; by default the canvas fills the height it is offered
     /// (none inside a scroll area, so give it one there).
-    pub fn height(mut self, h: f32) -> Self {
-        self.height = Some(h);
+    pub fn height(mut self, h: impl Into<Length>) -> Self {
+        self.height = h.into();
         self
     }
 
@@ -70,24 +70,12 @@ impl Canvas {
     }
 }
 
-/// An offered extent, or nothing when the parent offers unbounded space.
-fn offered(max: f32) -> f32 {
-    if max >= f32::MAX {
-        0.0
-    } else {
-        max
-    }
-}
-
 impl ViNode for Canvas {
-    fn layout(
-        &mut self,
-        constraints: Constraints,
-        _font: &mut crate::font_context::FontContext,
-    ) -> Size {
+    fn layout(&mut self, constraints: Constraints, _cx: &mut crate::layout::LayoutCx<'_>) -> Size {
         let size = constraints.constrain(Size {
-            w: self.width.unwrap_or_else(|| offered(constraints.max.w)),
-            h: self.height.unwrap_or_else(|| offered(constraints.max.h)),
+            // Filling unbounded space draws nothing rather than forever.
+            w: self.width.resolve(constraints.max.w, 0.0),
+            h: self.height.resolve(constraints.max.h, 0.0),
         });
         self.bounds = Rect::from_origin_size(constraints.origin, size);
         size

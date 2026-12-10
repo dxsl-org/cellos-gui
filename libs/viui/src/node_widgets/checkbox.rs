@@ -58,14 +58,10 @@ impl CheckBox {
 }
 
 impl ViNode for CheckBox {
-    fn layout(
-        &mut self,
-        constraints: Constraints,
-        font: &mut crate::font_context::FontContext,
-    ) -> Size {
+    fn layout(&mut self, constraints: Constraints, cx: &mut crate::layout::LayoutCx<'_>) -> Size {
         let size = constraints.constrain(Size {
-            w: constraints.max.w,
-            h: HEIGHT.max(font.line_height() + 4.0),
+            w: constraints.fill_w(BOX_SIZE + 4.0),
+            h: HEIGHT.max(cx.font.line_height() + 4.0),
         });
         self.bounds_cache
             .set(Rect::from_origin_size(constraints.origin, size));

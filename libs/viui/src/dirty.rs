@@ -35,6 +35,7 @@ pub trait Measure {
 pub struct DirtyRect {
     region: Option<Rect>,
     layout_dirty: bool,
+    layout_in_place: bool,
     measures: Vec<Rc<dyn Measure>>,
 }
 
@@ -43,6 +44,7 @@ impl DirtyRect {
         Self {
             region: None,
             layout_dirty: false,
+            layout_in_place: false,
             measures: Vec::new(),
         }
     }
@@ -58,6 +60,17 @@ impl DirtyRect {
     /// Ask for a full layout (and full repaint) before the next frame.
     pub fn request_layout(&mut self) {
         self.layout_dirty = true;
+    }
+
+    /// Ask the nodes that flagged themselves to lay out again in place
+    /// (see `ViNode::layout_in_place`).
+    pub fn request_layout_in_place(&mut self) {
+        self.layout_in_place = true;
+    }
+
+    /// Clear and return the in-place layout request.
+    pub fn take_layout_in_place(&mut self) -> bool {
+        core::mem::replace(&mut self.layout_in_place, false)
     }
 
     /// Repaint `rect` and re-measure `probe` before the next frame; the runner

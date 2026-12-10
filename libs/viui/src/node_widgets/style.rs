@@ -65,7 +65,10 @@ pub(crate) mod test_support {
     /// Lay out `node` in a 400×300 root and record its paint under `theme`.
     pub(crate) fn paint_node(node: &mut dyn ViNode, theme: &dyn ViTheme) -> GpuCommandBuffer {
         let mut font = FontContext::default();
-        node.layout(Constraints::root(Size::new(400.0, 300.0)), &mut font);
+        node.layout(
+            Constraints::root(Size::new(400.0, 300.0)),
+            &mut crate::layout::LayoutCx::new(&mut font),
+        );
         record(|canvas| {
             let mut cx = RenderCtx {
                 canvas,

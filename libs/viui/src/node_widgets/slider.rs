@@ -8,7 +8,7 @@ use core::cell::Cell;
 
 use crate::dirty::DirtyRegion;
 use crate::event::{Event, EventCx, MouseButton};
-use crate::layout::{Constraints, Point, Rect, Size};
+use crate::layout::{Constraints, Length, Point, Rect, Size};
 use crate::node::ViNode;
 use crate::render_ctx::RenderCtx;
 use crate::signal::SubscriptionHandle;
@@ -29,15 +29,24 @@ pub struct Slider {
     dragging: Cell<bool>,
     /// Bounds cached from the last `layout()` call, used in `event()`.
     bounds_cache: Cell<Rect>,
+    /// Width (natural: 120 px).
+    width: Length,
 }
 
 impl Slider {
+    /// Width of the widget (default: Fill).
+    pub fn width(mut self, width: impl Into<Length>) -> Self {
+        self.width = width.into();
+        self
+    }
+
     pub fn new(value: impl Into<Value<f32>>) -> Self {
         Self {
             value: value.into(),
             on_change: None,
             dragging: Cell::new(false),
             bounds_cache: Cell::new(Rect::ZERO),
+            width: Length::Fill,
         }
     }
 
@@ -49,13 +58,9 @@ impl Slider {
 }
 
 impl ViNode for Slider {
-    fn layout(
-        &mut self,
-        constraints: Constraints,
-        _font: &mut crate::font_context::FontContext,
-    ) -> Size {
+    fn layout(&mut self, constraints: Constraints, _cx: &mut crate::layout::LayoutCx<'_>) -> Size {
         let size = constraints.constrain(Size {
-            w: constraints.max.w,
+            w: self.width.resolve(constraints.max.w, 120.0),
             h: HEIGHT,
         });
         let bounds = Rect::from_origin_size(constraints.origin, size);

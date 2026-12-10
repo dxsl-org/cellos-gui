@@ -65,29 +65,51 @@ impl TabNavigator {
     }
 }
 
-impl ViNode for TabNavigator {
-    fn layout(
+impl TabNavigator {
+    /// Size of the active page above the tab bar (built on first use);
+    /// with `place`, the page is also laid out.
+    fn page_size(
         &mut self,
         constraints: Constraints,
-        font: &mut crate::font_context::FontContext,
+        cx: &mut crate::layout::LayoutCx<'_>,
+        place: bool,
     ) -> Size {
-        let full = Size::new(constraints.max.w, constraints.max.h);
-        self.bounds
-            .set(Rect::from_origin_size(constraints.origin, full));
-
         self.ensure_page(self.active);
-
         let page_h = (constraints.max.h - self.tab_bar_h).max(0.0);
         let page_constraints =
             Constraints::new(constraints.origin, Size::new(constraints.max.w, page_h));
-
-        if let Some(tab) = self.tabs.get_mut(self.active) {
-            if let Some(page) = &mut tab.cached {
-                page.layout(page_constraints, font);
-            }
+        match self
+            .tabs
+            .get_mut(self.active)
+            .and_then(|t| t.cached.as_mut())
+        {
+            Some(page) if place => page.layout(page_constraints, cx),
+            Some(page) => page.measure(page_constraints, cx),
+            None => Size::ZERO,
         }
+    }
 
+    /// The navigator fills its slot; unbounded, it wraps the page and tab bar.
+    fn full_size(&self, constraints: Constraints, page: Size) -> Size {
+        constraints.constrain(Size::new(
+            constraints.fill_w(page.w),
+            constraints.fill_h(page.h + self.tab_bar_h),
+        ))
+    }
+}
+
+impl ViNode for TabNavigator {
+    fn layout(&mut self, constraints: Constraints, cx: &mut crate::layout::LayoutCx<'_>) -> Size {
+        let page = self.page_size(constraints, cx, true);
+        let full = self.full_size(constraints, page);
+        self.bounds
+            .set(Rect::from_origin_size(constraints.origin, full));
         full
+    }
+
+    fn measure(&mut self, constraints: Constraints, cx: &mut crate::layout::LayoutCx<'_>) -> Size {
+        let page = self.page_size(constraints, cx, false);
+        self.full_size(constraints, page)
     }
 
     fn bounds(&self) -> Rect {

@@ -22,7 +22,7 @@ use core::cell::Cell;
 
 use crate::dirty::DirtyRegion;
 use crate::event::{Event, EventCx, MouseButton};
-use crate::layout::{Constraints, Point, Rect, Size};
+use crate::layout::{Constraints, Length, Point, Rect, Size};
 use crate::node::ViNode;
 use crate::render_ctx::RenderCtx;
 use crate::signal::{Signal, SubscriptionHandle};
@@ -87,9 +87,25 @@ pub struct ListView {
     touch_velocity: Cell<f32>,
     /// Y coordinate of the previous `TouchMove` event; used for delta/velocity calc.
     last_touch_y: Cell<f32>,
+    /// Width (natural: 200 px).
+    width: Length,
+    /// Height (natural: every row).
+    height: Length,
 }
 
 impl ListView {
+    /// Width of the widget (default: Fill).
+    pub fn width(mut self, width: impl Into<Length>) -> Self {
+        self.width = width.into();
+        self
+    }
+
+    /// Height of the widget (default: Fixed(200.0)).
+    pub fn height(mut self, height: impl Into<Length>) -> Self {
+        self.height = height.into();
+        self
+    }
+
     /// Create a new `ListView` driven by the given items signal.
     pub fn new(items: impl Into<Value<Vec<alloc::string::String>>>) -> Self {
         Self {
@@ -99,6 +115,8 @@ impl ListView {
             item_height: DEFAULT_ITEM_H,
             scroll_offset: Cell::new(0.0),
             bounds_cache: Cell::new(Rect::ZERO),
+            width: Length::Fill,
+            height: Length::Fixed(200.0),
             item_heights: None,
             hovered_index: Cell::new(None),
             touch_velocity: Cell::new(0.0),
@@ -181,16 +199,14 @@ impl ListView {
 }
 
 impl ViNode for ListView {
-    fn layout(
-        &mut self,
-        constraints: Constraints,
-        _font: &mut crate::font_context::FontContext,
-    ) -> Size {
-        // Constrain height to a reasonable maximum; full width.
-        let desired_h = constraints.max.h.min(200.0);
+    fn layout(&mut self, constraints: Constraints, _cx: &mut crate::layout::LayoutCx<'_>) -> Size {
+        let rows_h = match &self.item_heights {
+            Some(heights) => heights.get().iter().sum(),
+            None => self.items.get().len() as f32 * self.item_height,
+        };
         let size = constraints.constrain(Size {
-            w: constraints.max.w,
-            h: desired_h,
+            w: self.width.resolve(constraints.max.w, 200.0),
+            h: self.height.resolve(constraints.max.h, rows_h),
         });
         self.bounds_cache
             .set(Rect::from_origin_size(constraints.origin, size));
@@ -542,9 +558,38 @@ pub struct VirtualListView {
     selected: Signal<Option<usize>>,
     on_select: Option<Box<dyn Fn(usize)>>,
     bounds_cache: Cell<Rect>,
+    /// Width (natural: 200 px).
+    width: Length,
+    /// Height (natural: every row).
+    height: Length,
+    /// Constraints of the last layout, reused by an in-place layout.
+    last: Cell<Option<Constraints>>,
+    /// Rows scrolled since the last layout.
+    scrolled: bool,
 }
 
 impl VirtualListView {
+    /// Width of the widget (default: Fill).
+    pub fn width(mut self, width: impl Into<Length>) -> Self {
+        self.width = width.into();
+        self
+    }
+
+    /// Height of the widget (default: Fill).
+    pub fn height(mut self, height: impl Into<Length>) -> Self {
+        self.height = height.into();
+        self
+    }
+
+    /// Its size: by default it fills the slot, or shows every row when unbounded.
+    fn size_for(&self, constraints: Constraints) -> Size {
+        let rows_h = self.provider.item_count() as f32 * self.provider.item_height();
+        constraints.constrain(Size {
+            w: self.width.resolve(constraints.max.w, 200.0),
+            h: self.height.resolve(constraints.max.h, rows_h),
+        })
+    }
+
     /// Create a new virtual list driven by `provider`.
     pub fn new(provider: Box<dyn ListDataProvider>) -> Self {
         Self {
@@ -557,6 +602,10 @@ impl VirtualListView {
             selected: Signal::new(None),
             on_select: None,
             bounds_cache: Cell::new(Rect::ZERO),
+            last: Cell::new(None),
+            scrolled: false,
+            width: Length::Fill,
+            height: Length::Fill,
         }
     }
 
@@ -648,15 +697,10 @@ fn visible_rows(viewport_h: f32, item_h: f32) -> usize {
 }
 
 impl crate::node::ViNode for VirtualListView {
-    fn layout(
-        &mut self,
-        constraints: Constraints,
-        font: &mut crate::font_context::FontContext,
-    ) -> Size {
-        let size = constraints.constrain(Size {
-            w: constraints.max.w,
-            h: constraints.max.h,
-        });
+    fn layout(&mut self, constraints: Constraints, cx: &mut crate::layout::LayoutCx<'_>) -> Size {
+        self.last.set(Some(constraints));
+        self.scrolled = false;
+        let size = self.size_for(constraints);
         let b = Rect::from_origin_size(constraints.origin, size);
         self.bounds_cache.set(b);
 
@@ -673,10 +717,24 @@ impl crate::node::ViNode for VirtualListView {
             let slot_y = b.y + (first + i) as f32 * item_h - self.scroll_y;
             let slot_constraints =
                 Constraints::new(Point::new(b.x, slot_y), Size::new(b.w, item_h));
-            widget.layout(slot_constraints, font);
+            widget.layout(slot_constraints, cx);
         }
 
         size
+    }
+
+    fn measure(&mut self, constraints: Constraints, _cx: &mut crate::layout::LayoutCx<'_>) -> Size {
+        self.size_for(constraints)
+    }
+
+    fn layout_in_place(&mut self, cx: &mut crate::layout::LayoutCx<'_>) -> bool {
+        match self.last.get() {
+            Some(constraints) if self.scrolled => {
+                self.layout(constraints, cx);
+                true
+            }
+            _ => false,
+        }
     }
 
     fn bounds(&self) -> Rect {
@@ -822,10 +880,12 @@ impl crate::node::ViNode for VirtualListView {
                 _ => false,
             }
         };
-        // Slots are positioned and rebound by layout, which also subscribes
-        // freshly built rows.
+        // Slots are positioned and rebound by an in-place layout of this
+        // list; `ViApp` then subscribes freshly built rows.
         if scroll_before != self.scroll_y {
-            cx.relayout();
+            self.scrolled = true;
+            cx.relayout_in_place();
+            cx.repaint(b);
         }
         consumed
     }
@@ -878,7 +938,10 @@ mod tests {
     fn an_empty_list_lays_out_and_paints_nothing() {
         let mut empty = list(0, 20.0);
         let c = Constraints::new(Point::new(0.0, 0.0), Size::new(100.0, 100.0));
-        empty.layout(c, &mut FontContext::default());
+        empty.layout(
+            c,
+            &mut crate::layout::LayoutCx::new(&mut FontContext::default()),
+        );
     }
 
     #[test]
@@ -893,7 +956,7 @@ mod tests {
             let mut l = list(3, item_h);
             l.layout(
                 Constraints::new(Point::new(0.0, 0.0), Size::new(100.0, h)),
-                &mut font,
+                &mut crate::layout::LayoutCx::new(&mut font),
             );
         }
         assert_eq!(visible_rows(100.0, 20.0), 5);

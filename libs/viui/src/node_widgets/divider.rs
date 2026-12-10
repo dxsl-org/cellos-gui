@@ -51,19 +51,15 @@ impl Divider {
 }
 
 impl ViNode for Divider {
-    fn layout(
-        &mut self,
-        constraints: Constraints,
-        _font: &mut crate::font_context::FontContext,
-    ) -> Size {
+    fn layout(&mut self, constraints: Constraints, _cx: &mut crate::layout::LayoutCx<'_>) -> Size {
         let size = match self.axis {
             Axis::Horizontal => constraints.constrain(Size {
-                w: constraints.max.w,
+                w: constraints.fill_w(0.0),
                 h: 1.0,
             }),
             Axis::Vertical => constraints.constrain(Size {
                 w: 1.0,
-                h: constraints.max.h,
+                h: constraints.fill_h(0.0),
             }),
         };
         self.bounds_cache

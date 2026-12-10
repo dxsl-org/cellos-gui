@@ -8,7 +8,7 @@ use core::cell::{Cell, RefCell};
 use crate::dirty::{DirtyRegion, Measure};
 use crate::event::{Event, EventCx, KeyCode};
 use crate::font_context::FontContext;
-use crate::layout::{Constraints, Point, Rect, Size};
+use crate::layout::{Constraints, Length, Point, Rect, Size};
 use crate::node::ViNode;
 use crate::render_ctx::RenderCtx;
 use crate::signal::{SubscriptionHandle, WeakSignal};
@@ -43,9 +43,17 @@ pub struct TextEdit {
     bounds_cache: Cell<Rect>,
     /// Cursor boundaries and their x offsets, for click hit-testing.
     cursor_positions: Rc<RefCell<Vec<(usize, f32)>>>,
+    /// Width (natural: 200 px).
+    width: Length,
 }
 
 impl TextEdit {
+    /// Width of the widget (default: Fill).
+    pub fn width(mut self, width: impl Into<Length>) -> Self {
+        self.width = width.into();
+        self
+    }
+
     /// The cursor, valid for the current text.
     fn snapped_cursor(&self) -> usize {
         char_floor(&self.text.get(), self.cursor_pos.get())
@@ -59,6 +67,7 @@ impl TextEdit {
             cursor_pos: Rc::new(Cell::new(0)),
             focused: Cell::new(false),
             bounds_cache: Cell::new(Rect::ZERO),
+            width: Length::Fill,
             cursor_positions: Rc::new(RefCell::new(Vec::new())),
         }
     }
@@ -135,16 +144,16 @@ impl Measure for CaretMeasure {
 }
 
 impl ViNode for TextEdit {
-    fn layout(&mut self, constraints: Constraints, font: &mut FontContext) -> Size {
+    fn layout(&mut self, constraints: Constraints, cx: &mut crate::layout::LayoutCx<'_>) -> Size {
         refresh_caret(
             &self.text.get(),
-            font,
+            cx.font,
             &mut self.cursor_positions.borrow_mut(),
             &self.cursor_pos,
         );
         let size = constraints.constrain(Size {
-            w: constraints.max.w,
-            h: font.line_height() + PADDING * 2.0,
+            w: self.width.resolve(constraints.max.w, 200.0),
+            h: cx.font.line_height() + PADDING * 2.0,
         });
         self.bounds_cache
             .set(Rect::from_origin_size(constraints.origin, size));
@@ -415,7 +424,10 @@ mod tests {
         let text = Signal::new(String::from("Wiii"));
         let mut edit = TextEdit::new(text.clone());
         let mut font = FontContext::default();
-        edit.layout(Constraints::root(Size::new(200.0, 80.0)), &mut font);
+        edit.layout(
+            Constraints::root(Size::new(200.0, 80.0)),
+            &mut crate::layout::LayoutCx::new(&mut font),
+        );
         send(&mut edit, &Event::Focus); // `ViApp` focuses before the press
         send(
             &mut edit,

@@ -70,8 +70,8 @@ impl Label {
 }
 
 impl ViNode for Label {
-    fn layout(&mut self, constraints: Constraints, font: &mut FontContext) -> Size {
-        let desired = TextMeasure::desired(&self.text.get(), font);
+    fn layout(&mut self, constraints: Constraints, cx: &mut crate::layout::LayoutCx<'_>) -> Size {
+        let desired = TextMeasure::desired(&self.text.get(), cx.font);
         self.laid_out.set(desired);
         let size = constraints.constrain(desired);
         self.bounds = Rect::from_origin_size(constraints.origin, size);
@@ -145,7 +145,7 @@ mod tests {
         let mut label = Label::new(text.clone());
         label.layout(
             Constraints::root(Size::new(80.0, 24.0)),
-            &mut crate::font_context::FontContext::default(),
+            &mut crate::layout::LayoutCx::new(&mut crate::font_context::FontContext::default()),
         );
         let dirty = Rc::new(RefCell::new(DirtyRect::new()));
         let _handles = label.collect_dirty_handles(Rc::clone(&dirty));

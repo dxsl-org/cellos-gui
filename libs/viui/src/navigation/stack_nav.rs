@@ -103,18 +103,18 @@ impl<K: Clone + PartialEq + 'static> StackNavigator<K> {
 }
 
 impl<K: Clone + PartialEq + 'static> ViNode for StackNavigator<K> {
-    fn layout(
-        &mut self,
-        constraints: Constraints,
-        font: &mut crate::font_context::FontContext,
-    ) -> Size {
-        let size = self.current.layout(constraints, font);
+    fn layout(&mut self, constraints: Constraints, cx: &mut crate::layout::LayoutCx<'_>) -> Size {
+        let size = self.current.layout(constraints, cx);
         if let Some(prev) = &mut self.prev {
-            prev.layout(constraints, font);
+            prev.layout(constraints, cx);
         }
         self.bounds
             .set(Rect::from_origin_size(constraints.origin, size));
         size
+    }
+
+    fn measure(&mut self, constraints: Constraints, cx: &mut crate::layout::LayoutCx<'_>) -> Size {
+        self.current.measure(constraints, cx)
     }
 
     fn bounds(&self) -> Rect {

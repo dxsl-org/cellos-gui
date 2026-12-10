@@ -20,7 +20,7 @@ use crate::theme::{ViTheme, DARK_THEME, LIGHT_THEME};
 fn lay(node: &mut RichText, w: f32) -> Size {
     node.layout(
         Constraints::new(Point::ZERO, Size::new(w, 500.0)),
-        &mut FontContext::default(),
+        &mut crate::layout::LayoutCx::new(&mut FontContext::default()),
     )
 }
 

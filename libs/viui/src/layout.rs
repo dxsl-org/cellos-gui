@@ -4,6 +4,8 @@
 //! place children by passing each a `Constraints` whose `origin` is the
 //! top-left of its slot, so all bounds are **screen-space** (absolute coords).
 
+pub use crate::layout_cx::LayoutCx;
+
 // ─── Geometry ────────────────────────────────────────────────────────────────
 
 #[derive(Copy, Clone, Default, PartialEq, Debug)]
@@ -166,12 +168,40 @@ pub enum Length {
     FillPortion(u16),
 }
 
+impl Length {
+    /// The extent along one axis, before the parent's `min`/`max` clamp.
+    ///
+    /// `available` is the constraint's `max` (`f32::INFINITY` when unbounded),
+    /// `natural` the content's own size. Filling unbounded space takes the
+    /// natural size; `FillPortion` is a `Fill` outside a flex container.
+    pub fn resolve(self, available: f32, natural: f32) -> f32 {
+        match self {
+            Length::Fill | Length::FillPortion(_) if available.is_finite() => available,
+            Length::Fill | Length::FillPortion(_) => natural,
+            Length::Shrink => natural.min(available),
+            Length::Fixed(px) => px,
+        }
+    }
+}
+
+impl From<f32> for Length {
+    fn from(px: f32) -> Self {
+        Length::Fixed(px)
+    }
+}
+
 // ─── Constraints ─────────────────────────────────────────────────────────────
+
+/// The `max` of an axis without a limit.
+pub const UNBOUNDED: f32 = f32::INFINITY;
 
 /// Space available to a widget during the layout pass.
 ///
 /// `origin` is the top-left screen-space position assigned by the parent.
-/// `min`/`max` bound the widget's allowed size.
+/// `min`/`max` bound the widget's allowed size. A `max` of [`UNBOUNDED`]
+/// (`f32::INFINITY`) on an axis means the parent imposes no limit there (a
+/// `ScrollArea`'s content height, a flex item being measured); a widget then
+/// takes its natural size on that axis and never returns infinity.
 #[derive(Copy, Clone, Debug)]
 pub struct Constraints {
     /// Screen-space top-left corner for this widget's slot.
@@ -206,6 +236,16 @@ impl Constraints {
             w: desired.w.min(self.max.w).max(self.min.w),
             h: desired.h.min(self.max.h).max(self.min.h),
         }
+    }
+
+    /// Width for a widget that fills its slot: `max.w`, or `natural` when unbounded.
+    pub fn fill_w(self, natural: f32) -> f32 {
+        Length::Fill.resolve(self.max.w, natural)
+    }
+
+    /// Height for a widget that fills its slot: `max.h`, or `natural` when unbounded.
+    pub fn fill_h(self, natural: f32) -> f32 {
+        Length::Fill.resolve(self.max.h, natural)
     }
 
     /// Return inner constraints after stripping horizontal + vertical padding.

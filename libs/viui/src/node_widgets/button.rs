@@ -43,14 +43,10 @@ impl Button {
 }
 
 impl ViNode for Button {
-    fn layout(
-        &mut self,
-        constraints: Constraints,
-        font: &mut crate::font_context::FontContext,
-    ) -> Size {
+    fn layout(&mut self, constraints: Constraints, cx: &mut crate::layout::LayoutCx<'_>) -> Size {
         let desired = Size {
-            w: font.measure(&self.label) + PAD * 2.0,
-            h: font.line_height() + PAD * 2.0,
+            w: cx.font.measure(&self.label) + PAD * 2.0,
+            h: cx.font.line_height() + PAD * 2.0,
         };
         let size = constraints.constrain(desired);
         self.bounds = Rect::from_origin_size(constraints.origin, size);
@@ -186,7 +182,7 @@ mod tests {
         });
         button.layout(
             Constraints::root(Size::new(100.0, 40.0)),
-            &mut crate::font_context::FontContext::default(),
+            &mut crate::layout::LayoutCx::new(&mut crate::font_context::FontContext::default()),
         );
 
         assert!(send(

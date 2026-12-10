@@ -6,7 +6,7 @@ use alloc::{boxed::Box, vec::Vec};
 
 use crate::event::{Event, EventCx};
 use crate::layout::{Constraints, Point, Rect, Size};
-use crate::node::ViNode;
+use crate::node::{MeasureOrLayout, ViNode};
 use crate::render_ctx::RenderCtx;
 
 /// Vertical layout container.
@@ -40,11 +40,13 @@ impl Column {
     }
 }
 
-impl ViNode for Column {
-    fn layout(
+impl Column {
+    /// Size the content; with `place`, also lay the children out and cache bounds.
+    fn arrange(
         &mut self,
         constraints: Constraints,
-        font: &mut crate::font_context::FontContext,
+        cx: &mut crate::layout::LayoutCx<'_>,
+        place: bool,
     ) -> Size {
         let pad = self.padding;
         let sp = self.spacing;
@@ -56,7 +58,8 @@ impl ViNode for Column {
 
         for child in &mut self.children {
             let avail_h = (constraints.max.h - used_h - pad).max(0.0);
-            let child_size = child.layout(
+            let child_size = child.measure_or_layout(
+                place,
                 Constraints::new(
                     Point::new(x, y),
                     Size {
@@ -64,7 +67,7 @@ impl ViNode for Column {
                         h: avail_h,
                     },
                 ),
-                font,
+                cx,
             );
             y += child_size.h + sp;
             used_h += child_size.h + sp;
@@ -82,8 +85,21 @@ impl ViNode for Column {
             w: content_w + 2.0 * pad,
             h: used_h,
         });
-        self.bounds = Rect::from_origin_size(constraints.origin, size);
+        if place {
+            self.bounds = Rect::from_origin_size(constraints.origin, size);
+        }
+
         size
+    }
+}
+
+impl ViNode for Column {
+    fn layout(&mut self, constraints: Constraints, cx: &mut crate::layout::LayoutCx<'_>) -> Size {
+        self.arrange(constraints, cx, true)
+    }
+
+    fn measure(&mut self, constraints: Constraints, cx: &mut crate::layout::LayoutCx<'_>) -> Size {
+        self.arrange(constraints, cx, false)
     }
 
     fn bounds(&self) -> Rect {

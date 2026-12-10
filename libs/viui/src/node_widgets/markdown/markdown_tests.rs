@@ -21,7 +21,7 @@ use crate::theme::{ViTheme, DARK_THEME, LIGHT_THEME};
 fn lay(view: &mut Markdown, w: f32) -> Size {
     view.layout(
         Constraints::new(Point::ZERO, Size::new(w, 100_000.0)),
-        &mut FontContext::default(),
+        &mut crate::layout::LayoutCx::new(&mut FontContext::default()),
     )
 }
 

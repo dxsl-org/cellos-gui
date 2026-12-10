@@ -54,12 +54,12 @@ impl TouchArea {
 }
 
 impl ViNode for TouchArea {
-    fn layout(
-        &mut self,
-        constraints: Constraints,
-        font: &mut crate::font_context::FontContext,
-    ) -> Size {
-        self.child.layout(constraints, font)
+    fn layout(&mut self, constraints: Constraints, cx: &mut crate::layout::LayoutCx<'_>) -> Size {
+        self.child.layout(constraints, cx)
+    }
+
+    fn measure(&mut self, constraints: Constraints, cx: &mut crate::layout::LayoutCx<'_>) -> Size {
+        self.child.measure(constraints, cx)
     }
 
     fn bounds(&self) -> Rect {
