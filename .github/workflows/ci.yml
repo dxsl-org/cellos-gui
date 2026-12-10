@@ -114,9 +114,13 @@ jobs:
 
       # The reviewed unsafe allowlist and the Tier-1 closure live in the core: a
       # change here that needs a new entry fails until the core carries it.
+      # gen-tier1-closure resolves both workspaces with `cargo metadata --offline`,
+      # so their sources (the core's git dependencies included) are fetched first.
       - name: F1 admission and Tier-1 closure (core gates over this tree)
         run: |
           python3 scripts/cellos-sign --check --strict
+          cargo fetch --locked
+          cargo fetch --locked --manifest-path gui/Cargo.toml
           python3 scripts/gen-tier1-closure.py --check
 
       - name: Copyleft leaves (ADR-0030)
