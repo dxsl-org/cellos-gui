@@ -24,7 +24,7 @@ mod __vi_generated_Counter {
                 }),
             ]
             .padding(16.0)
-            .spacing(8.0);
+            .gap(8.0);
             Self {
                 count,
                 root: root.into_node(),

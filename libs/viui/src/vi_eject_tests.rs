@@ -35,7 +35,7 @@ fn hand_written_counter(count: &Signal<i32>) -> impl IntoNode {
         button("Increment").on_click(move || c.update(|n| *n += 1)),
     ]
     .padding(16.0)
-    .spacing(8.0)
+    .gap(8.0)
 }
 
 #[test]

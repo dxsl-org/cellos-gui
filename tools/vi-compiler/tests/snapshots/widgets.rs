@@ -44,7 +44,7 @@ mod __vi_generated_Widgets {
                     ui::divider(),
                     ui::space(4.0, 4.0),
                 ]
-                .spacing(2.0),
+                .gap(2.0),
                 ui::scroll(ui::text("scrolled")),
                 ui::touch(ui::image(Signal::new(None), 0, 0)),
                 ui::flex_row()
@@ -60,7 +60,7 @@ mod __vi_generated_Widgets {
                 ui::rich_text(super::intro_spans()).line_spacing(2.0),
                 ui::markdown(&name).font_scale(1.25),
                 ui::text(&mode),
-                viui::node_widgets::column::Column::new(
+                ui::column_of(
                     ([ 1 , 2 ])
                         .iter()
                         .map(|item| ui::text(alloc::format!("Item {item}")).into_node())
@@ -73,7 +73,7 @@ mod __vi_generated_Widgets {
                 },
             ]
             .padding(8.0)
-            .spacing(4.0);
+            .gap(4.0);
             Self {
                 level,
                 enabled,

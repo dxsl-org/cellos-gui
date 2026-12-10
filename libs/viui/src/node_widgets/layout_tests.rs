@@ -110,6 +110,22 @@ fn nested_flex_boxes_size_each_leaf_a_bounded_number_of_times() {
 }
 
 #[test]
+fn nested_stacks_size_each_leaf_a_bounded_number_of_times() {
+    let depth = 8;
+    let calls = Rc::new(Cell::new(0));
+    let mut node: Box<dyn ViNode> = Box::new(Counted(calls.clone(), Rect::ZERO));
+    for level in 0..depth {
+        node = if level % 2 == 0 {
+            crate::row![node, space(1.0, 1.0)].into_node()
+        } else {
+            crate::column![node, space(1.0, 1.0)].into_node()
+        };
+    }
+    lay(&mut *node, Size::new(400.0, 400.0));
+    assert!(calls.get() <= 3 * depth + 1, "{} leaf calls", calls.get());
+}
+
+#[test]
 fn length_resolves_against_bounded_and_unbounded_space() {
     assert_eq!(Length::Fill.resolve(300.0, 50.0), 300.0);
     assert_eq!(Length::Fill.resolve(UNBOUNDED, 50.0), 50.0);

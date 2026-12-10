@@ -249,7 +249,7 @@ fn if_reads_the_property_when_built() {
 #[test]
 fn for_builds_one_node_per_item() {
     let rust = gen("component C { in property <string> items: \"\"; VBox { for item in self.items { Label { text: item; } } } }");
-    assert_has(&rust, "viui::node_widgets::column::Column::new(");
+    assert_has(&rust, "ui::column_of(");
     assert_has(&rust, "(*items.get())\n");
     assert_has(
         &rust,

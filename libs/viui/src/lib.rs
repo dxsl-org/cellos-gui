@@ -65,22 +65,24 @@ pub mod __private {
     pub use alloc::vec;
 }
 
-/// A `Column` (vertical stack) of anything that is a widget.
+/// A column of anything that is a widget: a [`FlexBox`](crate::node_widgets::FlexBox)
+/// that hugs its content (`build::column_of`), 4 px gap by default.
 ///
 /// ```rust,ignore
 /// use viui::prelude::*;
-/// let ui = viui::column![text("Count"), button("+").on_click(|| {})].spacing(8.0);
+/// let ui = viui::column![text("Count"), button("+").on_click(|| {})].gap(8.0);
 /// ```
 #[macro_export]
 macro_rules! column {
     ($($child:expr),* $(,)?) => {
-        $crate::node_widgets::column::Column::new($crate::__private::vec![
+        $crate::build::column_of($crate::__private::vec![
             $($crate::build::IntoNode::into_node($child)),*
         ])
     };
 }
 
-/// A `Row` (horizontal stack) of anything that is a widget.
+/// A row of anything that is a widget: a [`FlexBox`](crate::node_widgets::FlexBox)
+/// that hugs its content (`build::row_of`), 4 px gap by default.
 ///
 /// ```rust,ignore
 /// let toolbar = viui::row![button("Back"), text(title)];
@@ -88,7 +90,7 @@ macro_rules! column {
 #[macro_export]
 macro_rules! row {
     ($($child:expr),* $(,)?) => {
-        $crate::node_widgets::row::Row::new($crate::__private::vec![
+        $crate::build::row_of($crate::__private::vec![
             $($crate::build::IntoNode::into_node($child)),*
         ])
     };

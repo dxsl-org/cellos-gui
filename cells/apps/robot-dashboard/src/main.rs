@@ -263,7 +263,7 @@ fn build_layout(sensors: Sensors, controls: Controls, log: Signal<Vec<String>>) 
         text(motor_text),
         progress(sensors.motor).with_label(),
     ]
-    .spacing(6.0)
+    .gap(6.0)
     .padding(8.0);
 
     let (stop, start) = (controls.running.clone(), controls.running.clone());
@@ -287,7 +287,7 @@ fn build_layout(sensors: Sensors, controls: Controls, log: Signal<Vec<String>>) 
         buttons,
         text(status),
     ]
-    .spacing(10.0)
+    .gap(10.0)
     .padding(8.0);
 
     let top_row = flex_row()
@@ -297,8 +297,8 @@ fn build_layout(sensors: Sensors, controls: Controls, log: Signal<Vec<String>>) 
         .flex_child(control_column, 1.0);
 
     let log_section = viui::column![text("EVENT LOG"), list(log).item_height(22.0)]
-        .spacing(4.0)
+        .gap(4.0)
         .padding(8.0);
 
-    viui::column![top_row, log_section].spacing(8.0)
+    viui::column![top_row, log_section].gap(8.0)
 }

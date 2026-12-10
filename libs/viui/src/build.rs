@@ -10,7 +10,7 @@
 //!     button("Increment").on_click(move || c.update(|n| *n += 1)),
 //! ]
 //! .padding(16.0)
-//! .spacing(8.0);
+//! .gap(8.0);
 //! ```
 //!
 //! Properties take a `Value<T>`: a constant, a shared `Signal<T>` (or `&Signal<T>`)
@@ -20,7 +20,7 @@
 extern crate alloc;
 use alloc::{boxed::Box, string::String, sync::Arc, vec::Vec};
 
-use crate::layout::Rect;
+use crate::layout::{Length, Rect};
 use crate::node::ViNode;
 use crate::node_widgets::{
     button::Button,
@@ -155,6 +155,22 @@ pub fn flex_row() -> FlexBox {
 /// A flexbox laying its children out top to bottom.
 pub fn flex_column() -> FlexBox {
     FlexBox::column()
+}
+
+/// `children` stacked top to bottom in a column that hugs them (what
+/// `column!` builds); children that fill share the height left by the
+/// earlier ones.
+pub fn column_of(children: Vec<Box<dyn ViNode>>) -> FlexBox {
+    let mut column = FlexBox::column().height(Length::Shrink);
+    column.stack = true;
+    column.with_children(children)
+}
+
+/// `children` side by side in a row that hugs them (what `row!` builds).
+pub fn row_of(children: Vec<Box<dyn ViNode>>) -> FlexBox {
+    let mut row = FlexBox::row().width(Length::Shrink);
+    row.stack = true;
+    row.with_children(children)
 }
 
 /// Free drawing inside the tree: `paint` draws into the canvas's bounds

@@ -910,7 +910,7 @@ mod tests {
     fn a_signal_change_paints_only_the_children_it_damaged() {
         let (first, second) = (Signal::new(0u8), Signal::new(0u8));
         let (one, two) = (stats(), stats());
-        let column = crate::node_widgets::column::Column::new(alloc::vec![
+        let column = crate::build::column_of(alloc::vec![
             Box::new(ProbeNode::new(
                 first.clone(),
                 Rc::clone(&one),
@@ -935,10 +935,7 @@ mod tests {
         use crate::node_widgets::button::Button;
         let (a, a_bounds, _) = spy(Button::new("A", || {}));
         let (b, b_bounds, _) = spy(Button::new("B", || {}));
-        let row = crate::node_widgets::row::Row::new(alloc::vec![
-            Box::new(a) as Box<dyn ViNode>,
-            Box::new(b),
-        ]);
+        let row = crate::build::row_of(alloc::vec![Box::new(a) as Box<dyn ViNode>, Box::new(b),]);
         let (root, _, layouts) = spy(row);
         let mut app = ViApp::new(
             Box::new(root),

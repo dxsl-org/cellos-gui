@@ -14,7 +14,7 @@ extern crate alloc;
 use alloc::{vec, vec::Vec};
 
 use super::{AlignContent, AlignItems, FlexBox, FlexDirection, FlexWrap, Justify};
-use crate::layout::{Constraints, LayoutCx, Point, Rect, Size, UNBOUNDED};
+use crate::layout::{Constraints, LayoutCx, Length, Point, Rect, Size, UNBOUNDED};
 
 /// One `measure` result, valid for its layout pass only.
 #[derive(Clone, Copy)]
@@ -90,7 +90,11 @@ impl FlexBox {
         let pad = self.padding;
         let n = self.children.len();
         if n == 0 {
-            let size = constraints.constrain(Size::new(constraints.fill_w(2.0 * pad), 2.0 * pad));
+            let empty = |len: Length, max: f32| len.resolve(max, 2.0 * pad);
+            let size = constraints.constrain(Size::new(
+                empty(self.width, constraints.max.w),
+                empty(self.height, constraints.max.h),
+            ));
             if place {
                 self.bounds_cache
                     .set(Rect::from_origin_size(constraints.origin, size));
@@ -127,16 +131,21 @@ impl FlexBox {
         let line_cross = self.effective_line_cross_sizes(&line_cross, cross_space);
         let cross_offsets = self.align_content_offsets(&line_cross, cross_space);
 
+        let (main_len, cross_len) = if ax.row {
+            (self.width, self.height)
+        } else {
+            (self.height, self.width)
+        };
+        // The box's own main extent: justify spreads only what it holds.
+        let box_main = main_len
+            .resolve(ax.main(constraints.max), natural_main + 2.0 * pad)
+            .min(ax.main(constraints.max));
         let o = Size::new(constraints.origin.x, constraints.origin.y);
         let (main0, cross0) = (ax.main(o) + pad, ax.cross(o) + pad);
         for (li, indices) in lines.iter().enumerate() {
             let mains = &line_mains[li];
             let used = mains.iter().sum::<f32>() + gaps(self.gap_main, mains.len());
-            let free = if avail_main.is_finite() {
-                avail_main - used
-            } else {
-                0.0
-            };
+            let free = box_main - 2.0 * pad - used;
             let (start, between) = self.justify_offsets(free, mains.len());
             let mut pos = main0 + start;
             for (&ci, &main) in indices.iter().zip(mains) {
@@ -168,12 +177,8 @@ impl FlexBox {
             (Some(o), Some(c)) => o + c,
             _ => 0.0,
         };
-        let main = if ax.main(constraints.max).is_finite() {
-            ax.main(constraints.max)
-        } else {
-            natural_main + 2.0 * pad
-        };
-        let size = constraints.constrain(ax.size(main, total_cross + 2.0 * pad));
+        let cross = cross_len.resolve(ax.cross(constraints.max), total_cross + 2.0 * pad);
+        let size = constraints.constrain(ax.size(box_main, cross));
         if place {
             self.bounds_cache
                 .set(Rect::from_origin_size(constraints.origin, size));
@@ -182,13 +187,23 @@ impl FlexBox {
     }
 
     /// `measure` of child `i`, reusing a result from this pass.
+    ///
+    /// A result measured with a larger `max` is reused when it already fits
+    /// the smaller one: a widget that took `size` given `max` takes `size`
+    /// given anything between them (it hugs its content or fills `max`, and
+    /// a filling widget's `size` is its `max`). Without this, the final
+    /// "main = natural size" measure would differ from the natural one at
+    /// every level and nested boxes would cost 2^depth.
     fn measure_child(&mut self, i: usize, min: Size, max: Size, cx: &mut LayoutCx<'_>) -> Size {
         let pass = cx.pass();
         let cache = &mut self.measured[i].0;
+        let within = |m: &Measured| {
+            m.size.w <= max.w && max.w <= m.max.w && m.size.h <= max.h && max.h <= m.max.h
+        };
         let hit = cache
             .iter()
             .flatten()
-            .find(|m| m.pass == pass && m.min == min && m.max == max);
+            .find(|m| m.pass == pass && m.min == min && within(m));
         if let Some(m) = hit {
             return m.size;
         }
@@ -239,12 +254,20 @@ impl FlexBox {
             if grows && bounded {
                 continue;
             }
-            let natural = ax.main(self.measure_child(
-                ci,
-                Size::ZERO,
-                ax.size(if grows { UNBOUNDED } else { inner_main }, avail_cross),
-                cx,
-            ));
+            // A stack (`column!`/`row!`) gives each item in order what the
+            // earlier ones and the gaps before it left, so a filling item (a
+            // ScrollArea) takes the rest instead of squeezing its siblings.
+            // A plain FlexBox offers every item the whole line and shrinks
+            // them in proportion when they overflow, like CSS.
+            let room = if grows {
+                UNBOUNDED
+            } else if self.stack {
+                (avail_main - fixed_sum - slot as f32 * self.gap_main).max(0.0)
+            } else {
+                inner_main
+            };
+            let natural =
+                ax.main(self.measure_child(ci, Size::ZERO, ax.size(room, avail_cross), cx));
             let item = &self.children[ci];
             let capped = item.max_size.map_or(natural, |mx| natural.min(mx));
             let m = capped.max(item.min_size);

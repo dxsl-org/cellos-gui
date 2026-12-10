@@ -27,7 +27,7 @@ use core::cell::Cell;
 
 use crate::build::IntoNode;
 use crate::event::{Event, EventCx};
-use crate::layout::{Constraints, Rect, Size};
+use crate::layout::{Constraints, Length, Rect, Size};
 use crate::node::ViNode;
 use crate::render_ctx::RenderCtx;
 
@@ -189,11 +189,17 @@ pub struct FlexBox {
     direction: FlexDirection,
     children: Vec<FlexItem>,
     /// Inner padding applied uniformly to all four sides.
-    pub padding: f32,
+    padding: f32,
     /// Gap along the main axis between items within a line.
-    pub gap_main: f32,
+    gap_main: f32,
     /// Gap along the cross axis between lines (only relevant with wrap).
-    pub gap_cross: f32,
+    gap_cross: f32,
+    /// Size along x and y; by default the main axis fills and the cross axis
+    /// hugs the content.
+    width: Length,
+    height: Length,
+    /// Items are sized in order with the room left (`column!`/`row!`).
+    pub(crate) stack: bool,
     /// How free main-axis space is distributed within a line.
     justify: Justify,
     /// Default cross-axis alignment for items within a line.
@@ -222,7 +228,14 @@ impl FlexBox {
     }
 
     fn new(direction: FlexDirection) -> Self {
+        let (width, height) = match direction {
+            FlexDirection::Row => (Length::Fill, Length::Shrink),
+            FlexDirection::Column => (Length::Shrink, Length::Fill),
+        };
         Self {
+            width,
+            height,
+            stack: false,
             direction,
             children: Vec::new(),
             padding: 0.0,
@@ -237,10 +250,19 @@ impl FlexBox {
         }
     }
 
-    /// Set uniform gap between items AND between lines (builder).
-    ///
-    /// Equivalent to `.gap_axes(gap, gap)`. This preserves backward
-    /// compatibility with the previous single `gap` field.
+    /// Width of the box (`Fill`, `Shrink` to the content, or `Fixed`).
+    pub fn width(mut self, width: impl Into<Length>) -> Self {
+        self.width = width.into();
+        self
+    }
+
+    /// Height of the box (`Fill`, `Shrink` to the content, or `Fixed`).
+    pub fn height(mut self, height: impl Into<Length>) -> Self {
+        self.height = height.into();
+        self
+    }
+
+    /// The same gap between items and between lines.
     pub fn gap(mut self, gap: f32) -> Self {
         self.gap_main = gap;
         self.gap_cross = gap;
@@ -287,6 +309,14 @@ impl FlexBox {
     /// Set alignment of multiple lines within the container (builder).
     pub fn align_content(mut self, ac: AlignContent) -> Self {
         self.align_content = ac;
+        self
+    }
+
+    /// Add fixed-size children (`flex_grow = 0.0`), in order.
+    pub fn with_children(mut self, nodes: impl IntoIterator<Item = Box<dyn ViNode>>) -> Self {
+        for node in nodes {
+            self = self.child(node);
+        }
         self
     }
 

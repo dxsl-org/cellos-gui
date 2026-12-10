@@ -38,7 +38,7 @@ impl Ctx<'_> {
                         ".collect()".into(),
                     ],
                 );
-                list("viui::node_widgets::column::Column::new(", &[items], ")")
+                list("ui::column_of(", &[items], ")")
             }
         }
     }
@@ -72,9 +72,10 @@ impl Ctx<'_> {
                 } else {
                     "ui::row!["
                 };
-                for prop in ["padding", "spacing"] {
+                // `.vi` `spacing` is the gap between the stacked children.
+                for (prop, method) in [("padding", "padding"), ("spacing", "gap")] {
                     if let Some(b) = get(prop) {
-                        calls.push(format!(".{prop}({})", f32_arg(b)));
+                        calls.push(format!(".{method}({})", f32_arg(b)));
                     }
                 }
                 stack(mac, &self.children(&elem.children))

@@ -33,7 +33,7 @@ This pane is **Markdown**.\n\n\
 
 fn main() {
     let result = viui_winit::run("viUI counter", (720, 360), || {
-        viui::row![Counter::new(), scroll(markdown(NOTES))].spacing(16.0)
+        viui::row![Counter::new(), scroll(markdown(NOTES))].gap(16.0)
     });
     if let Err(error) = result {
         eprintln!("viui-winit: {error}");

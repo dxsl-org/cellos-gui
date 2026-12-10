@@ -18,9 +18,7 @@ use crate::dirty::DirtyRegion;
 use crate::event::{Event, EventCx, MouseButton};
 use crate::layout::{Constraints, Point, Rect, Size};
 use crate::node::ViNode;
-use crate::node_widgets::{
-    button::Button, column::Column, label::Label, progress_bar::ProgressBar, row::Row,
-};
+use crate::node_widgets::{button::Button, label::Label, progress_bar::ProgressBar};
 use crate::render_ctx::RenderCtx;
 use crate::renderer::TargetRenderer;
 use crate::signal::{Signal, SubscriptionHandle};
@@ -107,7 +105,7 @@ fn fixture(n: usize) -> Fixture {
             }),
             None => Box::new(Button::new("Go", || {})),
         };
-        rows.push(Box::new(Row::new(alloc::vec![
+        rows.push(Box::new(crate::build::row_of(alloc::vec![
             Box::new(Label::new(text.clone())) as Box<dyn ViNode>,
             button,
             Box::new(ProgressBar::new(value.clone())),
@@ -117,7 +115,7 @@ fn fixture(n: usize) -> Fixture {
     }
     let layouts = Rc::new(Cell::new(0));
     let root = Spy {
-        inner: Column::new(rows),
+        inner: crate::build::column_of(rows),
         bounds: Rc::new(Cell::new(Rect::ZERO)),
         layouts: layouts.clone(),
     };

@@ -67,15 +67,15 @@ fn rich_text_and_markdown_take_constants_and_signals_alike() {
 #[test]
 fn column_and_row_take_widgets_and_boxed_nodes_alike() {
     let boxed: Box<dyn ViNode> = Box::new(text("b"));
-    let built = crate::column![text("a"), crate::row![boxed, space(4.0, 4.0)]].spacing(6.0);
-    let by_hand = crate::node_widgets::column::Column::new(alloc::vec![
+    let built = crate::column![text("a"), crate::row![boxed, space(4.0, 4.0)]].gap(6.0);
+    let by_hand = crate::build::column_of(alloc::vec![
         Box::new(text("a")) as Box<dyn ViNode>,
-        Box::new(crate::node_widgets::row::Row::new(alloc::vec![
+        Box::new(crate::build::row_of(alloc::vec![
             Box::new(text("b")) as Box<dyn ViNode>,
             Box::new(space(4.0, 4.0)),
         ])),
     ])
-    .spacing(6.0);
+    .gap(6.0);
     assert_eq!(frame(built), frame(by_hand));
 }
 
