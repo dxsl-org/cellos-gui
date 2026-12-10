@@ -129,7 +129,7 @@ pub(crate) fn paint_words(
             continue;
         };
         let color = span.color.unwrap_or(if span.link.is_some() {
-            cx.theme.reader_link()
+            cx.theme.link()
         } else {
             fallback
         });

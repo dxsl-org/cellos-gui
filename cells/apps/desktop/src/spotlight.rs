@@ -5,7 +5,7 @@ extern crate alloc;
 use alloc::string::String;
 
 use ostd::input::KeySym;
-use viui_cellos::Surface;
+use viui_cellos::{ShellTheme, Surface};
 use viui_text::typography::{FontFace, TextFonts};
 
 use crate::apps::AppRegistry;
@@ -104,7 +104,7 @@ pub fn render(
     fonts: &mut TextFonts,
     registry: &AppRegistry,
     state: &SpotlightState,
-    theme: &dyn ViTheme,
+    theme: &dyn ShellTheme,
     palette: SystemPalette,
 ) {
     let sw = surf.width();

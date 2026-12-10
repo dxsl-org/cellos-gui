@@ -7,18 +7,18 @@ use viui_raster::{Canvas, Radii, RoundRect};
 use viui_text::typography::{FontFace, TextFonts};
 
 pub use viui::canvas::Color;
-pub use viui::surface::components::*;
 pub use viui::surface::{
     draw_icon_centered, fill_rect, fill_round_rect, stroke_round_rect, LineIcon, CONTROL_RADIUS,
     PANEL_RADIUS,
 };
+pub use viui_cellos::chrome::*;
 
 /// Semantic text roles the document parsers stamp on spans. The values are
 /// tags, not paint: [`ink::resolve`] maps them to the painting theme, so a
 /// parsed document re-tints whenever the reader or system palette changes.
 pub mod ink {
     use super::Color;
-    use viui::theme::ViTheme;
+    use viui_cellos::ShellTheme;
 
     /// Secondary text: captions, metadata, image placeholders, quotes.
     pub const MUTED: Color = Color::rgb(166, 173, 200);
@@ -26,7 +26,7 @@ pub mod ink {
     pub const ACCENT: Color = Color::rgb(137, 180, 250);
 
     /// Colour that paints a span tagged `c` under `theme`; other colours pass through.
-    pub fn resolve(theme: &dyn ViTheme, c: Color) -> Color {
+    pub fn resolve(theme: &dyn ShellTheme, c: Color) -> Color {
         if c == ACCENT {
             theme.accent()
         } else if c == MUTED {

@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: MIT
-//! High-level UI Components for PixelTarget applications (Toolbar, SegmentedControl, BreadcrumbBar, PlacesSidebar, ListView, GridView, StatusBar).
+//! Cellos app chrome drawn straight onto a `PixelTarget`: Toolbar,
+//! SegmentedControl, PlacesSidebar, ListView, GridView, StatusBar, ScrollBar,
+//! ProgressIndicator, AddressBar and NavigationButtons.
 //!
-//! All components automatically read geometry, typography, and semantic colors from `ViTheme`.
+//! Every component reads geometry, typography and colours from `ViTheme`.
 
 extern crate alloc;
 use alloc::string::String;
 
-use crate::canvas::Color;
-use crate::surface::{
+use viui::canvas::Color;
+use viui::surface::{
     draw_icon_centered, draw_label, draw_label_aligned, fill_rect, fill_round_rect, stroke_rect,
     stroke_round_rect, LineIcon, CONTROL_RADIUS, PANEL_RADIUS,
 };
-use crate::target::PixelTarget;
-use crate::theme::ViTheme;
+use viui::target::PixelTarget;
+use viui::theme::ViTheme;
 use viui_text::typography::{FontFace, TextFonts};
 
 // ─── 1. Toolbar Component ────────────────────────────────────────────────────
@@ -859,7 +861,7 @@ impl NavigationButtons {
             } else {
                 (theme.surface(), theme.text_secondary())
             };
-            crate::surface::draw_button(
+            viui::surface::draw_button(
                 surf,
                 fonts,
                 btn_x,

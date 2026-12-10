@@ -1396,11 +1396,11 @@ fn measure(
 /// code roles resolve against it; untinted runs take `base`.
 pub fn run_color(run: &TextRun, base: Color, palette: Option<SystemPalette>) -> Color {
     match (run.span.color, palette) {
-        (_, Some(palette)) if run.span.link.is_some() => palette.theme().reader_link(),
+        (_, Some(palette)) if run.span.link.is_some() => palette.theme().link(),
         (Some(c), Some(palette)) if run.span.code => {
             crate::draw::code_ink::CodePalette::for_palette(palette).resolve(c)
         }
-        (Some(c), Some(palette)) => crate::draw::ink::resolve(palette.theme(), c),
+        (Some(c), Some(palette)) => crate::draw::ink::resolve(viui_cellos::shell_theme(palette), c),
         (Some(c), None) => c,
         (None, _) => base,
     }

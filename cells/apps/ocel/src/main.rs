@@ -1221,7 +1221,7 @@ impl OcelViewer {
         let active_scroll = self.tabs[self.active_tab].scroll_y;
         let max_s = self.max_scroll();
         let system = viui::theme::system_palette();
-        let chrome = system.theme();
+        let chrome = viui_cellos::shell_theme(system);
         let is_reader = self.tabs[self.active_tab].doc.is_reader_mode();
         // The reader surface takes the reader palette; every other native
         // document follows the session palette like the chrome around it.
@@ -1230,7 +1230,7 @@ impl OcelViewer {
         } else {
             system
         };
-        let content = content_palette.theme();
+        let content = viui_cellos::shell_theme(content_palette);
         let script_status = self.script_status();
         if document_dirty {
             self.tabs[self.active_tab].browser.layout_dirty = true;
@@ -2715,9 +2715,7 @@ mod main_ux_tests {
         }
 
         let bg = |mode: ReaderThemeMode| {
-            mode.resolved_palette(SystemPalette::Light)
-                .theme()
-                .reader_bg()
+            viui_cellos::shell_theme(mode.resolved_palette(SystemPalette::Light)).reader_bg()
         };
         assert_ne!(bg(ReaderThemeMode::Light), bg(ReaderThemeMode::Dark));
         assert_ne!(bg(ReaderThemeMode::Dark), bg(ReaderThemeMode::Paper));
@@ -2735,7 +2733,7 @@ mod main_ux_tests {
             SystemPalette::Dark,
             SystemPalette::Paper,
         ] {
-            let theme = system.theme();
+            let theme = viui_cellos::shell_theme(system);
             assert_eq!(ink::resolve(theme, ink::ACCENT), theme.accent());
             assert_eq!(ink::resolve(theme, ink::MUTED), theme.reader_subtext());
             assert_eq!(ink::resolve(theme, code_ink::STRING), code_ink::STRING);

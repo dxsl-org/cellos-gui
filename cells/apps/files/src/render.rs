@@ -9,12 +9,12 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use viui::canvas::Color;
-use viui::surface::components::{
+use viui::surface::LineIcon;
+use viui::theme::{self, ViTheme};
+use viui_cellos::chrome::{
     GridItemDef, GridView, ListView, ListViewItemDef, PlacesItemDef, PlacesSidebar,
     SegmentedControl, StatusBar, Toolbar,
 };
-use viui::surface::LineIcon;
-use viui::theme::{self, ViTheme};
 use viui_cellos::Surface;
 use viui_text::typography::{FontFace, TextFonts};
 

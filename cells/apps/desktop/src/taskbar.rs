@@ -4,13 +4,13 @@
 use abi::syscall::service;
 use ostd::service::provider_tid;
 use ostd::syscall::sys_get_time;
-use viui_cellos::Surface;
+use viui_cellos::{ShellTheme, Surface};
 use viui_text::typography::{FontFace, TextFonts};
 
 use crate::apps::AppRegistry;
 use crate::draw::{
     draw_button, draw_icon_centered, draw_label, fill_rect, fill_round_rect, stroke_round_rect,
-    ViTheme, CONTROL_RADIUS,
+    CONTROL_RADIUS,
 };
 
 pub const TASKBAR_HEIGHT: u32 = 36;
@@ -128,7 +128,7 @@ pub fn render(
     fonts: &mut TextFonts,
     registry: &AppRegistry,
     state: &TaskbarState,
-    theme: &dyn ViTheme,
+    theme: &dyn ShellTheme,
 ) {
     let sw = surf.width();
     let sh = surf.height();
@@ -299,7 +299,7 @@ fn render_page_button(
     surf: &mut Surface,
     fonts: &mut TextFonts,
     state: &TaskbarState,
-    theme: &dyn ViTheme,
+    theme: &dyn ShellTheme,
     x: i32,
     text: &str,
 ) {

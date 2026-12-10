@@ -82,65 +82,6 @@ pub trait ViTheme: 'static {
         self.border()
     }
 
-    // ─── Window & Tab Chrome tokens ──────────────────────────────────────────
-
-    /// Background color for the active session tab.
-    fn tab_active_bg(&self) -> Color {
-        self.surface()
-    }
-
-    /// Text/icon color for the active session tab.
-    fn tab_active_fg(&self) -> Color {
-        self.text_primary()
-    }
-
-    /// Background color for an inactive session tab.
-    fn tab_inactive_bg(&self) -> Color {
-        self.bg()
-    }
-
-    /// Text/icon color for an inactive session tab.
-    fn tab_inactive_fg(&self) -> Color {
-        self.text_secondary()
-    }
-
-    /// Border color between tabs and frame header.
-    fn tab_border(&self) -> Color {
-        self.border()
-    }
-
-    /// Hover highlight color for tab close button.
-    fn tab_close_hover(&self) -> Color {
-        self.button_hovered()
-    }
-
-    // ─── Taskbar & Spotlight tokens ─────────────────────────────────────────
-
-    /// Background color for the bottom taskbar.
-    fn taskbar_bg(&self) -> Color {
-        self.surface()
-    }
-
-    /// Foreground (text/icon) color for the bottom taskbar.
-    fn taskbar_fg(&self) -> Color {
-        self.text_primary()
-    }
-
-    /// Border color along the top edge of the taskbar.
-    fn taskbar_border(&self) -> Color {
-        self.border()
-    }
-
-    /// Background color for the Spotlight search HUD window.
-    fn spotlight_bg(&self) -> Color {
-        self.surface()
-    }
-
-    /// Border color around the Spotlight HUD window.
-    fn spotlight_border(&self) -> Color {
-        self.accent()
-    }
-
     // ─── Focus & Status tokens ──────────────────────────────────────────────
 
     /// Focus ring outline color for keyboard navigation.
@@ -168,25 +109,8 @@ pub trait ViTheme: 'static {
         Color::rgb(22, 128, 61)
     }
 
-    // ─── Reader tokens (Ocel / Document viewers) ─────────────────────────────
-
-    /// Background color for document reader mode.
-    fn reader_bg(&self) -> Color {
-        self.bg()
-    }
-
-    /// Primary reading text color.
-    fn reader_text(&self) -> Color {
-        self.text_primary()
-    }
-
-    /// Secondary reading subtext/caption color.
-    fn reader_subtext(&self) -> Color {
-        self.text_secondary()
-    }
-
-    /// Hyperlink color for document reader mode.
-    fn reader_link(&self) -> Color {
+    /// Colour of links in text.
+    fn link(&self) -> Color {
         self.accent()
     }
 }
@@ -235,44 +159,10 @@ impl ViTheme for DarkTheme {
         Color::rgb(80, 130, 240)
     }
 
-    fn tab_active_bg(&self) -> Color {
-        Color::rgb(38, 38, 52)
-    }
-    fn tab_active_fg(&self) -> Color {
-        Color::rgb(245, 245, 250)
-    }
-    fn tab_inactive_bg(&self) -> Color {
-        Color::rgb(22, 22, 30)
-    }
-    fn tab_inactive_fg(&self) -> Color {
-        Color::rgb(150, 155, 170)
-    }
-    fn taskbar_bg(&self) -> Color {
-        Color::rgb(22, 22, 30)
-    }
-    fn taskbar_fg(&self) -> Color {
-        Color::rgb(240, 240, 245)
-    }
-    fn spotlight_bg(&self) -> Color {
-        Color::rgb(28, 28, 38)
-    }
-    fn spotlight_border(&self) -> Color {
-        Color::rgb(80, 130, 240)
-    }
     fn focus_ring(&self) -> Color {
         Color::rgb(80, 130, 240)
     }
-    fn reader_bg(&self) -> Color {
-        Color::rgb(22, 22, 30)
-    }
-    fn reader_text(&self) -> Color {
-        Color::rgb(240, 240, 245)
-    }
-    fn reader_subtext(&self) -> Color {
-        Color::rgb(155, 160, 175)
-    }
-
-    fn reader_link(&self) -> Color {
+    fn link(&self) -> Color {
         Color::rgb(90, 145, 255)
     }
 }
@@ -321,44 +211,10 @@ impl ViTheme for LightTheme {
         Color::rgb(35, 90, 215)
     }
 
-    fn tab_active_bg(&self) -> Color {
-        Color::WHITE
-    }
-    fn tab_active_fg(&self) -> Color {
-        Color::rgb(20, 20, 28)
-    }
-    fn tab_inactive_bg(&self) -> Color {
-        Color::rgb(235, 237, 242)
-    }
-    fn tab_inactive_fg(&self) -> Color {
-        Color::rgb(90, 95, 110)
-    }
-    fn taskbar_bg(&self) -> Color {
-        Color::rgb(240, 242, 246)
-    }
-    fn taskbar_fg(&self) -> Color {
-        Color::rgb(20, 20, 28)
-    }
-    fn spotlight_bg(&self) -> Color {
-        Color::WHITE
-    }
-    fn spotlight_border(&self) -> Color {
-        Color::rgb(35, 90, 215)
-    }
     fn focus_ring(&self) -> Color {
         Color::rgb(35, 90, 215)
     }
-    fn reader_bg(&self) -> Color {
-        Color::WHITE
-    }
-    fn reader_text(&self) -> Color {
-        Color::rgb(20, 20, 28)
-    }
-    fn reader_subtext(&self) -> Color {
-        Color::rgb(95, 100, 115)
-    }
-
-    fn reader_link(&self) -> Color {
+    fn link(&self) -> Color {
         Color::rgb(30, 80, 200)
     }
 }
@@ -558,33 +414,6 @@ impl ViTheme for PaperTheme {
         Color::rgb(156, 91, 40)
     }
 
-    fn tab_active_bg(&self) -> Color {
-        Color::rgb(250, 248, 243)
-    }
-    fn tab_active_fg(&self) -> Color {
-        Color::rgb(43, 43, 42)
-    }
-    fn tab_inactive_bg(&self) -> Color {
-        Color::rgb(232, 228, 218)
-    }
-    fn tab_inactive_fg(&self) -> Color {
-        Color::rgb(96, 94, 90)
-    }
-
-    fn taskbar_bg(&self) -> Color {
-        Color::rgb(236, 232, 223)
-    }
-    fn taskbar_fg(&self) -> Color {
-        Color::rgb(43, 43, 42)
-    }
-
-    fn spotlight_bg(&self) -> Color {
-        Color::rgb(250, 248, 243)
-    }
-    fn spotlight_border(&self) -> Color {
-        Color::rgb(156, 91, 40)
-    }
-
     fn focus_ring(&self) -> Color {
         Color::rgb(156, 91, 40)
     }
@@ -599,17 +428,7 @@ impl ViTheme for PaperTheme {
         Color::rgb(185, 28, 28)
     }
 
-    fn reader_bg(&self) -> Color {
-        Color::rgb(246, 243, 235)
-    }
-    fn reader_text(&self) -> Color {
-        Color::rgb(43, 43, 42)
-    }
-    fn reader_subtext(&self) -> Color {
-        Color::rgb(96, 94, 90)
-    }
-
-    fn reader_link(&self) -> Color {
+    fn link(&self) -> Color {
         Color::rgb(140, 75, 25)
     }
 }
@@ -660,61 +479,6 @@ impl SystemPalette {
     }
 }
 
-/// Create a boxed ViTheme instance for the given system palette mode.
-pub fn theme_for_palette(palette: SystemPalette) -> alloc::boxed::Box<dyn ViTheme> {
-    match palette {
-        SystemPalette::Light => alloc::boxed::Box::new(LightTheme),
-        SystemPalette::Dark => alloc::boxed::Box::new(DarkTheme),
-        SystemPalette::Paper => alloc::boxed::Box::new(PaperTheme),
-    }
-}
-
-/// Production system theme preference and revision state.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ThemePreferenceState {
-    pub palette: SystemPalette,
-    pub revision: u32,
-}
-
-impl Default for ThemePreferenceState {
-    fn default() -> Self {
-        Self {
-            palette: SystemPalette::Light, // Default system appearance is Light
-            revision: 1,
-        }
-    }
-}
-
-impl ThemePreferenceState {
-    pub const fn new(palette: SystemPalette, revision: u32) -> Self {
-        Self { palette, revision }
-    }
-
-    /// Apply an incoming theme update if its revision is strictly greater than current.
-    /// Returns true if applied, false if rejected as stale or duplicate.
-    pub fn apply_update(&mut self, new_palette: SystemPalette, new_revision: u32) -> bool {
-        if new_revision > self.revision {
-            self.palette = new_palette;
-            self.revision = new_revision;
-            true
-        } else {
-            false
-        }
-    }
-
-    /// Update from a raw u8 mode (e.g. from IPC or config storage).
-    /// Malformed or unknown mode falls back to documented default Light.
-    pub fn update_from_raw(&mut self, raw_mode: u8, new_revision: u32) -> bool {
-        let palette = SystemPalette::from_u8(raw_mode);
-        self.apply_update(palette, new_revision)
-    }
-
-    /// Get a boxed ViTheme instance for the active palette.
-    pub fn create_theme(&self) -> alloc::boxed::Box<dyn ViTheme> {
-        theme_for_palette(self.palette)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     extern crate std;
@@ -744,10 +508,10 @@ mod tests {
 
     #[test]
     fn test_wcag_contrast_ratios_across_all_palettes() {
-        let themes: [(&str, alloc::boxed::Box<dyn ViTheme>); 3] = [
-            ("Light", theme_for_palette(SystemPalette::Light)),
-            ("Dark", theme_for_palette(SystemPalette::Dark)),
-            ("Paper", theme_for_palette(SystemPalette::Paper)),
+        let themes = [
+            ("Light", SystemPalette::Light.theme()),
+            ("Dark", SystemPalette::Dark.theme()),
+            ("Paper", SystemPalette::Paper.theme()),
         ];
 
         for (name, theme) in &themes {
@@ -772,47 +536,11 @@ mod tests {
                 "{name} theme text_secondary on surface contrast {sec_surface_contrast:.2} < 4.5"
             );
 
-            // Reader text on Reader background
-            let reader_contrast = contrast_ratio(theme.reader_text(), theme.reader_bg());
+            // Links on Background (strictly >= 5.0:1)
+            let link_contrast = contrast_ratio(theme.link(), theme.bg());
             assert!(
-                reader_contrast >= 4.5,
-                "{name} theme reader text contrast {reader_contrast:.2} < 4.5"
-            );
-
-            // Reader subtext on Reader background
-            let reader_sub_contrast = contrast_ratio(theme.reader_subtext(), theme.reader_bg());
-            assert!(
-                reader_sub_contrast >= 4.5,
-                "{name} theme reader subtext contrast {reader_sub_contrast:.2} < 4.5"
-            );
-
-            // Reader hyperlink on Reader background (strictly >= 5.0:1)
-            let reader_link_contrast = contrast_ratio(theme.reader_link(), theme.reader_bg());
-            assert!(
-                reader_link_contrast >= 5.0,
-                "{name} theme reader link contrast {reader_link_contrast:.2} < 5.0"
-            );
-
-            // Active Tab text on Active Tab background
-            let tab_active_contrast = contrast_ratio(theme.tab_active_fg(), theme.tab_active_bg());
-            assert!(
-                tab_active_contrast >= 4.5,
-                "{name} theme active tab contrast {tab_active_contrast:.2} < 4.5"
-            );
-
-            // Inactive Tab text on Inactive Tab background
-            let tab_inactive_contrast =
-                contrast_ratio(theme.tab_inactive_fg(), theme.tab_inactive_bg());
-            assert!(
-                tab_inactive_contrast >= 4.5,
-                "{name} theme inactive tab contrast {tab_inactive_contrast:.2} < 4.5"
-            );
-
-            // Taskbar text on Taskbar background
-            let taskbar_contrast = contrast_ratio(theme.taskbar_fg(), theme.taskbar_bg());
-            assert!(
-                taskbar_contrast >= 4.5,
-                "{name} theme taskbar contrast {taskbar_contrast:.2} < 4.5"
+                link_contrast >= 5.0,
+                "{name} theme link contrast {link_contrast:.2} < 5.0"
             );
 
             // Success status colour on Surface (non-text UI element, >= 3:1)
@@ -838,33 +566,5 @@ mod tests {
         assert_ne!(light.bg(), dark.bg());
         assert_ne!(light.bg(), paper.bg());
         assert_ne!(dark.bg(), paper.bg());
-    }
-
-    #[test]
-    fn test_theme_preference_precedence_and_revision() {
-        let mut state = ThemePreferenceState::default();
-        // Documented default is Light at revision 1
-        assert_eq!(state.palette, SystemPalette::Light);
-        assert_eq!(state.revision, 1);
-
-        // Apply forward update to Paper
-        assert!(state.apply_update(SystemPalette::Paper, 2));
-        assert_eq!(state.palette, SystemPalette::Paper);
-        assert_eq!(state.revision, 2);
-
-        // Reject stale / duplicate revision
-        assert!(!state.apply_update(SystemPalette::Dark, 2));
-        assert_eq!(state.palette, SystemPalette::Paper);
-        assert_eq!(state.revision, 2);
-
-        // Reject older revision
-        assert!(!state.apply_update(SystemPalette::Dark, 1));
-        assert_eq!(state.palette, SystemPalette::Paper);
-        assert_eq!(state.revision, 2);
-
-        // Raw corrupt update falls back to Light
-        assert!(state.update_from_raw(255, 3));
-        assert_eq!(state.palette, SystemPalette::Light);
-        assert_eq!(state.revision, 3);
     }
 }

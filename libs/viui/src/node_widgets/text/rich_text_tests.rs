@@ -49,8 +49,8 @@ fn unstyled_spans_resolve_colours_from_the_theme() {
         assert_eq!(text_color(&buf, "plain"), Some(theme.text_primary()));
         assert_eq!(text_color(&buf, "code"), Some(theme.text_primary()));
         assert_eq!(fills(&buf)[0].1, theme.button_normal());
-        assert_eq!(text_color(&buf, "link"), Some(theme.reader_link()));
-        assert_eq!(lines(&buf), [theme.reader_link()]);
+        assert_eq!(text_color(&buf, "link"), Some(theme.link()));
+        assert_eq!(lines(&buf), [theme.link()]);
 
         let red = Color::rgb(200, 0, 0);
         let mut view = RichText::new(vec![TextSpan::plain("plain")]).color(red);

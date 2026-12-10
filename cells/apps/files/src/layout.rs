@@ -2,7 +2,7 @@
 //! Window geometry shared by rendering and mouse hit-testing, so a click always lands on
 //! what was drawn: toolbar controls, the one or two listing panes, and entries in them.
 
-use viui::surface::components::{GridView, ListView, SegmentedControl};
+use viui_cellos::chrome::{GridView, ListView, SegmentedControl};
 
 use crate::model::ViewMode;
 use crate::split::ActivePane;

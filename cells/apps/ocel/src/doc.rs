@@ -892,7 +892,7 @@ impl Document {
             web.render(fonts, surf, (view_x, view_y, view_w, view_h), scroll_y);
             return;
         }
-        let theme = palette.theme();
+        let theme = viui_cellos::shell_theme(palette);
         let code = CodePalette::for_palette(palette);
         let text_color = theme.reader_text();
         let clip = (
@@ -2302,7 +2302,7 @@ mod reader_mono_tests {
 
         // Light reader mode under a Dark session: the reader palette wins.
         let palette = ReaderThemeMode::Light.resolved_palette(SystemPalette::Dark);
-        let theme = palette.theme();
+        let theme = viui_cellos::shell_theme(palette);
         let runs: Vec<&TextRun> = doc
             .layout_boxes
             .iter()
@@ -2315,7 +2315,7 @@ mod reader_mono_tests {
             assert_eq!(code_backdrop(run, CodePalette::for_palette(palette)), None);
             assert_eq!(
                 run_color(run, theme.reader_text(), Some(palette)),
-                SystemPalette::Light.theme().reader_text()
+                viui_cellos::shell_theme(SystemPalette::Light).reader_text()
             );
         }
     }

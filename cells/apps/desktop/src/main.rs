@@ -21,8 +21,8 @@ use ostd::syscall::{
     sys_get_resolution, sys_get_time, sys_spawn_from_path, sys_spawn_from_path_raw, sys_yield,
     SyscallResult,
 };
-use viui::theme::{ThemePreferenceState, ViTheme};
 use viui_cellos::Surface;
+use viui_cellos::{ShellTheme, ThemePreferenceState};
 use viui_text::typography::TextFonts;
 
 use crate::apps::AppRegistry;
@@ -83,7 +83,7 @@ fn cell_main() {
 
     // The desktop owns the system appearance; the compositor paints its chrome to match.
     let mut theme_pref = ThemePreferenceState::default();
-    let mut theme = theme_pref.create_theme();
+    let mut theme = theme_pref.theme();
     announce_appearance(&tb_surf, theme_pref);
 
     // 4. Create Spotlight Search Surface (Centered)
@@ -109,7 +109,7 @@ fn cell_main() {
 
     // 7. Initial Paint
     tb_state.update_daemons();
-    taskbar::render(&mut tb_surf, &mut fonts, &registry, &tb_state, &*theme);
+    taskbar::render(&mut tb_surf, &mut fonts, &registry, &tb_state, theme);
 
     let mut last_tick = sys_get_time();
     let mut cursor_x = 0i32;
@@ -332,7 +332,7 @@ fn cell_main() {
 
         // Re-paint damaged components
         if need_tb_render {
-            taskbar::render(&mut tb_surf, &mut fonts, &registry, &tb_state, &*theme);
+            taskbar::render(&mut tb_surf, &mut fonts, &registry, &tb_state, theme);
         }
         if need_sp_render && sp_state.is_open {
             spotlight::render(
@@ -340,7 +340,7 @@ fn cell_main() {
                 &mut fonts,
                 &registry,
                 &sp_state,
-                &*theme,
+                theme,
                 theme_pref.palette,
             );
         }
@@ -357,10 +357,7 @@ fn advance_theme(pref: &mut ThemePreferenceState) -> bool {
 
 /// Spotlight's Appearance action: advance the palette, tell the compositor and hand back the
 /// theme the desktop paints with from now on.
-fn cycle_theme(
-    tb_surf: &ViSurface,
-    pref: &mut ThemePreferenceState,
-) -> alloc::boxed::Box<dyn ViTheme> {
+fn cycle_theme(tb_surf: &ViSurface, pref: &mut ThemePreferenceState) -> &'static dyn ShellTheme {
     if advance_theme(pref) {
         ostd::io::print("[desktop] Appearance: ");
         ostd::io::println(pref.palette.name());
@@ -368,7 +365,7 @@ fn cycle_theme(
     } else {
         ostd::io::println("[desktop] Appearance: revision exhausted, palette unchanged");
     }
-    pref.create_theme()
+    pref.theme()
 }
 
 /// Tell the compositor which palette the desktop's chrome uses (honoured for Panel surfaces).

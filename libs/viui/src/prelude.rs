@@ -17,7 +17,7 @@ pub use crate::node_widgets::text::TextSpan;
 pub use crate::render_ctx::RenderCtx;
 pub use crate::signal::{Computed, Signal};
 pub use crate::theme::{
-    theme_for_palette, DarkTheme, KioskTheme, LightTheme, PaperTheme, RobotTheme, SystemPalette,
-    ThemePreferenceState, ViTheme, DARK_THEME, LIGHT_THEME, PAPER_THEME,
+    DarkTheme, KioskTheme, LightTheme, PaperTheme, RobotTheme, SystemPalette, ViTheme, DARK_THEME,
+    LIGHT_THEME, PAPER_THEME,
 };
 pub use crate::value::Value;

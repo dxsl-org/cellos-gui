@@ -1101,6 +1101,7 @@ dependencies = [
  "display-proto",
  "ostd",
  "viui",
+ "viui-text",
  "wire",
 ]
 
