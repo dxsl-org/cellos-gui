@@ -33,6 +33,7 @@ const THUMB_MIN_H: f32 = 24.0;
 /// both light and dark surfaces without competing with content.
 const THUMB_ALPHA: u8 = 140;
 
+/// Vertical scroll container: lays `child` out at unbounded height, clips it to its bounds and draws a scrollbar.
 pub struct ScrollArea {
     child: Box<dyn Node>,
     /// Current vertical scroll offset in pixels (top of visible window).
@@ -47,6 +48,7 @@ pub struct ScrollArea {
 }
 
 impl ScrollArea {
+    /// A scroll area around `child`, scrolled to the top.
     pub fn new(child: impl crate::build::IntoNode) -> Self {
         Self {
             child: child.into_node(),

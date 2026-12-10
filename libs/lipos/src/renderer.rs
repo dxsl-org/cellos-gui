@@ -61,6 +61,7 @@ pub struct TargetRenderer<T: PixelTarget> {
 pub type SharedTarget<T> = Rc<RefCell<T>>;
 
 impl<T: PixelTarget> TargetRenderer<T> {
+    /// Create a renderer that takes sole ownership of `target`.
     pub fn new(target: T) -> Self {
         Self::from_shared(Rc::new(RefCell::new(target)))
     }

@@ -52,6 +52,7 @@ pub use crate::{column, row};
 
 /// Anything that can sit in a container: every widget, or an already boxed one.
 pub trait IntoNode {
+    /// Box `self` as a type-erased node.
     fn into_node(self) -> Box<dyn Node>;
 }
 
@@ -77,6 +78,7 @@ pub fn button(label: impl Into<String>) -> Button {
     Button::new(label, || {})
 }
 
+/// A checkbox that toggles `checked` on click.
 pub fn checkbox(checked: impl Into<Value<bool>>) -> Checkbox {
     Checkbox::new(checked)
 }
@@ -91,6 +93,7 @@ pub fn progress(value: impl Into<Value<f32>>) -> ProgressBar {
     ProgressBar::new(value)
 }
 
+/// A single-line text input editing `text`.
 pub fn text_edit(text: impl Into<Value<String>>) -> TextEdit {
     TextEdit::new(text)
 }
@@ -110,6 +113,7 @@ pub fn space(width: f32, height: f32) -> Space {
     Space::new(width, height)
 }
 
+/// A tinted panel around `child`.
 pub fn card(child: impl IntoNode) -> Card {
     Card::new(child.into_node())
 }

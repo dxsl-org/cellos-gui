@@ -40,6 +40,7 @@ impl Slider {
         self
     }
 
+    /// A slider filling its width, bound to `value` in `[0.0, 1.0]`.
     pub fn new(value: impl Into<Value<f32>>) -> Self {
         Self {
             value: value.into(),

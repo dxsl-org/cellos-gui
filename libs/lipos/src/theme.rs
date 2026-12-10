@@ -9,40 +9,58 @@ pub use system::{serial as system_serial, set_system, system, system_palette};
 
 // ─── Theme trait ───────────────────────────────────────────────────────────
 
+/// Design tokens (colours, spacing, font sizes) that widgets read through `cx.theme`.
 pub trait Theme: 'static {
     // Surface colours
+    /// Window background.
     fn bg(&self) -> Color;
+    /// Card and panel background.
     fn surface(&self) -> Color; // card / panel background
+    /// Borders and dividers.
     fn border(&self) -> Color;
 
     // Text colours
+    /// Main text.
     fn text_primary(&self) -> Color;
+    /// Secondary, de-emphasised text.
     fn text_secondary(&self) -> Color;
 
     // Interactive colours
+    /// Accent for highlights and selection.
     fn accent(&self) -> Color;
+    /// Button fill at rest.
     fn button_normal(&self) -> Color;
+    /// Button fill under the pointer.
     fn button_hovered(&self) -> Color;
+    /// Button fill while pressed.
     fn button_pressed(&self) -> Color;
+    /// Text input background.
     fn input_bg(&self) -> Color;
+    /// Text input background while focused.
     fn input_focused_bg(&self) -> Color;
+    /// Text input border while focused.
     fn input_focused_border(&self) -> Color;
 
     // Spacing
+    /// Small padding in pixels.
     fn padding_sm(&self) -> f32 {
         4.0
     }
+    /// Medium padding in pixels.
     fn padding_md(&self) -> f32 {
         8.0
     }
+    /// Large padding in pixels.
     fn padding_lg(&self) -> f32 {
         16.0
     }
 
     // Font sizes (px). 0 inherits the GUI FontContext size (Inter 16px by default).
+    /// Body font size in pixels; 0 inherits the font context size.
     fn font_size_body(&self) -> u16 {
         0
     }
+    /// Heading font size in pixels; 0 inherits the font context size.
     fn font_size_heading(&self) -> u16 {
         0
     }
@@ -117,6 +135,7 @@ pub trait Theme: 'static {
 
 // ─── DarkTheme ───────────────────────────────────────────────────────────────
 
+/// Dark theme with a blue accent.
 pub struct DarkTheme;
 
 impl Theme for DarkTheme {
@@ -169,6 +188,7 @@ impl Theme for DarkTheme {
 
 // ─── LightTheme ──────────────────────────────────────────────────────────────
 
+/// Light theme on a near-white background.
 pub struct LightTheme;
 
 impl Theme for LightTheme {
@@ -223,6 +243,7 @@ impl Theme for LightTheme {
 //
 // High contrast, large touch targets (≥44×44px), minimum font size 16px.
 
+/// High-contrast kiosk theme with large touch targets.
 pub struct KioskTheme;
 
 impl Theme for KioskTheme {
@@ -299,6 +320,7 @@ impl Theme for KioskTheme {
 // Industrial dark theme for embedded robot dashboards.
 // Designed for low-ambient-light environments with blue accent.
 
+/// Industrial dark theme for low-light robot dashboards.
 pub struct RobotTheme;
 
 impl Theme for RobotTheme {
@@ -444,12 +466,16 @@ pub static PAPER_THEME: PaperTheme = PaperTheme;
 #[non_exhaustive]
 pub enum SystemPalette {
     #[default]
+    /// Light background, dark text.
     Light = 0,
+    /// Dark background, light text.
     Dark = 1,
+    /// Paper-like theme.
     Paper = 2,
 }
 
 impl SystemPalette {
+    /// Palette for a stored byte; unknown values map to `Light`.
     pub const fn from_u8(v: u8) -> Self {
         match v {
             1 => Self::Dark,
@@ -458,6 +484,7 @@ impl SystemPalette {
         }
     }
 
+    /// Stable byte encoding, inverse of `from_u8`.
     pub const fn as_u8(self) -> u8 {
         self as u8
     }
@@ -471,6 +498,7 @@ impl SystemPalette {
         }
     }
 
+    /// Human-readable name.
     pub const fn name(self) -> &'static str {
         match self {
             Self::Light => "Light",

@@ -29,6 +29,7 @@ pub struct TouchArea {
 }
 
 impl TouchArea {
+    /// A gesture layer around `child` with no tap or drag handler.
     pub fn new(child: impl crate::build::IntoNode) -> Self {
         Self {
             child: child.into_node(),

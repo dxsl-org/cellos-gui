@@ -76,6 +76,7 @@ impl LineChart {
         self
     }
 
+    /// Whether horizontal grid lines are drawn (default on).
     pub fn grid(mut self, enabled: bool) -> Self {
         self.grid_lines = enabled;
         self
@@ -239,6 +240,12 @@ fn format_f32_label(v: f32) -> String {
     }
 }
 
+impl Default for LineChart {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     extern crate alloc;
@@ -265,11 +272,5 @@ mod tests {
             assert_eq!(l[5..7], [theme.border(); 2]);
             assert_eq!(l[7..], [theme.accent(), red]);
         }
-    }
-}
-
-impl Default for LineChart {
-    fn default() -> Self {
-        Self::new()
     }
 }

@@ -30,9 +30,13 @@ const STRIPE_INSET: f32 = 4.0;
 #[derive(Clone)]
 #[non_exhaustive]
 pub enum ToastKind {
+    /// Neutral information; `badge_attention` stripe.
     Info,
+    /// Completed action; `badge_success` stripe.
     Success,
+    /// Needs attention; `badge_dirty` stripe.
     Warning,
+    /// Failure; `badge_error` stripe.
     Error,
 }
 
@@ -41,7 +45,9 @@ pub enum ToastKind {
 /// Parameters for a transient toast notification.
 #[derive(Clone)]
 pub struct ToastConfig {
+    /// Text shown in the toast.
     pub message: String,
+    /// Severity, selecting the stripe colour.
     pub kind: ToastKind,
     /// Auto-dismiss after this many milliseconds. `0` = manual dismiss only.
     pub duration_ms: u32,

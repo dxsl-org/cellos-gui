@@ -35,6 +35,7 @@ pub struct Checkbox {
 }
 
 impl Checkbox {
+    /// An unlabelled checkbox bound to `checked`, with no toggle callback.
     pub fn new(checked: impl Into<Value<bool>>) -> Self {
         Self {
             checked: checked.into(),

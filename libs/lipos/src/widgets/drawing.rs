@@ -20,6 +20,7 @@ type Handler = Box<dyn FnMut(&Event, Rect, &EventCx<'_>) -> bool>;
 /// Subscribes a repaint callback to one signal the drawing reads.
 type Trigger = Box<dyn Fn(Box<dyn Fn()>) -> SubscriptionHandle>;
 
+/// Widget whose content is painted by an app callback into its bounds.
 pub struct Drawing {
     paint: Paint,
     on_event: Option<Handler>,
@@ -30,6 +31,7 @@ pub struct Drawing {
 }
 
 impl Drawing {
+    /// A drawing filling both axes, painted by `paint` with the context and its screen-space bounds.
     pub fn new(paint: impl Fn(&mut RenderCtx<'_>, Rect) + 'static) -> Self {
         Self {
             paint: Box::new(paint),

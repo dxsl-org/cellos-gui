@@ -18,6 +18,7 @@ pub fn sync() {
     );
 }
 
+/// The Lipos palette for a compositor chrome palette; every variant maps one to one.
 pub const fn from_appearance(palette: AppearancePalette) -> SystemPalette {
     match palette {
         AppearancePalette::Light => SystemPalette::Light,

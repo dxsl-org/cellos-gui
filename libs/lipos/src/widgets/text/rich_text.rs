@@ -74,6 +74,7 @@ pub struct RichText {
 }
 
 impl RichText {
+    /// Wrapped text of `spans` with 4 px line spacing and no link handler.
     pub fn new(spans: impl Into<Value<Vec<TextSpan>>>) -> Self {
         Self {
             spans: spans.into(),
@@ -95,6 +96,7 @@ impl RichText {
         self
     }
 
+    /// Colour of spans without their own, replacing the theme's `text_primary`.
     pub fn color(mut self, color: Color) -> Self {
         self.color = Some(color);
         self

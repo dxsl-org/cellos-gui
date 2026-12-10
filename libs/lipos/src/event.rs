@@ -12,8 +12,11 @@ use crate::widgets::toast::ToastConfig;
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum MouseButton {
+    /// Primary (usually left) button.
     Left,
+    /// Secondary (usually right) button.
     Right,
+    /// Middle button or wheel click.
     Middle,
 }
 
@@ -27,19 +30,33 @@ pub enum KeyCode {
     Char(char),
     /// The space bar.
     Space,
+    /// Backspace: deletes before the cursor.
     Backspace,
+    /// Delete: deletes after the cursor.
     Delete,
+    /// Enter or Return.
     Enter,
+    /// Tab.
     Tab,
+    /// Escape.
     Escape,
+    /// Left arrow.
     Left,
+    /// Right arrow.
     Right,
+    /// Up arrow.
     Up,
+    /// Down arrow.
     Down,
+    /// Home.
     Home,
+    /// End.
     End,
+    /// Page Up.
     PageUp,
+    /// Page Down.
     PageDown,
+    /// Function key by number: `F(1)` is F1.
     F(u8),
 }
 
@@ -79,55 +96,79 @@ impl Modifiers {
 #[non_exhaustive]
 pub enum Event {
     // BottomUp — dispatched by hit-testing, bubbles from leaf to root
+    /// Pointer moved.
     MouseMove {
+        /// New pointer position, screen-space pixels.
         pos: Point,
     },
+    /// Mouse button pressed.
     MousePress {
+        /// Pointer position, screen-space pixels.
         pos: Point,
+        /// Button pressed.
         button: MouseButton,
     },
     /// Also dispatched globally (GlobalRelease strategy) to clear PRESSED state.
     MouseRelease {
+        /// Pointer position, screen-space pixels.
         pos: Point,
+        /// Button released.
         button: MouseButton,
     },
     /// Wheel or touchpad scroll, in lines; positive `delta_y` scrolls up
     /// (content moves down), positive `delta_x` scrolls left.
     Scroll {
+        /// Pointer position, screen-space pixels.
         pos: Point,
+        /// Horizontal scroll in lines; positive scrolls left.
         delta_x: f32,
+        /// Vertical scroll in lines; positive scrolls up.
         delta_y: f32,
     },
 
     // Touch — same BottomUp routing as mouse. `finger_id` disambiguates contacts.
     /// First contact of a new touch (maps to MousePress for non-touch widgets).
     TouchBegin {
+        /// Contact position, screen-space pixels.
         pos: Point,
+        /// Identifier of this contact, stable until its `TouchEnd`.
         finger_id: u32,
     },
     /// Contact moved while touching (maps to MouseMove for non-touch widgets).
     TouchMove {
+        /// Contact position, screen-space pixels.
         pos: Point,
+        /// Identifier of the moving contact.
         finger_id: u32,
     },
     /// Contact lifted (maps to MouseRelease for non-touch widgets).
     TouchEnd {
+        /// Last contact position, screen-space pixels.
         pos: Point,
+        /// Identifier of the lifted contact.
         finger_id: u32,
     },
 
     // Direct — dispatched only to the focused widget
+    /// Key pressed; sent to the focused widget.
     KeyPress {
+        /// Key pressed.
         key: KeyCode,
+        /// Modifiers held at the press.
         modifiers: Modifiers,
     },
+    /// Key released; sent to the focused widget.
     KeyRelease {
+        /// Key released.
         key: KeyCode,
     },
+    /// Text input of one character; sent to the focused widget.
     Char(char),
 
     // Lifecycle events (Direct, fired on focus change)
+    /// The widget gained keyboard focus.
     Focus,
+    /// The widget lost keyboard focus.
     Blur,
 }
 

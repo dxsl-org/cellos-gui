@@ -25,6 +25,7 @@ pub struct Button {
 }
 
 impl Button {
+    /// A button showing `label` that calls `on_click` on each completed click.
     pub fn new(label: impl Into<String>, on_click: impl Fn() + 'static) -> Self {
         Self {
             label: label.into(),

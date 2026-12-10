@@ -11,6 +11,8 @@
 //! Layout is in physical pixels. [`run`] sizes the default font from the
 //! window's DPI scale, and again when the scale changes.
 
+#![warn(missing_docs)]
+
 mod app;
 mod error;
 mod input;

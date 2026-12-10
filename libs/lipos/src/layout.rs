@@ -8,30 +8,41 @@ pub use crate::layout_cx::LayoutCx;
 
 // ─── Geometry ────────────────────────────────────────────────────────────────
 
+/// Width and height in pixels.
 #[derive(Copy, Clone, Default, PartialEq, Debug)]
 pub struct Size {
+    /// Width in pixels.
     pub w: f32,
+    /// Height in pixels.
     pub h: f32,
 }
 
 impl Size {
+    /// Zero width and height.
     pub const ZERO: Self = Self { w: 0.0, h: 0.0 };
+    /// Size of `w` by `h` pixels.
     pub const fn new(w: f32, h: f32) -> Self {
         Self { w, h }
     }
 }
 
+/// Position in screen-space pixels; `y` grows downward.
 #[derive(Copy, Clone, Default, PartialEq, Debug)]
 pub struct Point {
+    /// Horizontal coordinate in pixels.
     pub x: f32,
+    /// Vertical coordinate in pixels, growing downward.
     pub y: f32,
 }
 
 impl Point {
+    /// The origin `(0, 0)`.
     pub const ZERO: Self = Self { x: 0.0, y: 0.0 };
+    /// Point at `(x, y)`.
     pub const fn new(x: f32, y: f32) -> Self {
         Self { x, y }
     }
+    /// The same point moved by `(dx, dy)`.
     pub fn offset(self, dx: f32, dy: f32) -> Self {
         Self {
             x: self.x + dx,
@@ -43,22 +54,29 @@ impl Point {
 /// Axis-aligned rectangle with float coordinates for layout precision.
 #[derive(Copy, Clone, Default, PartialEq, Debug)]
 pub struct Rect {
+    /// Left edge in pixels.
     pub x: f32,
+    /// Top edge in pixels.
     pub y: f32,
+    /// Width in pixels.
     pub w: f32,
+    /// Height in pixels.
     pub h: f32,
 }
 
 impl Rect {
+    /// Empty rect at the origin.
     pub const ZERO: Self = Self {
         x: 0.0,
         y: 0.0,
         w: 0.0,
         h: 0.0,
     };
+    /// Rect with top-left `(x, y)` and size `w` by `h`.
     pub const fn new(x: f32, y: f32, w: f32, h: f32) -> Self {
         Self { x, y, w, h }
     }
+    /// Rect with top-left `origin` and the given `size`.
     pub fn from_origin_size(origin: Point, size: Size) -> Self {
         Self {
             x: origin.x,
@@ -67,12 +85,14 @@ impl Rect {
             h: size.h,
         }
     }
+    /// Top-left corner.
     pub fn origin(self) -> Point {
         Point {
             x: self.x,
             y: self.y,
         }
     }
+    /// Width and height.
     pub fn size(self) -> Size {
         Size {
             w: self.w,
@@ -89,10 +109,12 @@ impl Rect {
         }
     }
 
+    /// Whether `p` lies inside; left/top edges are inclusive, right/bottom exclusive.
     pub fn contains(self, p: Point) -> bool {
         p.x >= self.x && p.x < self.x + self.w && p.y >= self.y && p.y < self.y + self.h
     }
 
+    /// Whether the rects overlap with positive area; touching edges do not count.
     pub fn intersects(self, other: Rect) -> bool {
         self.x < other.x + other.w
             && self.x + self.w > other.x
@@ -129,14 +151,6 @@ impl Rect {
             y,
             w: (x2 - x).max(0.0),
             h: (y2 - y).max(0.0),
-        }
-    }
-
-    pub fn translate(self, dx: f32, dy: f32) -> Rect {
-        Rect {
-            x: self.x + dx,
-            y: self.y + dy,
-            ..self
         }
     }
 
@@ -207,11 +221,14 @@ pub const UNBOUNDED: f32 = f32::INFINITY;
 pub struct Constraints {
     /// Screen-space top-left corner for this widget's slot.
     pub origin: Point,
+    /// Smallest size the widget may take.
     pub min: Size,
+    /// Largest size the widget may take; [`UNBOUNDED`] on an axis means no limit.
     pub max: Size,
 }
 
 impl Constraints {
+    /// Constraints at `origin` with zero minimum and the given `max`.
     pub fn new(origin: Point, max: Size) -> Self {
         Self {
             origin,
@@ -220,6 +237,7 @@ impl Constraints {
         }
     }
 
+    /// Constraints for the root widget: the whole `screen`, anchored at `(0, 0)`.
     pub fn root(screen: Size) -> Self {
         Self {
             origin: Point::ZERO,
@@ -276,21 +294,28 @@ impl Constraints {
 
 // ─── Padding / Axis ──────────────────────────────────────────────────────────
 
+/// Inner spacing on each side, in pixels.
 #[derive(Copy, Clone, Default, Debug)]
 pub struct Padding {
+    /// Space above the content.
     pub top: f32,
+    /// Space right of the content.
     pub right: f32,
+    /// Space below the content.
     pub bottom: f32,
+    /// Space left of the content.
     pub left: f32,
 }
 
 impl Padding {
+    /// No padding.
     pub const ZERO: Self = Self {
         top: 0.0,
         right: 0.0,
         bottom: 0.0,
         left: 0.0,
     };
+    /// The same padding `v` on all four sides.
     pub fn all(v: f32) -> Self {
         Self {
             top: v,
@@ -299,17 +324,22 @@ impl Padding {
             left: v,
         }
     }
+    /// Horizontal total: `left + right`.
     pub fn h_total(self) -> f32 {
         self.left + self.right
     }
+    /// Vertical total: `top + bottom`.
     pub fn v_total(self) -> f32 {
         self.top + self.bottom
     }
 }
 
+/// A layout direction.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum Axis {
+    /// Along x (left to right).
     Horizontal,
+    /// Along y (top to bottom).
     Vertical,
 }
 

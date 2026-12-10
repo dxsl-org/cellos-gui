@@ -54,6 +54,7 @@ pub struct Label {
 }
 
 impl Label {
+    /// A label showing `text` in the theme's `text_primary`.
     pub fn new(text: impl Into<Value<String>>) -> Self {
         Self {
             text: text.into(),
@@ -63,6 +64,7 @@ impl Label {
         }
     }
 
+    /// Text colour, replacing the theme's `text_primary`.
     pub fn color(mut self, color: Color) -> Self {
         self.color = Some(color);
         self

@@ -14,16 +14,27 @@ use lipos_raster::{self as linear, Radii, RoundRect};
 pub struct Color(pub(crate) u32);
 
 impl Color {
+    /// Fully transparent black (all channels 0).
     pub const TRANSPARENT: Self = Self(0x0000_0000);
+    /// Opaque black.
     pub const BLACK: Self = Self(0xFF00_0000);
+    /// Opaque white.
     pub const WHITE: Self = Self(0xFFFF_FFFF);
+    /// Opaque pure red.
     pub const RED: Self = Self(0xFF00_00FF);
+    /// Opaque pure green.
     pub const GREEN: Self = Self(0xFF00_FF00);
+    /// Opaque pure blue.
     pub const BLUE: Self = Self(0xFFFF_0000);
+    /// Opaque mid gray (128, 128, 128).
     pub const GRAY: Self = Self(0xFF80_8080);
+    /// Opaque dark gray (64, 64, 64).
     pub const DARK_GRAY: Self = Self(0xFF40_4040);
+    /// Opaque yellow (red + green).
     pub const YELLOW: Self = Self(0xFF00_FFFF); // BGRA: B=0 G=FF R=FF A=FF
+    /// Opaque cyan (green + blue).
     pub const CYAN: Self = Self(0xFFFF_FF00); // BGRA: B=FF G=FF R=0 A=FF
+    /// Opaque magenta (red + blue).
     pub const MAGENTA: Self = Self(0xFFFF_00FF); // BGRA: B=FF G=0 R=FF A=FF
 
     /// Construct from BGRA channels.
@@ -51,22 +62,27 @@ impl Color {
     }
 
     #[inline]
+    /// Blue channel.
     pub fn b(self) -> u8 {
         (self.0 & 0xFF) as u8
     }
     #[inline]
+    /// Green channel.
     pub fn g(self) -> u8 {
         (self.0 >> 8 & 0xFF) as u8
     }
     #[inline]
+    /// Red channel.
     pub fn r(self) -> u8 {
         (self.0 >> 16 & 0xFF) as u8
     }
     #[inline]
+    /// Alpha channel; 255 is opaque.
     pub fn a(self) -> u8 {
         (self.0 >> 24 & 0xFF) as u8
     }
 
+    /// Same colour with alpha replaced by `a`.
     pub fn with_alpha(self, a: u8) -> Self {
         Self((self.0 & 0x00FF_FFFF) | ((a as u32) << 24))
     }
@@ -122,7 +138,9 @@ pub trait Canvas {
     /// Current clip rectangle, or `None` if no clip is active.
     fn clip_rect(&self) -> Option<Rect>;
 
+    /// Surface width in pixels.
     fn width(&self) -> u32;
+    /// Surface height in pixels.
     fn height(&self) -> u32;
 
     /// Draw a rectangular border using 4 `fill_rect` calls.
@@ -215,6 +233,7 @@ pub struct FramebufferCanvas<'fb> {
 }
 
 impl<'fb> FramebufferCanvas<'fb> {
+    /// Wrap a BGRA8888 buffer with `stride` bytes per row; `width` is clamped to `stride / 4` and `height` to the rows `pixels` fully holds.
     pub fn new(pixels: &'fb mut [u8], stride: u32, width: u32, height: u32) -> Self {
         let width = width.min(stride / 4);
         let row_bytes = width as usize * 4;

@@ -40,6 +40,7 @@ pub struct DirtyRect {
 }
 
 impl DirtyRect {
+    /// An empty tracker: no dirty region, no pending layout.
     pub const fn new() -> Self {
         Self {
             region: None,

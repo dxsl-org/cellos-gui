@@ -19,9 +19,11 @@ use lipos_text::typography::{FontFace, TextFonts};
 
 // ─── 1. Toolbar Component ────────────────────────────────────────────────────
 
+/// Top app toolbar: optional accent icon, semibold title and a bottom divider.
 pub struct Toolbar;
 
 impl Toolbar {
+    /// Toolbar height in pixels.
     pub const DEFAULT_HEIGHT: u32 = 44;
 
     /// Render a standard top toolbar with app icon, title/path, and bottom border.
@@ -69,6 +71,7 @@ impl Toolbar {
 
 // ─── 2. SegmentedControl Component ───────────────────────────────────────────
 
+/// Row of equal-width toggle segments 2 px apart; one is selected.
 pub struct SegmentedControl;
 
 impl SegmentedControl {
@@ -151,16 +154,23 @@ const ICON_COLUMN_GAP: u32 = 4;
 // ─── 3. PlacesSidebar Component ──────────────────────────────────────────────
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+/// One sidebar entry.
 pub struct PlacesItemDef {
+    /// Display label.
     pub name: String,
+    /// Path the entry navigates to; compared to the active path to highlight it.
     pub path: String,
+    /// Icon drawn left of the name.
     pub icon: LineIcon,
 }
 
+/// Vertical list of places (sidebar), highlighting the entry matching the active path.
 pub struct PlacesSidebar;
 
 impl PlacesSidebar {
+    /// Sidebar width in pixels.
     pub const DEFAULT_WIDTH: u32 = 160;
+    /// Height of one entry row in pixels.
     pub const ROW_HEIGHT: u32 = 28;
     /// Left edge of the icon box.
     const ICON_X: u32 = 14;
@@ -289,18 +299,27 @@ impl PlacesSidebar {
 // ─── 4. ListView Component ───────────────────────────────────────────────────
 
 #[derive(Clone, Debug)]
+/// One list row.
 pub struct ListViewItemDef {
+    /// Icon drawn left of the name.
     pub icon: LineIcon,
+    /// Name column text.
     pub name: String,
+    /// Preformatted Size column text.
     pub size_str: String,
+    /// Preformatted Kind column text.
     pub kind_str: String,
+    /// Directory: the icon is drawn in the accent colour.
     pub is_dir: bool,
 }
 
+/// Multi-column (Name, Size, Kind) list with a header row and selectable rows.
 pub struct ListView;
 
 impl ListView {
+    /// Column header height in pixels.
     pub const HEADER_HEIGHT: u32 = 28;
+    /// Height of one row in pixels.
     pub const ROW_HEIGHT: u32 = 32;
     /// Left edge of the icon box.
     const ICON_X: u32 = 8;
@@ -492,17 +511,25 @@ impl ListView {
 // ─── 5. GridView Component ───────────────────────────────────────────────────
 
 #[derive(Clone, Debug)]
+/// One grid card.
 pub struct GridItemDef {
+    /// Icon drawn in the card's icon box.
     pub icon: LineIcon,
+    /// Label under the icon.
     pub name: String,
+    /// Directory: the icon is drawn in the accent colour.
     pub is_dir: bool,
 }
 
+/// Grid of fixed-size icon cards.
 pub struct GridView;
 
 impl GridView {
+    /// Card width in pixels.
     pub const CARD_W: u32 = 104;
+    /// Card height in pixels.
     pub const CARD_H: u32 = 96;
+    /// Gap between cards in pixels.
     pub const CARD_GAP: u32 = 12;
 
     /// Render items in a responsive grid of cards.
@@ -647,9 +674,11 @@ impl GridView {
 
 // ─── 6. StatusBar Component ──────────────────────────────────────────────────
 
+/// Bottom status bar with a top divider and secondary-colour text.
 pub struct StatusBar;
 
 impl StatusBar {
+    /// Status bar height in pixels.
     pub const DEFAULT_HEIGHT: u32 = 24;
 
     /// Render a clean bottom status bar with top border and status text.
@@ -738,9 +767,11 @@ impl StatusBar {
 
 // === ScrollBar Component ===
 
+/// Vertical scrollbar: surface-coloured track with an accent thumb at least 20 px tall.
 pub struct ScrollBar;
 
 impl ScrollBar {
+    /// Scrollbar width in pixels.
     pub const DEFAULT_WIDTH: u32 = 12;
 
     /// Render a standard vertical scrollbar track and thumb.
@@ -782,6 +813,7 @@ impl ScrollBar {
 
 // === ProgressIndicator Component ===
 
+/// Thin accent bar filled by a progress fraction clamped to 0.0..=1.0.
 pub struct ProgressIndicator;
 
 impl ProgressIndicator {
@@ -804,9 +836,11 @@ impl ProgressIndicator {
 
 // === AddressBar Component ===
 
+/// Single-line address field showing the URL or search text.
 pub struct AddressBar;
 
 impl AddressBar {
+    /// Address bar height in pixels.
     pub const DEFAULT_HEIGHT: u32 = 28;
 
     /// Render an editable URL/Search address bar with theme styling.
@@ -841,6 +875,7 @@ impl AddressBar {
 
 // === NavigationButtons Component ===
 
+/// Back and Forward buttons (26x28 px, 30 px apart), accent-filled when enabled.
 pub struct NavigationButtons;
 
 impl NavigationButtons {

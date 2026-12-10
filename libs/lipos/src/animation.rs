@@ -47,18 +47,22 @@ pub trait Animatable {
 
 /// Standard easing functions. Input `t ∈ [0.0, 1.0]`, output `∈ [0.0, 1.0]`.
 pub mod easing {
+    /// Identity: constant speed.
     #[inline]
     pub fn linear(t: f32) -> f32 {
         t
     }
+    /// Quadratic: starts slow, accelerates.
     #[inline]
     pub fn ease_in(t: f32) -> f32 {
         t * t
     }
+    /// Quadratic: starts fast, decelerates.
     #[inline]
     pub fn ease_out(t: f32) -> f32 {
         t * (2.0 - t)
     }
+    /// Quadratic: slow at both ends, fastest at `t = 0.5`.
     #[inline]
     pub fn ease_in_out(t: f32) -> f32 {
         if t < 0.5 {
@@ -84,6 +88,7 @@ pub struct Tween {
 }
 
 impl Tween {
+    /// Interpolate `start` to `end` over `duration_ms` (clamped to at least 1) with `ease_in_out`.
     pub fn new(start: f32, end: f32, duration_ms: u32) -> Self {
         Self {
             start,
@@ -144,6 +149,7 @@ pub struct AnimatedSignal {
 }
 
 impl AnimatedSignal {
+    /// A signal holding `initial` with no animation running.
     pub fn new(initial: f32) -> Self {
         Self {
             signal: Signal::new(initial),

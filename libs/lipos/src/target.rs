@@ -28,9 +28,13 @@ impl PixelFormat {
 /// A target-local rectangle in whole pixels.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PixelRect {
+    /// Left edge, pixels.
     pub x: i32,
+    /// Top edge, pixels.
     pub y: i32,
+    /// Width, pixels.
     pub w: u32,
+    /// Height, pixels.
     pub h: u32,
 }
 
@@ -45,9 +49,11 @@ pub trait PixelTarget {
     fn size(&self) -> (u32, u32);
     /// Bytes between the starts of two rows.
     fn stride(&self) -> usize;
+    /// Pixel layout of `pixels_mut()`; BGRA8888 unless overridden.
     fn format(&self) -> PixelFormat {
         PixelFormat::Bgra8888
     }
+    /// Raw pixel bytes, `stride()` bytes per row.
     fn pixels_mut(&mut self) -> &mut [u8];
     /// Mark `rect` (already clipped to the target) for presentation.
     fn damage(&mut self, rect: PixelRect);
@@ -79,6 +85,7 @@ impl BufferTarget {
         }
     }
 
+    /// Packed BGRA8888 bytes, `width * 4` bytes per row.
     pub fn pixels(&self) -> &[u8] {
         &self.pixels
     }

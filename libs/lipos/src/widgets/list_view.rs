@@ -489,13 +489,13 @@ pub trait ListDataProvider: 'static {
     fn build_item(&self, index: usize) -> Box<dyn crate::node::Node>;
 }
 
+/// Row constructor: (item, index) → widget subtree.
+type RowBuilder<T> = Box<dyn Fn(&T, usize) -> Box<dyn crate::node::Node>>;
+
 /// [`ListDataProvider`] backed by a `Signal<Vec<T>>` and a builder closure.
 ///
 /// The builder is called with a reference to each item and its list index.
 /// Cloning the signal is cheap — all clones share the same underlying cell.
-/// Row constructor: (item, index) → widget subtree.
-type RowBuilder<T> = Box<dyn Fn(&T, usize) -> Box<dyn crate::node::Node>>;
-
 pub struct VecProvider<T: Clone + 'static> {
     items: Signal<Vec<T>>,
     height: f32,
@@ -503,6 +503,7 @@ pub struct VecProvider<T: Clone + 'static> {
 }
 
 impl<T: Clone + 'static> VecProvider<T> {
+    /// A provider of `items`, each row `item_height` pixels tall and built by `builder`.
     pub fn new(
         items: Signal<Vec<T>>,
         item_height: f32,

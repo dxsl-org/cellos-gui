@@ -27,6 +27,7 @@
 
 #![no_std]
 #![forbid(unsafe_code)]
+#![warn(missing_docs)]
 
 extern crate alloc;
 // `.lps` output names the crate `lipos::`; lps_eject_tests compiles it in-crate.

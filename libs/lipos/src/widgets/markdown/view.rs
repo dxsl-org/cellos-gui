@@ -104,6 +104,7 @@ pub struct Markdown {
 }
 
 impl Markdown {
+    /// A document rendering `source` at font scale 1.0, with no link handler.
     pub fn new(source: impl Into<Value<String>>) -> Self {
         Self {
             source: source.into(),

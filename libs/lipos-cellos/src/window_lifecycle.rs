@@ -31,13 +31,21 @@ pub enum ClosePolicy {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WindowEvent {
     /// The surface now has this size: lay out and repaint everything.
-    Resized { width: u32, height: u32 },
+    Resized {
+        /// New surface width in pixels.
+        width: u32,
+        /// New surface height in pixels.
+        height: u32,
+    },
     /// The window left the screen; painting can stop.
     Minimized,
     /// The window is back on screen: repaint everything.
     Restored,
     /// [`ClosePolicy::Ask`]: the user wants the window closed.
-    CloseRequested { serial: u32 },
+    CloseRequested {
+        /// Request serial to pass back to [`WindowLifecycle::respond_close`].
+        serial: u32,
+    },
     /// The close was accepted and acknowledged: release the window and exit.
     Closed,
 }
@@ -51,6 +59,7 @@ pub struct WindowLifecycle {
 }
 
 impl WindowLifecycle {
+    /// A lifecycle for a window that is on screen and open, answering close requests by `close_policy`.
     pub const fn new(close_policy: ClosePolicy) -> Self {
         Self {
             close_policy,
@@ -59,10 +68,12 @@ impl WindowLifecycle {
         }
     }
 
+    /// Change how later close requests are answered.
     pub fn set_close_policy(&mut self, close_policy: ClosePolicy) {
         self.close_policy = close_policy;
     }
 
+    /// Whether the compositor last reported the window minimized.
     pub const fn is_minimized(&self) -> bool {
         self.minimized
     }

@@ -80,6 +80,7 @@ impl<T: 'static> WeakSignal<T> {
 }
 
 impl<T: 'static> Signal<T> {
+    /// A new signal holding `value`, with no subscribers.
     pub fn new(value: T) -> Self {
         Self {
             inner: Rc::new(SignalInner {

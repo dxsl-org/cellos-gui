@@ -20,7 +20,9 @@ const BAR_W: f32 = 20.0; // default vertical bar width
 /// Orientation of the progress bar.
 #[derive(Copy, Clone, PartialEq, Eq)]
 pub enum Orientation {
+    /// Fills left to right.
     Horizontal,
+    /// Fills along the vertical axis.
     Vertical,
 }
 
@@ -44,6 +46,7 @@ pub struct ProgressBar {
 }
 
 impl ProgressBar {
+    /// A horizontal bar showing `value`, without a percentage label.
     pub fn new(value: impl Into<Value<f32>>) -> Self {
         Self {
             value: value.into(),

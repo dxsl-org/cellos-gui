@@ -17,6 +17,9 @@ use lipos_raster::CONTROL_RADIUS;
 
 const PADDING: f32 = 4.0;
 
+/// Callback invoked with the submitted line on Enter.
+type SubmitHandler = Box<dyn Fn(&str)>;
+
 /// Single-line text input field.
 ///
 /// Focus is owned by `App`: it sends `Focus`/`Blur`, and keys and
@@ -27,9 +30,6 @@ const PADDING: f32 = 4.0;
 ///
 /// Cursor position is a byte offset into the UTF-8 string. Navigation
 /// (`Left`/`Right`/`Home`/`End`) advances by full Unicode scalar values.
-/// Callback invoked with the submitted line on Enter.
-type SubmitHandler = Box<dyn Fn(&str)>;
-
 pub struct TextEdit {
     /// Current text content.
     pub(crate) text: Value<String>,
@@ -59,6 +59,7 @@ impl TextEdit {
         char_floor(&self.text.get(), self.cursor_pos.get())
     }
 
+    /// An empty-placeholder field filling its width, editing `text`, cursor at the start.
     pub fn new(text: impl Into<Value<String>>) -> Self {
         Self {
             text: text.into(),

@@ -14,11 +14,17 @@ use crate::canvas::Color;
 /// future faces; the bundled font has one weight, so they draw like plain text.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TextSpan {
+    /// Text of the run.
     pub text: String,
+    /// Text colour; `None` uses the widget default.
     pub color: Option<Color>,
+    /// Background fill behind the run; `None` draws none.
     pub bg_color: Option<Color>,
+    /// Bold style; drawn like plain text with the bundled font.
     pub bold: bool,
+    /// Italic style; drawn like plain text with the bundled font.
     pub italic: bool,
+    /// Inline code: drawn on a `button_normal` chip.
     pub code: bool,
     /// Size in pixels; `None` uses the widget's size. Clamped to the font's
     /// supported range when laid out.
@@ -28,6 +34,7 @@ pub struct TextSpan {
 }
 
 impl TextSpan {
+    /// Unstyled text.
     pub fn plain(text: impl Into<String>) -> Self {
         Self {
             text: text.into(),
@@ -41,6 +48,7 @@ impl TextSpan {
         }
     }
 
+    /// Bold text.
     pub fn bold(text: impl Into<String>) -> Self {
         Self {
             bold: true,
@@ -48,6 +56,7 @@ impl TextSpan {
         }
     }
 
+    /// Italic text.
     pub fn italic(text: impl Into<String>) -> Self {
         Self {
             italic: true,
@@ -55,6 +64,7 @@ impl TextSpan {
         }
     }
 
+    /// Inline code text.
     pub fn code(text: impl Into<String>) -> Self {
         Self {
             code: true,
@@ -62,6 +72,7 @@ impl TextSpan {
         }
     }
 
+    /// Text reporting `url` to the widget's link handler when clicked.
     pub fn link(text: impl Into<String>, url: impl Into<String>) -> Self {
         Self {
             link: Some(url.into()),
@@ -69,16 +80,19 @@ impl TextSpan {
         }
     }
 
+    /// Text colour, replacing the widget default.
     pub fn color(mut self, color: Color) -> Self {
         self.color = Some(color);
         self
     }
 
+    /// Background fill behind the run.
     pub fn background(mut self, bg: Color) -> Self {
         self.bg_color = Some(bg);
         self
     }
 
+    /// Size in pixels, clamped to the font's supported range at layout.
     pub fn size(mut self, size_px: f32) -> Self {
         self.size_px = Some(size_px);
         self

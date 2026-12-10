@@ -31,6 +31,7 @@ pub struct BarChart {
 }
 
 impl BarChart {
+    /// A chart of `data`, one bar per value, repainting when the signal changes.
     pub fn new(data: Signal<Vec<f32>>) -> Self {
         Self {
             data,
@@ -43,11 +44,13 @@ impl BarChart {
         }
     }
 
+    /// Text under each bar, by index; bars beyond the list get no label.
     pub fn labels(mut self, labels: Vec<impl Into<String>>) -> Self {
         self.labels = labels.into_iter().map(|s| s.into()).collect();
         self
     }
 
+    /// Bar fill colour, replacing the theme's `accent`.
     pub fn color(mut self, color: Color) -> Self {
         self.bar_color = Some(color);
         self
