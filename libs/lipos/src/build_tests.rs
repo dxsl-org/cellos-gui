@@ -11,7 +11,7 @@ use crate::renderer::TargetRenderer;
 use crate::target::BufferTarget;
 
 /// Renders `root` once and returns the frame's bytes.
-pub(super) fn frame(root: impl IntoNode) -> Vec<u8> {
+pub(crate) fn frame(root: impl IntoNode) -> Vec<u8> {
     struct Capture(TargetRenderer<BufferTarget>, Rc<RefCell<Vec<u8>>>);
     impl crate::renderer::Renderer for Capture {
         fn render(&mut self, damage: Option<Rect>, draw: &mut dyn FnMut(&mut dyn Canvas)) {

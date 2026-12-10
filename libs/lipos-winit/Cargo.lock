@@ -638,6 +638,7 @@ name = "lipos-macros"
 version = "0.3.0"
 dependencies = [
  "lipos-compiler",
+ "syn 2.0.119",
 ]
 
 [[package]]

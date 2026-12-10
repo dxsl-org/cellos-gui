@@ -3,10 +3,15 @@ name = "lipos-macros"
 version = "0.3.0"
 edition = "2021"
 license = "MIT"
-description = "lps! proc macro — inline .lps DSL for Lipos v2"
+description = "The lps! macro: Lipos .lps components inline in Rust"
 
 [lib]
 proc-macro = true
 
 [dependencies]
 lipos-compiler = { path = "../../tools/lipos-compiler", version = "0.3.0" }
+syn = { version = "2", default-features = false, features = ["parsing", "printing", "proc-macro"] }
+
+[dev-dependencies]
+lipos = { path = "../lipos" }
+trybuild = "1"

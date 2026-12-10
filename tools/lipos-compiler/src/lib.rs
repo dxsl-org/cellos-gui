@@ -1,40 +1,72 @@
-//! lipos-compiler — Lipos `.lps` DSL compiler.
+//! The Lipos `.lps` compiler: `.lps` source → Rust builder code.
 //!
-//! Pipeline: source text → [`lexer::tokenize`] → [`parser::parse`] → [`ast::ViFile`]
-//!           → [`codegen::CodeGen::generate`] → Rust source string.
+//! The language is specified in `docs/specs/29-lps-language.md` of the Cellos
+//! repository. Each component becomes a `pub struct` whose `pub` properties
+//! are `Signal` fields, built with `Name::new()` and handed to a parent as a
+//! widget (`IntoNode`). The output names only `::lipos::__lps` items and
+//! checks `ABI_V1`, so it compiles against a `lipos` that accepts it or not
+//! at all.
 //!
-//! P03: lexer + parser producing a structural AST.
-//! P04: expression evaluator + builder-code generation from AST.
+//! ```
+//! let src = r#"
+//!     component Counter {
+//!         pub property <int> count: 0;
+//!         Column {
+//!             Text { text: "Count: \{count}"; }
+//!             Button { text: "+1"; clicked => { count += 1; } }
+//!         }
+//!     }
+//! "#;
+//! let out = lipos_compiler::compile(src, &lipos_compiler::Options::default()).unwrap();
+//! assert!(out.rust.contains("pub struct Counter"));
+//! ```
 
-pub mod ast;
-pub mod codegen;
-pub mod error;
-pub mod eval;
-pub mod lexer;
-pub mod parser;
-pub mod token;
+#![warn(missing_docs)]
 
-#[path = "widget-properties.rs"]
-mod widget_properties;
+mod diagnostic;
+mod lower;
+mod syntax;
 
-/// One-shot: tokenize + parse a `.lps` source string → AST.
-pub fn compile_str(src: &str) -> Result<ast::ViFile, error::ParseError> {
-    let tokens = lexer::tokenize(src)?;
-    parser::parse(tokens)
+pub use diagnostic::Diagnostic;
+
+/// How to compile.
+#[derive(Debug, Clone, Default)]
+#[non_exhaustive]
+pub struct Options {
+    /// The source's file name, shown in diagnostics.
+    pub file: Option<String>,
 }
 
-/// Compile a `.lps` source string all the way to Rust source code.
-///
-/// Pipeline: source → tokenize → parse → codegen → Rust string.
-///
-/// Codegen is infallible once parsing succeeds; the only failure modes are
-/// lex errors and parse errors, both reported as [`error::ParseError`].
+impl Options {
+    /// Options naming the source file in diagnostics.
+    pub fn file(name: impl Into<String>) -> Self {
+        Self {
+            file: Some(name.into()),
+        }
+    }
+}
+
+/// A compiled `.lps` source.
+#[derive(Debug, Clone)]
+#[non_exhaustive]
+pub struct Output {
+    /// Rust items: one module per component, its struct re-exported.
+    pub rust: String,
+}
+
+/// Compile `src` to Rust.
 ///
 /// # Errors
-///
-/// Returns [`error::ParseError`] with line/column info if tokenization or
-/// parsing fails.
-pub fn compile(src: &str) -> Result<String, error::ParseError> {
-    let file = compile_str(src)?;
-    Ok(codegen::CodeGen::new().generate(&file))
+/// Every problem found, each at its place in `src`. A syntax error stops at
+/// the first one; otherwise all are reported.
+pub fn compile(src: &str, options: &Options) -> Result<Output, Vec<Diagnostic>> {
+    let named = |mut diags: Vec<Diagnostic>| {
+        for d in &mut diags {
+            d.file.clone_from(&options.file);
+        }
+        diags
+    };
+    let file = syntax::parse(src).map_err(|d| named(vec![d]))?;
+    let rust = lower::generate(src, &file).map_err(named)?;
+    Ok(Output { rust })
 }

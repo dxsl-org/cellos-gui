@@ -137,6 +137,15 @@ impl<T: 'static> Signal<T> {
         self.map_after(f, None)
     }
 
+    /// Pair this signal's value with `other`'s, updated when either changes:
+    /// `a.zip(&b).map(|(a, b)| a + b)` follows both.
+    pub fn zip<B: Clone + 'static>(&self, other: &Signal<B>) -> Computed<(T, B)>
+    where
+        T: Clone,
+    {
+        zip(self, other, None)
+    }
+
     /// `map`, also keeping `upstream` (the computation this signal is the
     /// output of) alive.
     fn map_after<U: 'static, F: Fn(&T) -> U + 'static>(
@@ -158,7 +167,7 @@ impl<T: 'static> Signal<T> {
         Computed {
             signal: out,
             link: Rc::new(Link {
-                _handle: handle,
+                _handles: alloc::vec![handle],
                 _upstream: upstream,
             }),
         }
@@ -229,7 +238,7 @@ pub struct Computed<T: 'static> {
 
 /// The subscription that keeps a `Computed` updated, and the one it derives from.
 pub(crate) struct Link {
-    _handle: SubscriptionHandle,
+    _handles: Vec<SubscriptionHandle>,
     _upstream: Option<Rc<Link>>,
 }
 
@@ -253,6 +262,15 @@ impl<T: 'static> Computed<T> {
         self.signal.map_after(f, Some(Rc::clone(&self.link)))
     }
 
+    /// Pair this value with `other`'s; it updates when either changes and
+    /// keeps this one tracking.
+    pub fn zip<B: Clone + 'static>(&self, other: &Signal<B>) -> Computed<(T, B)>
+    where
+        T: Clone,
+    {
+        zip(&self.signal, other, Some(Rc::clone(&self.link)))
+    }
+
     /// Subscribe to changes in the computed output.
     pub fn subscribe<F: Fn() + 'static>(&self, f: F) -> SubscriptionHandle {
         self.signal.subscribe(f)
@@ -264,6 +282,32 @@ impl<T: 'static> Computed<T> {
     }
 }
 
+/// Both values, refreshed from weak references so the pair does not keep
+/// its sources alive.
+fn zip<A: Clone + 'static, B: Clone + 'static>(
+    a: &Signal<A>,
+    b: &Signal<B>,
+    upstream: Option<Rc<Link>>,
+) -> Computed<(A, B)> {
+    let out = Signal::new((a.get().clone(), b.get().clone()));
+    let (weak_a, weak_b, target) = (a.downgrade(), b.downgrade(), out.clone());
+    let refresh: Rc<dyn Fn()> = Rc::new(move || {
+        if let (Some(a), Some(b)) = (weak_a.upgrade(), weak_b.upgrade()) {
+            let pair = (a.get().clone(), b.get().clone());
+            target.set(pair);
+        }
+    });
+    let on_b = Rc::clone(&refresh);
+    let handles = alloc::vec![a.subscribe(move || refresh()), b.subscribe(move || on_b())];
+    Computed {
+        signal: out,
+        link: Rc::new(Link {
+            _handles: handles,
+            _upstream: upstream,
+        }),
+    }
+}
+
 // ─── Tests ───────────────────────────────────────────────────────────────────
 
 #[cfg(test)]
@@ -272,6 +316,19 @@ mod tests {
     use super::*;
     use alloc::rc::Rc;
     use core::cell::Cell;
+
+    #[test]
+    fn a_zip_follows_every_source_through_its_chain() {
+        let a = Signal::new(1);
+        let b = Signal::new(10);
+        let c = Signal::new(100);
+        let sum = a.zip(&b).zip(&c).map(|((a, b), c)| a + b + c);
+        assert_eq!(*sum.get(), 111);
+        b.set(20);
+        c.set(200);
+        a.set(2);
+        assert_eq!(*sum.get(), 222);
+    }
 
     #[test]
     fn a_mapped_computed_keeps_its_whole_chain_tracking() {

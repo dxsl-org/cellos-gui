@@ -37,7 +37,16 @@ fn main() {
     let path = input.unwrap_or_else(|| fail(USAGE));
     let src =
         fs::read_to_string(&path).unwrap_or_else(|e| fail(&format!("error reading {path}: {e}")));
-    let rust = lipos_compiler::compile(&src).unwrap_or_else(|e| fail(&format!("{path}: {e}")));
+    let options = lipos_compiler::Options::file(&path);
+    let rust = match lipos_compiler::compile(&src, &options) {
+        Ok(out) => out.rust,
+        Err(diags) => {
+            for d in &diags {
+                eprintln!("{d}\n");
+            }
+            fail(&format!("{path}: {} error(s)", diags.len()))
+        }
+    };
     match output {
         Some(out) => {
             fs::write(&out, rust).unwrap_or_else(|e| fail(&format!("error writing {out}: {e}")))

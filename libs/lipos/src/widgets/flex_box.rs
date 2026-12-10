@@ -320,6 +320,12 @@ impl FlexBox {
         self
     }
 
+    /// Append a child with its own grow, shrink, size limits and alignment.
+    pub fn item(mut self, item: FlexItem) -> Self {
+        self.children.push(item);
+        self
+    }
+
     /// Add a fixed-size child (`flex_grow = 0.0`).
     pub fn child(mut self, node: impl IntoNode) -> Self {
         self.children.push(FlexItem {

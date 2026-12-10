@@ -106,6 +106,12 @@ pub trait Node: 'static {
         None
     }
 
+    /// Whether the widget takes no slot in its parent's layout right now: a
+    /// flex container gives it no size and no gap. Read live, before layout.
+    fn is_collapsed(&self) -> bool {
+        false
+    }
+
     /// Whether this widget can hold keyboard focus.
     ///
     /// A focused widget receives `Focus`/`Blur`, every `KeyPress`/`KeyRelease`

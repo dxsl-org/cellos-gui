@@ -1,19 +1,17 @@
 //! The Cellos `viui-demo` counter (the same `.lps` markup, here inline through
 //! `lps!`) and a dropdown, beside a Markdown pane: `cargo run --example counter`.
 
-extern crate alloc;
-
 use lipos::lps;
 use lipos::prelude::*;
 
 lps!(
     r#"
 component Counter {
-    in-out property <int> count: 0;
+    pub property <int> count: 0;
 
-    VerticalLayout {
+    Column {
         padding: 16px;
-        spacing: 8px;
+        gap: 8px;
 
         Text { text: "Count: \{count}"; }
         Button {

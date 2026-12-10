@@ -8,7 +8,7 @@ name        = "lipos-compiler"
 version     = "0.3.0"
 edition     = "2021"
 license     = "Apache-2.0 OR MIT"
-description = "Lipos .lps DSL compiler — lexer + parser → AST (Slint-compatible syntax)"
+description = "Compiler for the Lipos .lps UI language: .lps source to Rust builder code"
 
 [[bin]]
 name = "lipos-compiler"

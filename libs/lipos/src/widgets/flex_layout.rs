@@ -173,6 +173,14 @@ impl FlexBox {
             }
         }
 
+        if place {
+            // Collapsed children still learn they are hidden.
+            for item in self.children.iter_mut().filter(|c| c.node.is_collapsed()) {
+                item.node
+                    .layout(Constraints::new(constraints.origin, Size::ZERO), cx);
+            }
+        }
+
         let total_cross = match (cross_offsets.last(), line_cross.last()) {
             (Some(o), Some(c)) => o + c,
             _ => 0.0,
@@ -319,17 +327,20 @@ impl FlexBox {
         ax: Axis,
         cx: &mut LayoutCx<'_>,
     ) -> Vec<Vec<usize>> {
-        let n = self.children.len();
-        if n == 0 {
+        // A collapsed child takes no slot: no size, no gap.
+        let shown: Vec<usize> = (0..self.children.len())
+            .filter(|&i| !self.children[i].node.is_collapsed())
+            .collect();
+        if shown.is_empty() {
             return Vec::new();
         }
         if self.wrap == FlexWrap::NoWrap {
-            return vec![(0..n).collect()];
+            return vec![shown];
         }
         let mut lines: Vec<Vec<usize>> = Vec::new();
         let mut current: Vec<usize> = Vec::new();
         let mut current_main = 0.0f32;
-        for i in 0..n {
+        for i in shown {
             let max = ax.size(avail_main, UNBOUNDED);
             let item_main = ax.main(self.measure_child(i, Size::ZERO, max, cx));
             if !current.is_empty() && current_main + self.gap_main + item_main > avail_main {

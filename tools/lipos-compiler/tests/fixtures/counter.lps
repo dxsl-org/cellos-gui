@@ -1,10 +1,10 @@
-// Counter — canonical Lipos v2 demo component
+// Counter: the canonical Lipos demo component.
 component Counter {
-    in-out property <int> count: 0;
+    pub property <int> count: 0;
 
-    VerticalLayout {
+    Column {
         padding: 16px;
-        spacing: 8px;
+        gap: 8px;
 
         Text { text: "Count: \{count}"; color: #ffffff; }
         Button {

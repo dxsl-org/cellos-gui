@@ -26,24 +26,8 @@ use crate::render_ctx::RenderCtx;
 use crate::signal::Signal;
 use crate::value::Value;
 use crate::widgets::{
-    button::Button,
-    card::Card,
-    checkbox::Checkbox,
-    divider::Divider,
-    drawing::Drawing,
-    dropdown::Dropdown,
-    flex_box::FlexBox,
-    image::Image,
-    label::Label,
-    list_view::ListView,
-    markdown::Markdown,
-    progress_bar::ProgressBar,
-    scroll_area::ScrollArea,
-    slider::Slider,
-    space::Space,
-    text::{RichText, TextSpan},
-    text_edit::TextEdit,
-    touch_area::TouchArea,
+    Button, Card, Checkbox, Divider, Drawing, Dropdown, FlexBox, Image, Label, ListView, Markdown,
+    ProgressBar, RichText, ScrollArea, Slider, Space, TextEdit, TextSpan, TouchArea, When,
 };
 
 /// `ui::column![..]` / `ui::row![..]` when the module is imported as
@@ -183,9 +167,15 @@ pub fn drawing(paint: impl Fn(&mut RenderCtx<'_>, Rect) + 'static) -> Drawing {
     Drawing::new(paint)
 }
 
+/// `then` while `cond` holds; add `.otherwise(..)` for the other case. The
+/// condition may be a signal: the shown branch follows it.
+pub fn when(cond: impl Into<Value<bool>>, then: impl IntoNode) -> When {
+    When::new(cond, then)
+}
+
 #[cfg(test)]
 #[path = "build_tests.rs"]
-mod tests;
+pub(crate) mod tests;
 
 #[cfg(test)]
 #[path = "lps_eject_tests.rs"]

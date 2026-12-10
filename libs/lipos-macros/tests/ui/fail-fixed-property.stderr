@@ -1,0 +1,14 @@
+error: lps!:4:34: property `count` cannot be read here: this value is set once, when the widget is built, and would not follow it
+         |
+       4 |         Text { text: "n"; color: count; }
+         |                                  ^^^^^
+ --> tests/ui/fail-fixed-property.rs:1:13
+  |
+1 |   lipos::lps!(r#"
+  |  _____________^
+2 | |     component Panel {
+3 | |         property <int> count: 0;
+4 | |         Text { text: "n"; color: count; }
+5 | |     }
+6 | | "#);
+  | |__^

@@ -13,16 +13,30 @@ mod counter {
 
 mod widgets {
     use crate::prelude::widget::*;
+    use alloc::{string::String, sync::Arc, vec::Vec};
 
-    /// The `paint: draw` function `widgets.lps` names.
+    // The Rust functions `widgets.lps` names.
     pub(super) fn draw(_: &mut RenderCtx<'_>, _: Rect) {}
-
-    /// The `spans: intro_spans` function `widgets.lps` names.
-    pub(super) fn intro_spans() -> alloc::vec::Vec<TextSpan> {
+    pub(super) fn on_input(_: &Event, _: Rect, _: &EventCx<'_>) -> bool {
+        false
+    }
+    pub(super) fn intro_spans() -> Vec<TextSpan> {
         alloc::vec![
             TextSpan::bold("Lipos"),
             TextSpan::plain(" builds UI three ways")
         ]
+    }
+    pub(super) fn rows() -> Vec<String> {
+        alloc::vec![String::from("one"), String::from("two")]
+    }
+    pub(super) fn heights() -> Signal<Vec<f32>> {
+        Signal::new(alloc::vec![20.0, 30.0, 20.0])
+    }
+    pub(super) fn selection() -> Signal<Option<usize>> {
+        Signal::new(Some(1))
+    }
+    pub(super) fn pixels() -> Signal<Option<Arc<[u8]>>> {
+        Signal::new(None)
     }
 
     include!("../../../tools/lipos-compiler/tests/snapshots/widgets.rs");

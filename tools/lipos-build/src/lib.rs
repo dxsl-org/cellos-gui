@@ -1,131 +1,143 @@
-//! Cargo build helper — compile `.lps` DSL files to Rust at build time.
-//!
-//! # Usage in `build.rs`
+//! Compile `.lps` files from `build.rs`.
 //!
 //! ```rust,ignore
-//! fn main() { lipos_build::compile("*.lps"); }
+//! // build.rs
+//! fn main() {
+//!     lipos_build::compile("ui/*.lps");
+//! }
+//!
+//! // src/main.rs: `ui/counter.lps` became `$OUT_DIR/counter.rs`
+//! include!(concat!(env!("OUT_DIR"), "/counter.rs"));
 //! ```
 //!
-//! For each `.lps` file found, generates `{stem}.rs` in `$OUT_DIR` and emits a
-//! `cargo:rerun-if-changed` directive so incremental builds are correct.
-//!
-//! # Supported glob patterns (P05)
-//!
-//! Only single-directory `*.lps` patterns:
-//! - `"*.lps"` — all `.lps` files in the crate root
-//! - `"src/*.lps"` — all `.lps` files in `src/`
-//!
-//! Recursive globs (`**/*.lps`) are not supported yet.
+//! Each `dir/*.lps` file becomes `$OUT_DIR/<file stem>.rs`. Cargo re-runs the
+//! build script when a matched file changes and when files are added to or
+//! removed from `dir`.
 
-use lipos_compiler::codegen::CodeGen;
+#![warn(missing_docs)]
+
+use lipos_compiler::{Diagnostic, Options};
+use std::fmt;
 use std::path::{Path, PathBuf};
 
-// ─── Public API ──────────────────────────────────────────────────────────────
+/// Why compiling failed.
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum Error {
+    /// The pattern is not `dir/*.lps` (or `*.lps`).
+    Pattern(String),
+    /// Reading a `.lps` file or writing its output failed.
+    Io(PathBuf, std::io::Error),
+    /// `.lps` files with errors; each diagnostic names its file.
+    Lps(Vec<Diagnostic>),
+}
 
-/// Compile all `.lps` files matching `glob_pattern` (relative to `CARGO_MANIFEST_DIR`).
-///
-/// Writes `{component_name}.rs` into `$OUT_DIR`.
-/// Emits `cargo:rerun-if-changed=<path>` for each found `.lps` file so incremental
-/// builds trigger a recompile when `.lps` source changes.
-///
-/// # Panics
-///
-/// Panics — failing the build — if any `.lps` file fails to parse or emit code.
-pub fn compile(glob_pattern: &str) {
-    let manifest_dir = std::env::var("CARGO_MANIFEST_DIR")
-        .expect("CARGO_MANIFEST_DIR not set — lipos_build::compile must be called from build.rs");
-    let out_dir = std::env::var("OUT_DIR")
-        .expect("OUT_DIR not set — lipos_build::compile must be called from build.rs");
-
-    let lps_files = find_vi_files(&manifest_dir, glob_pattern);
-
-    if lps_files.is_empty() {
-        println!("cargo:warning=lipos-build: no .lps files found for pattern '{glob_pattern}'");
-        return;
-    }
-
-    let out_path = Path::new(&out_dir);
-    for lps_path in &lps_files {
-        // Tell Cargo to re-run build.rs when this .lps file changes.
-        println!("cargo:rerun-if-changed={}", lps_path.display());
-        compile_one(lps_path, out_path);
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Error::Pattern(p) => write!(f, "lipos-build: pattern `{p}` is not `dir/*.lps`"),
+            Error::Io(path, e) => write!(f, "lipos-build: {}: {e}", path.display()),
+            Error::Lps(diags) => {
+                for d in diags {
+                    writeln!(f, "{d}\n")?;
+                }
+                write!(f, "lipos-build: {} error(s) in .lps files", diags.len())
+            }
+        }
     }
 }
 
-// ─── Internal helpers ─────────────────────────────────────────────────────────
+impl std::error::Error for Error {}
 
-/// Find `.lps` files matching a simple `{dir_prefix}/*.lps` pattern.
+/// [`try_compile`], printing the errors and failing the build on any.
+pub fn compile(pattern: &str) {
+    if let Err(e) = try_compile(pattern) {
+        eprintln!("{e}");
+        std::process::exit(1);
+    }
+}
+
+/// Compile every `.lps` file matching `pattern` (`dir/*.lps`, relative to
+/// `CARGO_MANIFEST_DIR`) into `$OUT_DIR`; returns the files written, sorted.
 ///
-/// Returns an empty Vec (without panicking) if the target directory doesn't exist.
-fn find_vi_files(manifest_dir: &str, pattern: &str) -> Vec<PathBuf> {
-    let base = Path::new(manifest_dir);
-
-    // Split pattern into (directory_part, name_part) at the last '/'
-    let (dir, name_glob) = if let Some(pos) = pattern.rfind('/') {
-        (&pattern[..pos], &pattern[pos + 1..])
+/// Must run inside a build script (it reads `CARGO_MANIFEST_DIR` and
+/// `OUT_DIR`, and prints `cargo:rerun-if-changed` lines).
+///
+/// # Errors
+/// A bad pattern, an I/O failure, or the diagnostics of every file that does
+/// not compile (all files are tried).
+pub fn try_compile(pattern: &str) -> Result<Vec<PathBuf>, Error> {
+    let manifest = std::env::var_os("CARGO_MANIFEST_DIR").map(PathBuf::from);
+    let out = std::env::var_os("OUT_DIR").map(PathBuf::from);
+    let (Some(manifest), Some(out)) = (manifest, out) else {
+        panic!("lipos_build::try_compile runs in a build script (CARGO_MANIFEST_DIR, OUT_DIR)");
+    };
+    let dir = manifest.join(source_dir(pattern)?);
+    // The directory itself, so adding or removing a file re-runs the build.
+    println!("cargo:rerun-if-changed={}", dir.display());
+    let mut written = Vec::new();
+    let mut diags = Vec::new();
+    for path in lps_files(&dir)? {
+        println!("cargo:rerun-if-changed={}", path.display());
+        let src = std::fs::read_to_string(&path).map_err(|e| Error::Io(path.clone(), e))?;
+        let options = Options::file(path.display().to_string());
+        match lipos_compiler::compile(&src, &options) {
+            Ok(output) => {
+                let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+                let target = out.join(format!("{stem}.rs"));
+                std::fs::write(&target, output.rust).map_err(|e| Error::Io(target.clone(), e))?;
+                written.push(target);
+            }
+            Err(errors) => diags.extend(errors),
+        }
+    }
+    if diags.is_empty() {
+        Ok(written)
     } else {
-        (".", pattern)
-    };
-
-    if name_glob != "*.lps" {
-        println!(
-            "cargo:warning=lipos-build: only '*.lps' wildcard supported, got '{name_glob}' — skipping"
-        );
-        return Vec::new();
+        Err(Error::Lps(diags))
     }
+}
 
-    let dir_path = base.join(dir);
-    let Ok(entries) = std::fs::read_dir(&dir_path) else {
-        return Vec::new();
+/// The directory part of `dir/*.lps` (`.` for `*.lps`).
+fn source_dir(pattern: &str) -> Result<&str, Error> {
+    let (dir, files) = pattern.rsplit_once('/').unwrap_or((".", pattern));
+    if files != "*.lps" || dir.contains('*') {
+        return Err(Error::Pattern(pattern.to_string()));
+    }
+    Ok(dir)
+}
+
+/// The `.lps` files directly in `dir`, sorted; none if it does not exist.
+fn lps_files(dir: &Path) -> Result<Vec<PathBuf>, Error> {
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(Error::Io(dir.to_path_buf(), e)),
     };
-
     let mut files: Vec<PathBuf> = entries
-        .filter_map(|e| e.ok())
-        .map(|e| e.path())
-        .filter(|p| p.extension().and_then(|ext| ext.to_str()) == Some("lps"))
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.extension().is_some_and(|ext| ext == "lps"))
         .collect();
-
-    // Sort for deterministic emit order across platforms.
     files.sort();
-    files
+    Ok(files)
 }
-
-/// Parse one `.lps` file and write the generated Rust to `out_dir/{stem}.rs`.
-fn compile_one(lps_path: &Path, out_dir: &Path) {
-    let src = std::fs::read_to_string(lps_path)
-        .unwrap_or_else(|e| panic!("lipos-build: cannot read {}: {}", lps_path.display(), e));
-
-    let file = lipos_compiler::compile_str(&src)
-        .unwrap_or_else(|e| panic!("lipos-build: parse error in {}: {}", lps_path.display(), e));
-
-    let rust_src = CodeGen::new().generate(&file);
-
-    let stem = lps_path
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("component");
-
-    let out_file = out_dir.join(format!("{stem}.rs"));
-    std::fs::write(&out_file, &rust_src)
-        .unwrap_or_else(|e| panic!("lipos-build: cannot write {}: {}", out_file.display(), e));
-}
-
-// ─── Tests ───────────────────────────────────────────────────────────────────
 
 #[cfg(test)]
 mod tests {
-    use super::find_vi_files;
+    use super::*;
 
     #[test]
-    fn find_vi_files_missing_dir_returns_empty() {
-        let result = find_vi_files("/nonexistent_path_xyz_123_abc", "*.lps");
-        assert!(result.is_empty());
+    fn patterns_name_one_directory_of_lps_files() {
+        assert_eq!(source_dir("*.lps").unwrap(), ".");
+        assert_eq!(source_dir("ui/*.lps").unwrap(), "ui");
+        assert!(matches!(source_dir("**/*.lps"), Err(Error::Pattern(_))));
+        assert!(matches!(source_dir("ui/*.vi"), Err(Error::Pattern(_))));
     }
 
     #[test]
-    fn find_vi_files_unsupported_wildcard_returns_empty() {
-        // Non-*.lps patterns are not supported and must return empty without panic.
-        let result = find_vi_files(".", "**/*.lps");
-        assert!(result.is_empty());
+    fn a_missing_directory_has_no_files() {
+        assert!(lps_files(Path::new("/nonexistent-lipos-build-dir"))
+            .unwrap()
+            .is_empty());
     }
 }

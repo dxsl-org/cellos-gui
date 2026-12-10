@@ -28,6 +28,7 @@ pub(crate) mod text;
 pub(crate) mod text_edit;
 pub(crate) mod toast;
 pub(crate) mod touch_area;
+pub(crate) mod when;
 
 pub use bar_chart::BarChart;
 pub use button::Button;
@@ -51,6 +52,7 @@ pub use text::{RichText, TextSpan};
 pub use text_edit::TextEdit;
 pub use toast::{Toast, ToastConfig, ToastKind};
 pub use touch_area::TouchArea;
+pub use when::When;
 
 #[cfg(test)]
 mod layout_tests;
