@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The Lipos `.lps` compiler: `.lps` source → Rust builder code.
 //!
-//! The language is specified in `docs/specs/29-lps-language.md` of the Cellos
-//! repository. Each component becomes a `pub struct` whose `pub` properties
+//! The language is specified in
+//! [`docs/lps-language.md`](https://github.com/dxsl-org/lipos/blob/main/docs/lps-language.md).
+//! Each component becomes a `pub struct` whose `pub` properties
 //! are `Signal` fields, built with `Name::new()` and handed to a parent as a
 //! widget (`IntoNode`). The output names only `::lipos::__lps` items and
 //! checks `ABI_V1`, so it compiles against a `lipos` that accepts it or not
