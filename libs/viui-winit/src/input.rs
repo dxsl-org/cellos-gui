@@ -117,5 +117,5 @@ pub fn scroll(delta: MouseScrollDelta, pos: Point) -> Event {
 }
 
 #[cfg(test)]
-#[path = "events_tests.rs"]
+#[path = "input_tests.rs"]
 mod tests;

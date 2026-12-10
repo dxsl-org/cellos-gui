@@ -11,13 +11,10 @@ use ostd::{
     syscall::sys_exit,
     task::yield_now,
 };
-use viui::{
-    build::IntoNode,
-    event::{Event, KeyCode},
-};
+use viui::event::{Event, KeyCode};
 use viui_cellos::{
     input::collect_input_events,
-    managed_surface::{ClosePolicy, ManagedSurfaceApp, ManagedTick},
+    managed_surface::{ManagedSurfaceApp, ManagedTick},
 };
 use viui_raster::icons::LineIcon;
 
@@ -78,8 +75,8 @@ fn cell_main() {
         ostd::io::println(&alloc::format!("[viui-demo] count={count}"));
     });
     let mut ready = false;
-    let mut app = ManagedSurfaceApp::new(counter.into_node(), surface);
-    app.set_close_policy(ClosePolicy::Accept);
+    let mut app = ManagedSurfaceApp::new(counter, surface);
+    app.accept_close_requests(true);
 
     loop {
         let events = collect_input_events(16);

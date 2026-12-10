@@ -24,7 +24,8 @@ use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, ControlFlow};
 use winit::window::{Theme, Window, WindowAttributes, WindowId};
 
-use crate::events;
+use crate::input;
+use crate::Error;
 use crate::present::Presenter;
 
 /// Tick period while the app has running timers.
@@ -39,7 +40,7 @@ pub struct App {
     make: Option<Box<MakeApp>>,
     rescale: Option<Box<Rescale>>,
     running: Option<Running>,
-    pub error: Option<String>,
+    pub error: Option<Error>,
 }
 
 struct Running {
@@ -70,17 +71,17 @@ impl App {
         }
     }
 
-    fn start(&mut self, event_loop: &ActiveEventLoop) -> Result<(), String> {
+    fn start(&mut self, event_loop: &ActiveEventLoop) -> Result<(), Error> {
         let Some(make) = self.make.take() else {
             return Ok(());
         };
         let window = event_loop
             .create_window(self.attributes.clone())
-            .map_err(|e| format!("create window: {e}"))?;
+            .map_err(|e| Error::Window(e.to_string()))?;
         let window = Rc::new(window);
         let back = Rc::new(RefCell::new(BufferTarget::new(1, 1)));
         let mut presenter =
-            Presenter::new(window.clone(), back.clone()).map_err(|e| format!("softbuffer: {e}"))?;
+            Presenter::new(window.clone(), back.clone()).map_err(|e| Error::Surface(e.to_string()))?;
         let size = window.inner_size();
         presenter.resize(size.width, size.height);
         let renderer = Box::new(TargetRenderer::from_shared(back));
@@ -101,7 +102,7 @@ impl App {
         Ok(())
     }
 
-    fn fail(&mut self, event_loop: &ActiveEventLoop, error: String) {
+    fn fail(&mut self, event_loop: &ActiveEventLoop, error: Error) {
         self.error = Some(error);
         event_loop.exit();
     }
@@ -173,7 +174,7 @@ impl ApplicationHandler for App {
                 run.set_theme(Some(theme));
                 run.redraw();
             }
-            WindowEvent::ModifiersChanged(m) => run.mods = events::modifiers(m.state()),
+            WindowEvent::ModifiersChanged(m) => run.mods = input::modifiers(m.state()),
             WindowEvent::CursorMoved { position, .. } => {
                 run.cursor = Point::new(position.x as f32, position.y as f32);
                 run.pending.push(Event::MouseMove { pos: run.cursor });
@@ -185,20 +186,20 @@ impl ApplicationHandler for App {
             }
             WindowEvent::MouseInput { state, button, .. } => {
                 run.pending
-                    .extend(events::button(button, state, run.cursor));
+                    .extend(input::button(button, state, run.cursor));
             }
             WindowEvent::MouseWheel { delta, .. } => {
-                run.pending.push(events::scroll(delta, run.cursor));
+                run.pending.push(input::scroll(delta, run.cursor));
             }
             WindowEvent::KeyboardInput { event, .. } => {
                 let text = event.text.as_deref();
                 let mods = run.mods;
                 run.pending
-                    .extend(events::key(&event.logical_key, event.state, text, mods));
+                    .extend(input::key(&event.logical_key, event.state, text, mods));
             }
             WindowEvent::RedrawRequested => {
                 if let Err(e) = run.frame() {
-                    self.fail(event_loop, format!("present: {e}"));
+                    self.fail(event_loop, Error::Present(e.to_string()));
                 }
             }
             _ => {}

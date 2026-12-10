@@ -48,7 +48,7 @@ use alloc::{boxed::Box, string::String, vec::Vec};
 use display_proto::PixelFormat;
 
 use viui::{animation::AnimatedSignal, event::Event, prelude::*};
-use viui_cellos::managed_surface::{ClosePolicy, ManagedSurfaceApp, ManagedTick};
+use viui_cellos::managed_surface::{ManagedSurfaceApp, ManagedTick};
 
 use ostd::{
     display::{wait_for_compositor, ViSurface},
@@ -128,8 +128,8 @@ fn cell_main() {
 
     // ── Assemble the managed ViApp ────────────────────────────────────────────
     // It follows the window's size, minimize and close like every ViUI window.
-    let mut app = ManagedSurfaceApp::new(Box::new(root), surf);
-    app.set_close_policy(ClosePolicy::Accept);
+    let mut app = ManagedSurfaceApp::new(root, surf);
+    app.accept_close_requests(true);
     app.app_mut().add_animation(Box::new(battery_anim));
     app.app_mut().add_animation(Box::new(cpu_anim));
     app.app_mut().add_animation(Box::new(motor_anim));

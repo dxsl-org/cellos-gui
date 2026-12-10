@@ -12,12 +12,11 @@ use display_proto::{WindowCloseRequest, WindowConfigure};
 use ostd::display::{poll_surface_events, ViSurface};
 
 use viui::app_runner::ViApp;
+use viui::build::IntoNode;
 use viui::event::Event;
-use viui::node::ViNode;
-use viui::renderer::{SharedTarget, TargetRenderer};
+use viui::renderer::{SharedTarget, TargetRenderer, ViRenderer};
 
-pub use crate::window_lifecycle::ClosePolicy;
-use crate::window_lifecycle::{WindowEvent, WindowLifecycle};
+use crate::window_lifecycle::{ClosePolicy, WindowEvent, WindowLifecycle};
 use crate::Surface;
 
 /// Result of advancing a managed surface by one tick.
@@ -39,24 +38,37 @@ pub struct ManagedSurfaceApp {
 }
 
 impl ManagedSurfaceApp {
-    /// Create a managed ViUI application with the default close-reject policy.
-    pub fn new(root: Box<dyn ViNode>, surface: ViSurface) -> Self {
+    /// Show the tree `root` on `surface`. Close requests are rejected until
+    /// [`accept_close_requests`](Self::accept_close_requests).
+    pub fn new(root: impl IntoNode, surface: ViSurface) -> Self {
+        Self::from_app(surface, |renderer, _scale| {
+            ViApp::new(root.into_node(), renderer)
+        })
+    }
+
+    /// Like [`new`](Self::new), but `make` builds the `ViApp` from the surface's
+    /// renderer and scale (always 1.0 on Cellos), like `viui_winit::run_app`.
+    pub fn from_app(
+        surface: ViSurface,
+        make: impl FnOnce(Box<dyn ViRenderer>, f32) -> ViApp,
+    ) -> Self {
         let surface = Rc::new(RefCell::new(Surface::new(surface)));
         let renderer = TargetRenderer::from_shared(surface.clone());
         Self {
-            app: ViApp::new(root, Box::new(renderer)),
+            app: make(Box::new(renderer), 1.0),
             surface,
             lifecycle: WindowLifecycle::new(ClosePolicy::Reject),
         }
     }
 
-    /// Select the response sent for matching compositor close requests.
-    /// [`ClosePolicy::Ask`] is not offered here: there is no app loop to ask.
-    pub fn set_close_policy(&mut self, close_policy: ClosePolicy) {
-        let policy = if close_policy == ClosePolicy::Ask {
-            ClosePolicy::Reject
+    /// Whether a compositor close request closes the app (`true`) or is
+    /// refused (`false`, the default). There is no app loop to ask, so the
+    /// answer is fixed here.
+    pub fn accept_close_requests(&mut self, accept: bool) {
+        let policy = if accept {
+            ClosePolicy::Accept
         } else {
-            close_policy
+            ClosePolicy::Reject
         };
         self.lifecycle.set_close_policy(policy);
     }
