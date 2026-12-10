@@ -157,9 +157,9 @@ mod tests {
     use super::BarChart;
 
     use crate::canvas::Color;
-    use crate::node_widgets::style::test_support::{fills, paint_node, text_color};
     use crate::signal::Signal;
     use crate::theme::{Theme, DARK_THEME, LIGHT_THEME};
+    use crate::widgets::style::test_support::{fills, paint_node, text_color};
 
     #[test]
     fn plot_bars_and_labels_use_theme_tokens_unless_overridden() {

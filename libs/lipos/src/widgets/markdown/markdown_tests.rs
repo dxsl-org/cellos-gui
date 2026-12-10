@@ -12,12 +12,12 @@ use crate::event::{Event, MouseButton};
 use crate::font_context::FontContext;
 use crate::layout::{Constraints, Point, Rect, Size};
 use crate::node::{send, Node};
-use crate::node_widgets::style::test_support::{
-    fills, lines, paint_node, record, strokes, text_color, texts,
-};
 use crate::render_ctx::RenderCtx;
 use crate::signal::Signal;
 use crate::theme::{Theme, DARK_THEME, LIGHT_THEME};
+use crate::widgets::style::test_support::{
+    fills, lines, paint_node, record, strokes, text_color, texts,
+};
 
 fn lay(view: &mut Markdown, w: f32) -> Size {
     view.layout(

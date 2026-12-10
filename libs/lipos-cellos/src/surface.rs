@@ -4,7 +4,7 @@
 use core::ops::{Deref, DerefMut};
 
 use display_proto::Rect;
-use lipos::target::{PixelRect, PixelTarget};
+use lipos::render::{PixelRect, PixelTarget};
 use ostd::display::ViSurface;
 
 /// A [`ViSurface`] as a [`PixelTarget`].

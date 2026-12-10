@@ -86,18 +86,9 @@ fn modifiers_are_builder_methods() {
     );
     assert_has(&rust, "ui::progress(0.25).color(Color::rgb(0, 255, 0))");
     assert_has(&rust, ".gap(4.0)");
-    assert_has(
-        &rust,
-        ".wrap_mode(lipos::node_widgets::flex_box::FlexWrap::WrapReverse)",
-    );
-    assert_has(
-        &rust,
-        ".align_items(lipos::node_widgets::flex_box::AlignItems::Center)",
-    );
-    assert_has(
-        &rust,
-        ".justify(lipos::node_widgets::flex_box::Justify::SpaceEvenly)",
-    );
+    assert_has(&rust, ".wrap_mode(lipos::widgets::FlexWrap::WrapReverse)");
+    assert_has(&rust, ".align_items(lipos::widgets::AlignItems::Center)");
+    assert_has(&rust, ".justify(lipos::widgets::Justify::SpaceEvenly)");
     for call in [
         "ui::drawing(super::draw)\n",
         ".width(64.0)",

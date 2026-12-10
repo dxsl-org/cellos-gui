@@ -3,8 +3,8 @@
 use crate::build::IntoNode;
 use crate::dirty::DirtyRegion;
 use crate::layout::{Point, Rect};
-use crate::node_widgets::toast::ToastConfig;
 use crate::overlay::{ActionQueue, OverlayAction, OverlayEntry};
+use crate::widgets::toast::ToastConfig;
 
 // ─── Input types ─────────────────────────────────────────────────────────────
 

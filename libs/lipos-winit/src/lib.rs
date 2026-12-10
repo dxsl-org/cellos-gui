@@ -18,9 +18,9 @@ mod present;
 
 pub use error::Error;
 
-use lipos::app_runner::App;
 use lipos::build::IntoNode;
-use lipos::renderer::Renderer;
+use lipos::render::Renderer;
+use lipos::App;
 use winit::dpi::LogicalSize;
 use winit::event_loop::{ControlFlow, EventLoop};
 use winit::window::Window;

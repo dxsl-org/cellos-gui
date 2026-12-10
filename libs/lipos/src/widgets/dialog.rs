@@ -19,9 +19,9 @@ use crate::dirty::DirtyRegion;
 use crate::event::{Event, EventCx, MouseButton};
 use crate::layout::{Constraints, Length, Point, Rect, Size};
 use crate::node::Node;
-use crate::node_widgets::style::{self, HOVER_TINT, PRESSED_TINT};
 use crate::render_ctx::RenderCtx;
 use crate::signal::SubscriptionHandle;
+use crate::widgets::style::{self, HOVER_TINT, PRESSED_TINT};
 use lipos_raster::{CONTROL_RADIUS, PANEL_RADIUS};
 
 // ─── DialogButton ────────────────────────────────────────────────────────────
@@ -302,9 +302,9 @@ mod tests {
     use crate::event::Event;
     use crate::node::send;
     use crate::node::Node;
-    use crate::node_widgets::style::test_support::{fills, paint_node, strokes, text_color};
-    use crate::node_widgets::style::{text_on, tint, HOVER_TINT};
     use crate::theme::{Theme, DARK_THEME, LIGHT_THEME};
+    use crate::widgets::style::test_support::{fills, paint_node, strokes, text_color};
+    use crate::widgets::style::{text_on, tint, HOVER_TINT};
 
     #[test]
     fn a_button_runs_its_callback_then_closes_the_dialog() {

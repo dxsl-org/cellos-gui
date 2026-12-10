@@ -62,7 +62,7 @@ impl CodeGen {
         for comp in &file.components {
             let body = component(comp);
             let imports =
-                "use alloc::string::String;\nuse lipos::build as ui;\nuse lipos::prelude::*;\n";
+                "use alloc::string::String;\nuse lipos::build as ui;\nuse lipos::prelude::widget::*;\n";
             let module = format!("__vi_generated_{}", comp.name);
             out.push_str(&format!(
                 "\n#[allow(non_snake_case, unused_imports)]\nmod {module} {{\n{}\n}}\npub use {module}::*;\n",

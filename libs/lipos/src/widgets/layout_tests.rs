@@ -8,11 +8,11 @@ use crate::build::{checkbox, progress, slider, space, text_edit, IntoNode};
 use crate::font_context::FontContext;
 use crate::layout::{Constraints, LayoutCx, Length, Point, Rect, Size, UNBOUNDED};
 use crate::node::Node;
-use crate::node_widgets::{
-    divider::Divider, list_view::ListView, AlignItems, FlexBox, Justify, ScrollArea,
-};
 use crate::render_ctx::RenderCtx;
 use crate::signal::Signal;
+use crate::widgets::{
+    divider::Divider, list_view::ListView, AlignItems, FlexBox, Justify, ScrollArea,
+};
 
 fn lay(node: &mut dyn Node, max: Size) -> Size {
     let mut font = FontContext::default();
@@ -38,7 +38,7 @@ fn every_filling_widget_takes_a_finite_size_when_unbounded() {
         Box::new(FlexBox::row().child(space(10.0, 10.0))),
         Box::new(FlexBox::column().child(space(10.0, 10.0))),
         Box::new(ScrollArea::new(space(10.0, 50.0).into_node())),
-        Box::new(crate::node_widgets::drawing::Drawing::new(|_, _| {})),
+        Box::new(crate::widgets::drawing::Drawing::new(|_, _| {})),
     ];
     for node in &mut nodes {
         let size = lay(&mut **node, unbounded);

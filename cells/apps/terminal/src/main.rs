@@ -22,7 +22,7 @@ mod session;
 mod sink;
 
 use display_proto::PixelFormat;
-use lipos::canvas::Color;
+use lipos::render::Color;
 use lipos::surface::fill_rect;
 use lipos::theme::{self, Theme};
 use lipos_cellos::Surface;

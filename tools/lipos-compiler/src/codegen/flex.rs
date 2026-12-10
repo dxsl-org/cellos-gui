@@ -7,7 +7,7 @@ use crate::ast::{Element, Expr, Literal};
 use crate::eval::{compile_expr, ExprCtx};
 use std::prelude::v1::*;
 
-const FLEX: &str = "lipos::node_widgets::flex_box";
+const FLEX: &str = "lipos::widgets";
 
 /// Maps a `.lps` keyword to an enum variant name; `""` when unknown.
 type Variant = fn(&str) -> &'static str;

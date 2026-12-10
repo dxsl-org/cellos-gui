@@ -120,7 +120,7 @@ fn a_modal_traps_focus_and_escape_restores_the_field_behind_it() {
 
 #[test]
 fn tab_and_enter_reach_rows_of_a_virtual_list() {
-    use crate::node_widgets::list_view::{VecProvider, VirtualListView};
+    use crate::widgets::list_view::{VecProvider, VirtualListView};
     let (clicked, on_click) = counter();
     let on_click = Rc::new(on_click);
     let rows = Signal::new(alloc::vec![0u8, 1]);

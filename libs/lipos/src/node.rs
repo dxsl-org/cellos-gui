@@ -10,11 +10,14 @@
 extern crate alloc;
 use alloc::vec::Vec;
 
-use crate::dirty::DirtyRegion;
-use crate::event::{Event, EventCx};
-use crate::layout::{Constraints, LayoutCx, Rect, Size};
-use crate::render_ctx::RenderCtx;
+use crate::event::Event;
+use crate::layout::{Constraints, Rect, Size};
 use crate::signal::SubscriptionHandle;
+
+pub use crate::dirty::{DirtyRect, DirtyRegion, Measure};
+pub use crate::event::EventCx;
+pub use crate::layout::LayoutCx;
+pub use crate::render_ctx::RenderCtx;
 
 /// v2 widget trait — Reactive Signal Tree node.
 ///

@@ -6,7 +6,7 @@ use lipos_cellos::Surface;
 use lipos_raster::{Canvas, Radii, RoundRect};
 use lipos_text::typography::{FontFace, TextFonts};
 
-pub use lipos::canvas::Color;
+pub use lipos::render::Color;
 pub use lipos::surface::{
     draw_icon_centered, fill_rect, fill_round_rect, stroke_round_rect, LineIcon, CONTROL_RADIUS,
     PANEL_RADIUS,

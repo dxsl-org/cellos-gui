@@ -139,9 +139,9 @@ mod tests {
 
     use crate::canvas::Color;
     use crate::node::Node;
-    use crate::node_widgets::space::Space;
-    use crate::node_widgets::style::test_support::{fills, paint_node, strokes};
     use crate::theme::{Theme, DARK_THEME, LIGHT_THEME};
+    use crate::widgets::space::Space;
+    use crate::widgets::style::test_support::{fills, paint_node, strokes};
 
     #[test]
     fn panel_uses_theme_surface_and_border_unless_overridden() {

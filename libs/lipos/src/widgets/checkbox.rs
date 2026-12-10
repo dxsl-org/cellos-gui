@@ -166,8 +166,8 @@ impl Node for Checkbox {
 mod tests {
     use super::Checkbox;
 
-    use crate::node_widgets::style::test_support::{fills, lines, paint_node, strokes, text_color};
     use crate::theme::{Theme, DARK_THEME, LIGHT_THEME};
+    use crate::widgets::style::test_support::{fills, lines, paint_node, strokes, text_color};
 
     #[test]
     fn box_check_and_label_use_theme_tokens() {

@@ -121,9 +121,9 @@ mod tests {
     use crate::dirty::DirtyRect;
     use crate::layout::{Constraints, Size};
     use crate::node::Node;
-    use crate::node_widgets::style::test_support::{paint_node, text_color};
     use crate::signal::Signal;
     use crate::theme::{Theme, DARK_THEME, LIGHT_THEME};
+    use crate::widgets::style::test_support::{paint_node, text_color};
 
     #[test]
     fn text_follows_the_theme_unless_overridden() {

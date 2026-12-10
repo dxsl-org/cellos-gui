@@ -142,14 +142,14 @@ impl Ctx<'_> {
             "Dialog" | "DropDown" | "Dropdown" => {
                 return error_widget(format!(
                     "{} at line {} is not available in .lps files; build it in Rust \
-                     (lipos::build::dropdown, lipos::node_widgets::dialog)",
+                     (lipos::build::dropdown, lipos::widgets::Dialog)",
                     elem.name, elem.span.line
                 ))
             }
             "LineChart" | "BarChart" => {
                 return error_widget(format!(
                     "{} at line {} is not available in .lps files; build it in Rust \
-                     (lipos::node_widgets)",
+                     (lipos::widgets)",
                     elem.name, elem.span.line
                 ))
             }

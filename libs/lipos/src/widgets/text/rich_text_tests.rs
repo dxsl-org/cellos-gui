@@ -13,9 +13,9 @@ use crate::event::{Event, MouseButton};
 use crate::font_context::FontContext;
 use crate::layout::{Constraints, Point, Size};
 use crate::node::{send, Node};
-use crate::node_widgets::style::test_support::{fills, lines, paint_node, text_color};
 use crate::signal::Signal;
 use crate::theme::{Theme, DARK_THEME, LIGHT_THEME};
+use crate::widgets::style::test_support::{fills, lines, paint_node, text_color};
 
 fn lay(node: &mut RichText, w: f32) -> Size {
     node.layout(

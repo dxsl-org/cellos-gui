@@ -5,14 +5,14 @@
 use alloc::string::String;
 
 use super::tests::frame;
-use crate::prelude::*;
+use crate::prelude::widget::*;
 
 mod counter {
     include!("../../../tools/lipos-compiler/tests/snapshots/counter.rs");
 }
 
 mod widgets {
-    use crate::prelude::*;
+    use crate::prelude::widget::*;
 
     /// The `paint: draw` function `widgets.lps` names.
     pub(super) fn draw(_: &mut RenderCtx<'_>, _: Rect) {}

@@ -294,9 +294,9 @@ mod tests {
     use crate::event::Event;
     use crate::layout::{Point, Rect};
     use crate::node::send;
-    use crate::node_widgets::style::test_support::{fills, paint_node, strokes, text_color};
     use crate::signal::Signal;
     use crate::theme::{Theme, DARK_THEME, LIGHT_THEME};
+    use crate::widgets::style::test_support::{fills, paint_node, strokes, text_color};
 
     fn items() -> alloc::vec::Vec<String> {
         alloc::vec!["One".into(), "Two".into(), "Three".into()]

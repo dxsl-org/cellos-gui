@@ -12,7 +12,7 @@ use alloc::{boxed::Box, vec::Vec};
 use core::cell::RefCell;
 
 use crate::node::Node;
-use crate::node_widgets::toast::ToastConfig;
+use crate::widgets::toast::ToastConfig;
 
 /// One overlay on the layer stack.
 pub(crate) struct OverlayEntry {

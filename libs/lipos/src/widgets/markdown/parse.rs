@@ -9,7 +9,7 @@ extern crate alloc;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
-use crate::node_widgets::text::TextSpan;
+use crate::widgets::text::TextSpan;
 
 /// Deepest list indent kept; deeper items render at this level.
 pub const MAX_LIST_INDENT: u8 = 16;

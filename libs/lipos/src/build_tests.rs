@@ -6,7 +6,7 @@ use alloc::{boxed::Box, rc::Rc, string::String, vec::Vec};
 use core::cell::RefCell;
 
 use crate::app_runner::App;
-use crate::prelude::*;
+use crate::prelude::widget::*;
 use crate::renderer::TargetRenderer;
 use crate::target::BufferTarget;
 

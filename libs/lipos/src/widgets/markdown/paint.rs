@@ -4,8 +4,8 @@
 use super::block_layout::{Body, LaidBlock, CODE_PAD};
 use super::parse::MarkdownBlock;
 use crate::layout::{Point, Rect};
-use crate::node_widgets::text::wrap::paint_words;
 use crate::render_ctx::RenderCtx;
+use crate::widgets::text::wrap::paint_words;
 use lipos_raster::PANEL_RADIUS;
 
 /// Paint `blocks` laid out as `laid` inside `b`; blocks outside the clip are

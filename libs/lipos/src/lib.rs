@@ -1,24 +1,29 @@
-//! Lipos — a `no_std` retained UI toolkit; platforms plug in through
-//! [`target::PixelTarget`] (Cellos: the `lipos-cellos` crate).
+// SPDX-License-Identifier: MIT
+//! Lipos — a `no_std` retained UI toolkit. Widgets are [`Node`]s driven by
+//! [`Signal`]s; a changed signal repaints only the widgets that read it.
+//! Platforms plug in through a [`PixelTarget`] (`lipos-winit` on the desktop,
+//! `lipos-cellos` on Cellos).
 //!
-//! `no_std` retained UI toolkit with direct pixel rendering. Widgets are
-//! `Node`s driven by `Signal<T>` values; a changed signal marks only its
-//! widget for repaint.
+//! ```rust,ignore
+//! use lipos::prelude::*;
 //!
-//! ## Crate layout
-//! - `layout`        — geometry (Size/Point/Rect), Length, Constraints, Padding
-//! - `canvas`        — Canvas trait, FramebufferCanvas, Color, Font
-//! - `event`         — input Event enum
-//! - `signal`        — Signal<T>, Computed<T>, SubscriptionHandle
-//! - `dirty`         — DirtyRect partial-repaint accumulator
-//! - `renderer`      — Renderer trait, TargetRenderer
-//! - `target`        — PixelTarget (the platform pixel buffer), BufferTarget
-//! - `node`          — Node trait
-//! - `node_widgets`  — typed Signal-driven widgets
-//! - `app_runner`    — App tick-based runner
-//! - `surface`       — direct drawing helpers on a PixelTarget
-//! - `theme`         — Theme trait and built-in themes
-//! - `prelude`       — common re-exports
+//! let count = Signal::new(0);
+//! let c = count.clone();
+//! let ui = lipos::column![
+//!     text(count.map(|n| alloc::format!("Count: {n}"))),
+//!     button("+1").on_click(move || c.update(|n| *n += 1)),
+//! ];
+//! ```
+//!
+//! ## Modules
+//! - [`build`] — one function per widget, and [`column!`]/[`row!`]
+//! - [`widgets`] — the widget types
+//! - [`node`] — the [`Node`] trait and the contexts it is called with
+//! - [`render`] — the [`render::Canvas`] trait, renderers and pixel targets
+//! - [`layout`], [`event`], [`theme`], [`animation`], [`signal`]
+//! - [`surface`] — immediate drawing on a [`PixelTarget`], outside any tree
+//! - [`prelude`] — what an app needs; [`prelude::widget`] adds what a widget
+//!   author needs
 
 #![no_std]
 #![forbid(unsafe_code)]
@@ -29,12 +34,12 @@ extern crate alloc;
 extern crate self as lipos;
 
 pub mod animation;
-pub mod app_runner;
+mod app_runner;
 pub mod build;
-pub mod canvas;
-pub mod dirty;
+mod canvas;
+mod dirty;
 pub mod event;
-pub mod font_context;
+mod font_context;
 pub mod layout;
 mod layout_cx;
 /// Page navigation (router, stack, tabs). Unstable: not part of the API until
@@ -42,22 +47,39 @@ mod layout_cx;
 #[doc(hidden)]
 pub mod navigation;
 pub mod node;
-pub mod node_widgets;
-pub mod overlay;
+mod overlay;
 pub mod prelude;
-pub mod render_ctx;
-pub mod renderer;
+mod render_ctx;
+mod renderer;
 pub mod signal;
 pub mod surface;
-pub mod target;
+mod target;
 pub mod theme;
 mod tree;
-pub mod value;
+mod value;
+pub mod widgets;
 
-// ─── Lipos v2 macros ───────────────────────────────────────────────────────────
-//
-// lps! proc macro: inline .lps DSL component declaration.
-// Re-exported from lipos-macros so callers need only depend on lipos.
+/// Drawing: the canvas trait widgets paint through, the renderers that drive
+/// a frame, and the pixel targets they draw into.
+pub mod render {
+    pub use crate::canvas::{Canvas, Color, Font, FramebufferCanvas};
+    pub use crate::font_context::FontContext;
+    pub use crate::renderer::{Renderer, SharedTarget, TargetRenderer};
+    pub use crate::target::{BufferTarget, PixelFormat, PixelRect, PixelTarget};
+}
+
+pub use app_runner::App;
+pub use build::IntoNode;
+pub use node::Node;
+pub use renderer::TargetRenderer;
+pub use signal::{Computed, Signal};
+pub use target::{BufferTarget, PixelTarget};
+pub use theme::Theme;
+pub use value::Value;
+
+/// Declare components inline in the `.lps` DSL; they compile to the same
+/// builder code `lipos-build` writes for `.lps` files.
+#[cfg(feature = "macros")]
 pub use lipos_macros::lps;
 
 #[doc(hidden)]
@@ -65,7 +87,7 @@ pub mod __private {
     pub use alloc::vec;
 }
 
-/// A column of anything that is a widget: a [`FlexBox`](crate::node_widgets::FlexBox)
+/// A column of anything that is a widget: a [`FlexBox`](crate::widgets::FlexBox)
 /// that hugs its content (`build::column_of`), 4 px gap by default.
 ///
 /// ```rust,ignore
@@ -81,7 +103,7 @@ macro_rules! column {
     };
 }
 
-/// A row of anything that is a widget: a [`FlexBox`](crate::node_widgets::FlexBox)
+/// A row of anything that is a widget: a [`FlexBox`](crate::widgets::FlexBox)
 /// that hugs its content (`build::row_of`), 4 px gap by default.
 ///
 /// ```rust,ignore

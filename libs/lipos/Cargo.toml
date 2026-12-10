@@ -11,4 +11,9 @@ description = "no_std retained UI toolkit with direct pixel rendering"
 lipos-raster = { path = "../lipos-raster", version = "0.3.0" }
 lipos-text = { path = "../lipos-text", version = "0.3.0" }
 lipos-fonts = { path = "../lipos-fonts", version = "0.3.0" }
-lipos-macros  = { path = "../lipos-macros", version = "0.3.0" }
+lipos-macros = { path = "../lipos-macros", version = "0.3.0", optional = true }
+
+[features]
+default = ["macros"]
+# The `lps!` macro (inline `.lps` components).
+macros = ["dep:lipos-macros"]

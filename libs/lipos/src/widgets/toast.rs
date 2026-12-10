@@ -145,8 +145,8 @@ impl Node for Toast {
 mod tests {
     use super::{Toast, ToastConfig, ToastKind};
 
-    use crate::node_widgets::style::test_support::{fills, paint_node, strokes, text_color};
     use crate::theme::{Theme, DARK_THEME, LIGHT_THEME};
+    use crate::widgets::style::test_support::{fills, paint_node, strokes, text_color};
 
     #[test]
     fn panel_text_and_severity_use_theme_tokens() {

@@ -246,9 +246,9 @@ mod tests {
     use super::{LineChart, Series};
 
     use crate::canvas::Color;
-    use crate::node_widgets::style::test_support::{fills, lines, paint_node, text_color};
     use crate::signal::Signal;
     use crate::theme::{Theme, DARK_THEME, LIGHT_THEME};
+    use crate::widgets::style::test_support::{fills, lines, paint_node, text_color};
 
     #[test]
     fn plot_grid_axis_and_series_use_theme_tokens() {

@@ -125,7 +125,7 @@ pub struct App {
     /// Drained once per frame after all input events are processed.
     action_queue: ActionQueue,
     /// Active toast notifications, in chronological order.
-    toast_entries: VecDeque<crate::node_widgets::toast::ToastEntry>,
+    toast_entries: VecDeque<crate::widgets::toast::ToastEntry>,
 }
 
 impl App {
@@ -184,10 +184,10 @@ impl App {
     ///
     /// Toasts are rendered above all content and auto-dismiss after
     /// `config.duration_ms` milliseconds (`0` = never auto-dismiss).
-    pub fn show_toast(&mut self, config: crate::node_widgets::toast::ToastConfig) {
-        let widget = crate::node_widgets::toast::Toast::new(&config);
+    pub fn show_toast(&mut self, config: crate::widgets::toast::ToastConfig) {
+        let widget = crate::widgets::toast::Toast::new(&config);
         self.toast_entries
-            .push_back(crate::node_widgets::toast::ToastEntry {
+            .push_back(crate::widgets::toast::ToastEntry {
                 config,
                 elapsed_ms: 0,
                 widget,
@@ -505,9 +505,9 @@ impl App {
                     self.layout_dirty = true;
                 }
                 OverlayAction::ShowToast(config) => {
-                    let widget = crate::node_widgets::toast::Toast::new(&config);
+                    let widget = crate::widgets::toast::Toast::new(&config);
                     self.toast_entries
-                        .push_back(crate::node_widgets::toast::ToastEntry {
+                        .push_back(crate::widgets::toast::ToastEntry {
                             config,
                             elapsed_ms: 0,
                             widget,
@@ -836,7 +836,7 @@ mod tests {
     #[test]
     fn default_gui_font_relayouts_reactive_proportional_text() {
         let text = Signal::new(alloc::string::String::from("iii"));
-        let root = crate::node_widgets::label::Label::new(text.clone());
+        let root = crate::widgets::label::Label::new(text.clone());
         let mut app = App::new(
             root,
             Box::new(TargetRenderer::new(BufferTarget::new(200, 60))),
@@ -868,7 +868,7 @@ mod tests {
     #[test]
     fn a_wheel_notch_lays_out_only_the_scrolled_content() {
         let (content, content_bounds, content_layouts) =
-            spy(crate::node_widgets::space::Space::new(100.0, 1000.0));
+            spy(crate::widgets::space::Space::new(100.0, 1000.0));
         let (root, _, root_layouts) = spy(crate::column![crate::build::scroll(content)]);
         let mut app = App::new(
             root,
@@ -890,7 +890,7 @@ mod tests {
     #[test]
     fn text_change_of_the_same_size_repaints_without_layout() {
         let text = Signal::new(alloc::string::String::from("Count: 7"));
-        let (root, _, layouts) = spy(crate::node_widgets::label::Label::new(text.clone()));
+        let (root, _, layouts) = spy(crate::widgets::label::Label::new(text.clone()));
         let mut app = App::new(
             root,
             Box::new(TargetRenderer::new(BufferTarget::new(200, 60))),
@@ -932,7 +932,7 @@ mod tests {
     #[test]
     fn clicking_and_hovering_buttons_never_lays_out() {
         use crate::event::MouseButton;
-        use crate::node_widgets::button::Button;
+        use crate::widgets::button::Button;
         let (a, a_bounds, _) = spy(Button::new("A", || {}));
         let (b, b_bounds, _) = spy(Button::new("B", || {}));
         let row = crate::build::row_of(alloc::vec![Box::new(a) as Box<dyn Node>, Box::new(b),]);
@@ -988,7 +988,7 @@ mod tests {
             surface: TargetRenderer::new(BufferTarget::new(200, 60)),
             pixels: pixels.clone(),
         };
-        let root = crate::node_widgets::label::Label::new(text);
+        let root = crate::widgets::label::Label::new(text);
         (App::new(root, Box::new(renderer)), pixels)
     }
 

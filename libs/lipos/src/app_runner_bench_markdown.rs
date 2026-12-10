@@ -18,10 +18,10 @@ use super::bench::Spy;
 use super::App;
 use crate::event::Event;
 use crate::layout::{Point, Rect};
-use crate::node_widgets::{markdown::Markdown, scroll_area::ScrollArea};
 use crate::renderer::TargetRenderer;
 use crate::signal::Signal;
 use crate::target::BufferTarget;
+use crate::widgets::{markdown::Markdown, scroll_area::ScrollArea};
 
 const RUNS: usize = 31;
 const BLOCKS: usize = 5_000;

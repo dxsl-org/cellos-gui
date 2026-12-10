@@ -22,7 +22,10 @@ use alloc::{boxed::Box, string::String, sync::Arc, vec::Vec};
 
 use crate::layout::{Length, Rect};
 use crate::node::Node;
-use crate::node_widgets::{
+use crate::render_ctx::RenderCtx;
+use crate::signal::Signal;
+use crate::value::Value;
+use crate::widgets::{
     button::Button,
     card::Card,
     checkbox::Checkbox,
@@ -42,9 +45,6 @@ use crate::node_widgets::{
     text_edit::TextEdit,
     touch_area::TouchArea,
 };
-use crate::render_ctx::RenderCtx;
-use crate::signal::Signal;
-use crate::value::Value;
 
 /// `ui::column![..]` / `ui::row![..]` when the module is imported as
 /// `use lipos::build as ui;` (as `.lps` output does).

@@ -3,7 +3,7 @@
 //!
 //! Everything that talks to the Cellos OS lives here, so `lipos` itself has no
 //! Cellos dependency:
-//! - [`Surface`]: a compositor surface as a `lipos::target::PixelTarget`;
+//! - [`Surface`]: a compositor surface as a `lipos::render::PixelTarget`;
 //! - [`window_lifecycle`]: resize/minimize/close handling for app windows;
 //! - [`managed_surface`]: one `App` driven on one compositor surface;
 //! - [`input`]: input-service frames as `lipos::event::Event`s;

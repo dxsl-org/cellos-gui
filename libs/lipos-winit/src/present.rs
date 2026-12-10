@@ -11,8 +11,8 @@
 use std::num::NonZeroU32;
 use std::rc::Rc;
 
-use lipos::renderer::SharedTarget;
-use lipos::target::{BufferTarget, PixelRect};
+use lipos::render::SharedTarget;
+use lipos::render::{BufferTarget, PixelRect};
 use winit::window::Window;
 
 #[cfg(target_endian = "big")]

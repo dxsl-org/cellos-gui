@@ -4,7 +4,7 @@
 mod __vi_generated_Widgets {
     use alloc::string::String;
     use lipos::build as ui;
-    use lipos::prelude::*;
+    use lipos::prelude::widget::*;
 
     /// Generated from `component Widgets`.
     pub struct Widgets {
@@ -52,7 +52,7 @@ mod __vi_generated_Widgets {
                     .child(ui::text("b"))
                     .gap(4.0)
                     .wrap()
-                    .justify(lipos::node_widgets::flex_box::Justify::Center),
+                    .justify(lipos::widgets::Justify::Center),
                 ui::drawing(super::draw)
                     .width(64.0)
                     .height(32.0)

@@ -7,7 +7,7 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use lipos::canvas::Color;
+use lipos::render::Color;
 use lipos::theme::Theme;
 use lipos_cellos::Surface;
 use lipos_text::typography::{FontFace, TextFonts};

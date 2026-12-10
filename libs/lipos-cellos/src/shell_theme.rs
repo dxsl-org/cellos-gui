@@ -3,7 +3,7 @@
 //! reader mode. They extend `lipos::theme::Theme` for the system palettes;
 //! Lipos widgets never use them.
 
-use lipos::canvas::Color;
+use lipos::render::Color;
 use lipos::theme::{DarkTheme, LightTheme, PaperTheme, SystemPalette, Theme};
 
 /// Shell chrome tokens on top of a Lipos theme. The defaults derive from the

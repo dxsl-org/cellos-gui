@@ -4,7 +4,7 @@
 mod __vi_generated_Counter {
     use alloc::string::String;
     use lipos::build as ui;
-    use lipos::prelude::*;
+    use lipos::prelude::widget::*;
 
     /// Generated from `component Counter`.
     pub struct Counter {

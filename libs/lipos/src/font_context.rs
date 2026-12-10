@@ -169,7 +169,7 @@ mod tests {
     fn proportional_layout_updates_for_equal_byte_length_text() {
         let mut font = FontContext::default();
         let text = Signal::new(alloc::string::String::from("iii"));
-        let mut label = crate::node_widgets::label::Label::new(text.clone());
+        let mut label = crate::widgets::label::Label::new(text.clone());
         let constraints = Constraints::root(Size::new(300.0, 100.0));
         let narrow = label.layout(constraints, &mut crate::layout::LayoutCx::new(&mut font));
         text.set(alloc::string::String::from("WWW"));
@@ -183,7 +183,7 @@ mod tests {
     fn custom_size_layout_uses_that_fonts_metrics() {
         let mut font = FontContext::with_font(lipos_fonts::INTER_REGULAR, 24.0).unwrap();
         let text = Signal::new(alloc::string::String::from("Tiếng Việt"));
-        let mut label = crate::node_widgets::label::Label::new(text);
+        let mut label = crate::widgets::label::Label::new(text);
         let size = label.layout(
             Constraints::root(Size::new(500.0, 100.0)),
             &mut crate::layout::LayoutCx::new(&mut font),

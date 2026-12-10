@@ -358,9 +358,9 @@ mod tests {
     use super::*;
     use crate::font_context::FontContext;
     use crate::node::send;
-    use crate::node_widgets::style::test_support::{fills, lines, paint_node, strokes, text_color};
     use crate::signal::Signal;
     use crate::theme::{Theme, DARK_THEME, LIGHT_THEME};
+    use crate::widgets::style::test_support::{fills, lines, paint_node, strokes, text_color};
 
     #[test]
     fn typing_after_the_text_was_replaced_in_the_same_tick_does_not_panic() {

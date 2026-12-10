@@ -6,8 +6,9 @@ extern crate alloc;
 use alloc::{string::String, vec::Vec};
 use core::ops::Deref;
 
-use crate::node_widgets::text::TextSpan;
-use crate::signal::{Computed, Signal, SubscriptionHandle};
+use crate::signal::{Computed, Link, Signal};
+use crate::widgets::text::TextSpan;
+use alloc::rc::Rc;
 
 /// A widget property. It reads like the `Signal<T>` it wraps (`get`, `set`,
 /// `subscribe`, `clone`), so widget code does not care where the value came
@@ -16,7 +17,7 @@ use crate::signal::{Computed, Signal, SubscriptionHandle};
 pub struct Value<T: 'static> {
     signal: Signal<T>,
     /// Keeps a `Computed` tracking its source for as long as the widget lives.
-    _source: Option<SubscriptionHandle>,
+    _source: Option<Rc<Link>>,
 }
 
 impl<T: 'static> Value<T> {

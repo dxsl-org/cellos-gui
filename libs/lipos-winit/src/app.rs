@@ -13,12 +13,12 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use lipos::app_runner::App;
 use lipos::event::{Event, Modifiers};
 use lipos::layout::Point;
-use lipos::renderer::{Renderer, TargetRenderer};
-use lipos::target::BufferTarget;
+use lipos::render::BufferTarget;
+use lipos::render::{Renderer, TargetRenderer};
 use lipos::theme::SystemPalette;
+use lipos::App;
 use winit::application::ApplicationHandler;
 use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, ControlFlow};

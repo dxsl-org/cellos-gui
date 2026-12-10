@@ -1,6 +1,6 @@
 //! Lifecycle adapter for one compositor-managed Lipos surface.
 //!
-//! The adapter owns a [`lipos::app_runner::App`] and handles compositor
+//! The adapter owns a [`lipos::App`] and handles compositor
 //! events with [`WindowLifecycle`] before each tick. A resize marks the app for
 //! a full relayout; a failed configure leaves the previous Grant and layout.
 
@@ -11,10 +11,10 @@ use core::cell::RefCell;
 use display_proto::{WindowCloseRequest, WindowConfigure};
 use ostd::display::{poll_surface_events, ViSurface};
 
-use lipos::app_runner::App;
 use lipos::build::IntoNode;
 use lipos::event::Event;
-use lipos::renderer::{Renderer, SharedTarget, TargetRenderer};
+use lipos::render::{Renderer, SharedTarget, TargetRenderer};
+use lipos::App;
 
 use crate::window_lifecycle::{ClosePolicy, WindowEvent, WindowLifecycle};
 use crate::Surface;

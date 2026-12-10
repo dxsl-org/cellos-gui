@@ -18,7 +18,7 @@ runs on the desktop through an adapter.
 | `lipos-winit` | Desktop adapter: winit window plus softbuffer presentation (std) | MIT |
 | `lipos-cellos` | Cellos adapter: compositor surface, window lifecycle, input, palette | MIT |
 
-A platform plugs in through `lipos::target::PixelTarget` (a CPU pixel buffer
+A platform plugs in through `lipos::render::PixelTarget` (a CPU pixel buffer
 plus damage) and feeds `lipos::event::Event`s and `lipos::theme::set_system`.
 `lipos` itself depends on no OS crate. `scripts/check-lipos-standalone.sh`
 builds and tests the set outside the Cellos tree to keep it that way.

@@ -18,11 +18,11 @@ use crate::event::{Event, EventCx};
 use crate::font_context::FontContext;
 use crate::layout::{Constraints, Rect, Size};
 use crate::node::Node;
-use crate::node_widgets::text::wrap::font_px;
-use crate::node_widgets::text::{link_press, LinkHandler, LinkPress};
 use crate::render_ctx::RenderCtx;
 use crate::signal::{SubscriptionHandle, WeakSignal};
 use crate::value::Value;
+use crate::widgets::text::wrap::font_px;
+use crate::widgets::text::{link_press, LinkHandler, LinkPress};
 
 /// Parsed blocks, their layout and what it was made for.
 #[derive(Default)]

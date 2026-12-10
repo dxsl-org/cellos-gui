@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Drawing primitives for CellOS Desktop, delegated to standard Lipos surface painting.
 
-pub use lipos::canvas::Color;
+pub use lipos::render::Color;
 pub use lipos::surface::{
     draw_button, draw_icon_centered, draw_text, fill_rect, fill_round_rect, stroke_round_rect,
     LineIcon, CONTROL_RADIUS, PANEL_RADIUS,

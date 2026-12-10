@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Places sidebar geometry and hit-testing for Files application; the sidebar itself is
-//! drawn by Lipos's `PlacesSidebar` (see [`crate::render`]).
+//! drawn by Lipos' `PlacesSidebar` (see [`crate::render`]).
 
 use crate::model::PlacesItem;
 

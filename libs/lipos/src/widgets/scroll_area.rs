@@ -203,16 +203,16 @@ mod tests {
     use super::{ScrollArea, THUMB_ALPHA};
     use alloc::boxed::Box;
 
-    use crate::node_widgets::space::Space;
-    use crate::node_widgets::style::test_support::{fills, paint_node};
     use crate::theme::{Theme, DARK_THEME, LIGHT_THEME};
+    use crate::widgets::space::Space;
+    use crate::widgets::style::test_support::{fills, paint_node};
 
     #[test]
     fn the_offset_is_clamped_when_the_content_shrinks() {
         use crate::font_context::FontContext;
         use crate::layout::{Constraints, LayoutCx, Size};
         use crate::node::{send, Node};
-        let content = crate::node_widgets::drawing::Drawing::new(|_, _| {})
+        let content = crate::widgets::drawing::Drawing::new(|_, _| {})
             .height(crate::layout::Length::Fixed(1000.0));
         let mut area = ScrollArea::new(content);
         let mut font = FontContext::default();

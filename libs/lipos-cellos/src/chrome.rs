@@ -8,12 +8,12 @@
 extern crate alloc;
 use alloc::string::String;
 
-use lipos::canvas::Color;
+use lipos::render::Color;
+use lipos::render::PixelTarget;
 use lipos::surface::{
     draw_icon_centered, draw_label, draw_label_aligned, fill_rect, fill_round_rect, stroke_rect,
     stroke_round_rect, LineIcon, CONTROL_RADIUS, PANEL_RADIUS,
 };
-use lipos::target::PixelTarget;
 use lipos::theme::Theme;
 use lipos_text::typography::{FontFace, TextFonts};
 

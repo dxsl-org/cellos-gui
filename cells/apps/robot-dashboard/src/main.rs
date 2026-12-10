@@ -47,7 +47,7 @@ use alloc::{boxed::Box, string::String, vec::Vec};
 
 use display_proto::PixelFormat;
 
-use lipos::{animation::AnimatedSignal, event::Event, prelude::*};
+use lipos::{animation::AnimatedSignal, event::Event, prelude::*, Node};
 use lipos_cellos::managed_surface::{ManagedSurfaceApp, ManagedTick};
 
 use lipos_raster::icons::LineIcon;

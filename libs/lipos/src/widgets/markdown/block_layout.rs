@@ -12,9 +12,9 @@ use alloc::vec::Vec;
 use super::parse::MarkdownBlock;
 use crate::font_context::FontContext;
 use crate::layout::{Point, Size};
-use crate::node_widgets::text::link_at;
-use crate::node_widgets::text::wrap::{font_px, wrap, Wrapped};
-use crate::node_widgets::text::TextSpan;
+use crate::widgets::text::link_at;
+use crate::widgets::text::wrap::{font_px, wrap, Wrapped};
+use crate::widgets::text::TextSpan;
 
 const LINE_SPACING: f32 = 4.0;
 /// Code block padding: horizontal, vertical.

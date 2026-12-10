@@ -133,6 +133,16 @@ impl<T: 'static> Signal<T> {
 
     /// Derive a `Computed<U>` that updates whenever this signal changes.
     pub fn map<U: 'static, F: Fn(&T) -> U + 'static>(&self, f: F) -> Computed<U> {
+        self.map_after(f, None)
+    }
+
+    /// `map`, also keeping `upstream` (the computation this signal is the
+    /// output of) alive.
+    fn map_after<U: 'static, F: Fn(&T) -> U + 'static>(
+        &self,
+        f: F,
+        upstream: Option<Rc<Link>>,
+    ) -> Computed<U> {
         let initial = f(&self.inner.value.borrow());
         let out = Signal::new(initial);
         let out_clone = out.clone();
@@ -146,7 +156,10 @@ impl<T: 'static> Signal<T> {
         });
         Computed {
             signal: out,
-            _handle: handle,
+            link: Rc::new(Link {
+                _handle: handle,
+                _upstream: upstream,
+            }),
         }
     }
 
@@ -206,16 +219,37 @@ impl<T: 'static> Signal<T> {
 
 /// Read-only derived signal that updates when its source signal changes.
 ///
-/// Alive as long as this struct exists; drop to stop tracking.
+/// It keeps tracking its source while any clone of it (or a `Computed` mapped
+/// from it, or a widget property built from it) is alive.
 pub struct Computed<T: 'static> {
     signal: Signal<T>,
-    // Keeps the source → out subscription alive for the lifetime of this Computed.
+    link: Rc<Link>,
+}
+
+/// The subscription that keeps a `Computed` updated, and the one it derives from.
+pub(crate) struct Link {
     _handle: SubscriptionHandle,
+    _upstream: Option<Rc<Link>>,
+}
+
+impl<T: 'static> Clone for Computed<T> {
+    fn clone(&self) -> Self {
+        Self {
+            signal: self.signal.clone(),
+            link: Rc::clone(&self.link),
+        }
+    }
 }
 
 impl<T: 'static> Computed<T> {
+    /// The current value.
     pub fn get(&self) -> Ref<'_, T> {
         self.signal.get()
+    }
+
+    /// Derive a `Computed<U>` from this one; it keeps this one tracking.
+    pub fn map<U: 'static, F: Fn(&T) -> U + 'static>(&self, f: F) -> Computed<U> {
+        self.signal.map_after(f, Some(Rc::clone(&self.link)))
     }
 
     /// Subscribe to changes in the computed output.
@@ -223,12 +257,9 @@ impl<T: 'static> Computed<T> {
         self.signal.subscribe(f)
     }
 
-    /// Decompose into the inner `Signal<T>` and the source subscription handle.
-    ///
-    /// The returned `SubscriptionHandle` must be stored to keep automatic
-    /// updates active — dropping it stops the computed from tracking its source.
-    pub fn into_parts(self) -> (Signal<T>, SubscriptionHandle) {
-        (self.signal, self._handle)
+    /// The output signal and what keeps it updated (hold both).
+    pub(crate) fn into_parts(self) -> (Signal<T>, Rc<Link>) {
+        (self.signal, self.link)
     }
 }
 
@@ -240,6 +271,17 @@ mod tests {
     use super::*;
     use alloc::rc::Rc;
     use core::cell::Cell;
+
+    #[test]
+    fn a_mapped_computed_keeps_its_whole_chain_tracking() {
+        let source = Signal::new(1);
+        let doubled = source.map(|n| n * 2);
+        let text = doubled.map(|n| alloc::format!("{n}"));
+        let copy = text.clone();
+        drop((doubled, text));
+        source.set(5);
+        assert_eq!(&*copy.get(), "10");
+    }
 
     #[test]
     fn set_notifies_subscriber() {

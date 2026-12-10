@@ -18,11 +18,11 @@ use crate::dirty::DirtyRegion;
 use crate::event::{Event, EventCx, MouseButton};
 use crate::layout::{Constraints, Point, Rect, Size};
 use crate::node::Node;
-use crate::node_widgets::{button::Button, label::Label, progress_bar::ProgressBar};
 use crate::render_ctx::RenderCtx;
 use crate::renderer::TargetRenderer;
 use crate::signal::{Signal, SubscriptionHandle};
 use crate::target::BufferTarget;
+use crate::widgets::{button::Button, label::Label, progress_bar::ProgressBar};
 
 const RUNS: usize = 31;
 

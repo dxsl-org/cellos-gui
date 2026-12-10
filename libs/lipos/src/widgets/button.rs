@@ -148,8 +148,8 @@ mod tests {
     use crate::layout::{Constraints, Point, Size};
     use crate::node::send;
     use crate::node::Node;
-    use crate::node_widgets::style::test_support::{fills, paint_node, strokes, text_color};
     use crate::theme::{Theme, DARK_THEME, LIGHT_THEME};
+    use crate::widgets::style::test_support::{fills, paint_node, strokes, text_color};
 
     #[test]
     fn paints_with_theme_button_tokens() {
