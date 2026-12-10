@@ -135,8 +135,7 @@ pub trait ViCanvas {
 
     /// Draw scalable text at `pos` (top-left) using a GlyphAtlas.
     ///
-    /// Backends must implement scalable text explicitly; command-only GPU
-    /// canvases record text but do not promise glyph rendering.
+    /// Every backend must rasterize the glyphs itself.
     fn draw_text_scaled(
         &mut self,
         pos: Point,

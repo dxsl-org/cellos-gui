@@ -5,7 +5,8 @@ extern crate alloc;
 use alloc::{format, rc::Rc, string::String, vec::Vec};
 use core::cell::RefCell;
 
-use super::{parse, parse_inlines, Markdown, MarkdownBlock};
+use super::parse::{parse, parse_inlines, MarkdownBlock};
+use super::Markdown;
 use crate::dirty::DirtyRect;
 use crate::event::{Event, MouseButton};
 use crate::font_context::FontContext;

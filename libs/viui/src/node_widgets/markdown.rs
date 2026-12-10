@@ -3,10 +3,9 @@
 
 mod block_layout;
 mod paint;
-pub mod parse;
+mod parse;
 mod view;
 
-pub use parse::{parse, parse_inlines, MarkdownBlock};
 pub use view::Markdown;
 
 #[cfg(test)]

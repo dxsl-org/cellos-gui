@@ -326,12 +326,12 @@ mod tests {
         use crate::dirty::DirtyRect;
         use crate::layout::Rect;
         let mut d = DirtyRect::new();
-        assert!(!d.is_dirty());
+        assert!(d.take().is_none());
         d.mark(Rect::new(0.0, 0.0, 10.0, 10.0));
         d.mark(Rect::new(20.0, 0.0, 10.0, 10.0));
         let r = d.take().unwrap();
         assert_eq!(r.x, 0.0);
         assert_eq!(r.w, 30.0);
-        assert!(!d.is_dirty());
+        assert!(d.take().is_none());
     }
 }

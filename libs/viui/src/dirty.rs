@@ -58,18 +58,18 @@ impl DirtyRect {
     }
 
     /// Ask for a full layout (and full repaint) before the next frame.
-    pub fn request_layout(&mut self) {
+    pub(crate) fn request_layout(&mut self) {
         self.layout_dirty = true;
     }
 
     /// Ask the nodes that flagged themselves to lay out again in place
     /// (see `ViNode::layout_in_place`).
-    pub fn request_layout_in_place(&mut self) {
+    pub(crate) fn request_layout_in_place(&mut self) {
         self.layout_in_place = true;
     }
 
     /// Clear and return the in-place layout request.
-    pub fn take_layout_in_place(&mut self) -> bool {
+    pub(crate) fn take_layout_in_place(&mut self) -> bool {
         core::mem::replace(&mut self.layout_in_place, false)
     }
 
@@ -86,28 +86,24 @@ impl DirtyRect {
         }
     }
 
-    pub fn take_measures(&mut self) -> Vec<Rc<dyn Measure>> {
+    pub(crate) fn take_measures(&mut self) -> Vec<Rc<dyn Measure>> {
         core::mem::take(&mut self.measures)
     }
 
-    pub fn take_layout_dirty(&mut self) -> bool {
+    pub(crate) fn take_layout_dirty(&mut self) -> bool {
         core::mem::replace(&mut self.layout_dirty, false)
     }
 
     /// Mark the entire surface as dirty.
-    pub fn mark_all(&mut self, w: f32, h: f32) {
+    pub(crate) fn mark_all(&mut self, w: f32, h: f32) {
         self.region = Some(Rect::new(0.0, 0.0, w, h));
     }
 
     /// Take the accumulated region and reset to clean.
     ///
     /// Returns `None` if nothing was marked dirty since the last call.
-    pub fn take(&mut self) -> Option<Rect> {
+    pub(crate) fn take(&mut self) -> Option<Rect> {
         self.region.take()
-    }
-
-    pub fn is_dirty(&self) -> bool {
-        self.region.is_some()
     }
 }
 

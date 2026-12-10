@@ -34,15 +34,12 @@ pub mod build;
 pub mod canvas;
 pub mod dirty;
 pub mod event;
-pub mod executor;
 pub mod font_context;
-#[cfg(feature = "gles2")]
-pub mod gles2_canvas;
-pub mod gpu_canvas;
-pub mod gpu_cmd;
-pub mod gpu_renderer;
 pub mod layout;
 mod layout_cx;
+/// Page navigation (router, stack, tabs). Unstable: not part of the API until
+/// it is driven by a `Signal` route.
+#[doc(hidden)]
 pub mod navigation;
 pub mod node;
 pub mod node_widgets;
@@ -56,10 +53,6 @@ pub mod target;
 pub mod theme;
 mod tree;
 pub mod value;
-
-// ─── GPU renderer convenience re-exports ─────────────────────────────────────
-pub use executor::{CommandExecutor, CpuExecutor};
-pub use gpu_renderer::GpuRenderer;
 
 // ─── ViUI v2 macros ───────────────────────────────────────────────────────────
 //

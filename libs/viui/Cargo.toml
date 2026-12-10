@@ -12,9 +12,3 @@ viui-raster = { path = "../viui-raster", version = "0.1.0" }
 viui-text = { path = "../viui-text", version = "0.1.0" }
 viui-fonts = { path = "../viui-fonts", version = "0.1.0" }
 viui-macros  = { path = "../viui-macros", version = "0.2.0" }
-
-[features]
-default = []
-# Hardware GPU backend (GLES2). Skeleton only until the compositor EGL surface
-# grant is wired (G2+ work). Compile-check: cargo check --features viui/gles2
-gles2 = []

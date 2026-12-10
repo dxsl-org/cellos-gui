@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! ViRenderer trait — abstract rendering backend for ViUI v2.
 //!
-//! # Backend selection
-//!
-//! G1: `TargetRenderer` (CPU software rasterizer over any `PixelTarget`, default)
-//! G2+: GPU backend implementing the same trait; widget code is unchanged.
+//! `TargetRenderer` is the CPU software rasterizer over any `PixelTarget`;
+//! another backend implements the same trait without changing widget code.
 //!
 //! # Object safety
 //!

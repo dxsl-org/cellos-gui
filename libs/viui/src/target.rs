@@ -2,7 +2,7 @@
 //! The one surface contract viUI draws into: a CPU pixel buffer plus damage.
 //!
 //! Every platform supplies a [`PixelTarget`] (a Cellos compositor surface, a
-//! desktop window buffer, an off-screen buffer); renderers, executors and the
+//! desktop window buffer, an off-screen buffer); renderers and the
 //! `surface::*` helpers draw only through it.
 
 extern crate alloc;
