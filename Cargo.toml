@@ -1,4 +1,4 @@
-# Cellos GUI workspace: the compositor, the ViUI toolkit and every graphical app.
+# Cellos GUI workspace: the compositor, the Lipos toolkit and every graphical app.
 #
 # The Cellos core (kernel, HAL, CLI cells, terminal SDK) is the root workspace and
 # never depends on anything here; scripts/check-gui-boundary.py enforces that.
@@ -16,20 +16,20 @@
 
 [workspace]
 resolver = "2"
-# Standalone std host tools for the `.vi` DSL; each is its own [workspace] root.
+# Standalone std host tools for the `.lps` DSL; each is its own [workspace] root.
 exclude = [
-    "tools/vi-compiler",
-    "tools/viui-build",
-    "libs/viui-winit",
+    "tools/lipos-compiler",
+    "tools/lipos-build",
+    "libs/lipos-winit",
 ]
 members = [
     # Toolkit and GUI-only protocol crates
-    "libs/viui",
-    "libs/viui-raster",
-    "libs/viui-text",
-    "libs/viui-cellos",
-    "libs/viui-fonts",
-    "libs/viui-macros",
+    "libs/lipos",
+    "libs/lipos-raster",
+    "libs/lipos-text",
+    "libs/lipos-cellos",
+    "libs/lipos-fonts",
+    "libs/lipos-macros",
     "libs/dom-arena",
     "libs/ocel-pdf-proto",
     "libs/ocel-service-proto",

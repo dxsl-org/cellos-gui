@@ -1,0 +1,230 @@
+//! Input event types delivered to `Node` widgets.
+
+use crate::build::IntoNode;
+use crate::dirty::DirtyRegion;
+use crate::layout::{Point, Rect};
+use crate::node_widgets::toast::ToastConfig;
+use crate::overlay::{ActionQueue, OverlayAction, OverlayEntry};
+
+// ─── Input types ─────────────────────────────────────────────────────────────
+
+/// A mouse button Lipos distinguishes.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum MouseButton {
+    Left,
+    Right,
+    Middle,
+}
+
+/// A key, as `KeyPress`/`KeyRelease` report it. Text input arrives
+/// separately as `Event::Char`.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum KeyCode {
+    /// A key that types a character, as its unshifted lower-case character
+    /// (`Char('s')` for S, also with Ctrl held), for shortcuts.
+    Char(char),
+    /// The space bar.
+    Space,
+    Backspace,
+    Delete,
+    Enter,
+    Tab,
+    Escape,
+    Left,
+    Right,
+    Up,
+    Down,
+    Home,
+    End,
+    PageUp,
+    PageDown,
+    F(u8),
+}
+
+/// Modifier keys held with a key press.
+#[derive(Copy, Clone, Default, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Modifiers {
+    /// Shift.
+    pub shift: bool,
+    /// Control.
+    pub ctrl: bool,
+    /// Alt (Option on macOS).
+    pub alt: bool,
+    /// The logo key: Super, Windows or Command.
+    pub logo: bool,
+}
+
+impl Modifiers {
+    /// No modifier held.
+    pub const NONE: Self = Self::new(false, false, false, false);
+
+    /// Modifiers with each key's state.
+    pub const fn new(shift: bool, ctrl: bool, alt: bool, logo: bool) -> Self {
+        Self {
+            shift,
+            ctrl,
+            alt,
+            logo,
+        }
+    }
+}
+
+// ─── Event ───────────────────────────────────────────────────────────────────
+
+/// All input events delivered to widgets.
+#[derive(Clone, Debug)]
+#[non_exhaustive]
+pub enum Event {
+    // BottomUp — dispatched by hit-testing, bubbles from leaf to root
+    MouseMove {
+        pos: Point,
+    },
+    MousePress {
+        pos: Point,
+        button: MouseButton,
+    },
+    /// Also dispatched globally (GlobalRelease strategy) to clear PRESSED state.
+    MouseRelease {
+        pos: Point,
+        button: MouseButton,
+    },
+    /// Wheel or touchpad scroll, in lines; positive `delta_y` scrolls up
+    /// (content moves down), positive `delta_x` scrolls left.
+    Scroll {
+        pos: Point,
+        delta_x: f32,
+        delta_y: f32,
+    },
+
+    // Touch — same BottomUp routing as mouse. `finger_id` disambiguates contacts.
+    /// First contact of a new touch (maps to MousePress for non-touch widgets).
+    TouchBegin {
+        pos: Point,
+        finger_id: u32,
+    },
+    /// Contact moved while touching (maps to MouseMove for non-touch widgets).
+    TouchMove {
+        pos: Point,
+        finger_id: u32,
+    },
+    /// Contact lifted (maps to MouseRelease for non-touch widgets).
+    TouchEnd {
+        pos: Point,
+        finger_id: u32,
+    },
+
+    // Direct — dispatched only to the focused widget
+    KeyPress {
+        key: KeyCode,
+        modifiers: Modifiers,
+    },
+    KeyRelease {
+        key: KeyCode,
+    },
+    Char(char),
+
+    // Lifecycle events (Direct, fired on focus change)
+    Focus,
+    Blur,
+}
+
+impl Event {
+    /// Returns the pointer position for pointer events, `None` for keyboard/lifecycle.
+    pub fn pointer_pos(&self) -> Option<Point> {
+        match self {
+            Self::MouseMove { pos }
+            | Self::MousePress { pos, .. }
+            | Self::MouseRelease { pos, .. }
+            | Self::Scroll { pos, .. }
+            | Self::TouchBegin { pos, .. }
+            | Self::TouchMove { pos, .. }
+            | Self::TouchEnd { pos, .. } => Some(*pos),
+            _ => None,
+        }
+    }
+
+    /// True if this event should be dispatched globally (not just to the hit-target).
+    pub fn is_global_release(&self) -> bool {
+        matches!(self, Self::MouseRelease { .. } | Self::TouchEnd { .. })
+    }
+
+    /// Position of an event aimed at whatever lies under the pointer (press,
+    /// touch begin, wheel). Containers deliver these only to children whose
+    /// bounds contain it; moves and releases still reach every child so hover
+    /// and press state can end outside the widget.
+    pub fn press_pos(&self) -> Option<Point> {
+        match self {
+            Self::MousePress { pos, .. }
+            | Self::TouchBegin { pos, .. }
+            | Self::Scroll { pos, .. } => Some(*pos),
+            _ => None,
+        }
+    }
+}
+
+// ─── EventCx ─────────────────────────────────────────────────────────────────
+
+/// What an event handler asks of the runner.
+///
+/// Returning `true` from `Node::event` only stops propagation. A widget
+/// whose look changed asks for `repaint` of the area it paints; one whose
+/// size or structure changed asks for `relayout`. Signal changes need neither:
+/// their subscriptions mark the widget already.
+pub struct EventCx<'a> {
+    region: &'a DirtyRegion,
+    actions: &'a ActionQueue,
+}
+
+impl<'a> EventCx<'a> {
+    pub(crate) fn new(region: &'a DirtyRegion, actions: &'a ActionQueue) -> Self {
+        Self { region, actions }
+    }
+
+    /// Repaint `rect` this frame; no layout.
+    pub fn repaint(&self, rect: Rect) {
+        self.region.borrow_mut().mark(rect);
+    }
+
+    /// Lay the tree out again and repaint everything.
+    pub fn relayout(&self) {
+        self.region.borrow_mut().request_layout();
+    }
+
+    /// Lay out again only the nodes whose `Node::layout_in_place` reports a
+    /// pending change (a scroll offset), keeping the rest of the tree. The node
+    /// still asks for the repaint it needs.
+    pub fn relayout_in_place(&self) {
+        self.region.borrow_mut().request_layout_in_place();
+    }
+
+    /// Show `widget` as a modal overlay after this event pass: it takes every
+    /// input and the keyboard focus until it is popped (Escape pops it).
+    pub fn push_modal(&self, widget: impl IntoNode) {
+        self.push(OverlayEntry::modal(widget.into_node()));
+    }
+
+    /// Show `widget` as a popup after this event pass: input it does not use
+    /// passes to the tree below, and a press outside it closes it.
+    pub fn push_popup(&self, widget: impl IntoNode) {
+        self.push(OverlayEntry::popup(widget.into_node()));
+    }
+
+    /// Close the topmost overlay after this event pass.
+    pub fn pop_overlay(&self) {
+        self.actions.borrow_mut().push(OverlayAction::Pop);
+    }
+
+    /// Show a toast after this event pass.
+    pub fn show_toast(&self, config: ToastConfig) {
+        self.actions
+            .borrow_mut()
+            .push(OverlayAction::ShowToast(config));
+    }
+
+    fn push(&self, entry: OverlayEntry) {
+        self.actions.borrow_mut().push(OverlayAction::Push(entry));
+    }
+}

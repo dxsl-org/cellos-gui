@@ -1,4 +1,4 @@
 fn main() {
-    viui_build::compile("*.vi");
+    lipos_build::compile("*.lps");
     cell_build::emit_linker_script();
 }

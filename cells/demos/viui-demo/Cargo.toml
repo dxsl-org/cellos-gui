@@ -9,16 +9,16 @@ name = "viui-demo"
 path = "src/main.rs"
 
 [dependencies]
-viui = { path = "../../../libs/viui", version = "0.2.0" }
-viui-cellos = { path = "../../../libs/viui-cellos", version = "0.1.0" }
+lipos = { path = "../../../libs/lipos", version = "0.3.0" }
+lipos-cellos = { path = "../../../libs/lipos-cellos", version = "0.3.0" }
 ostd = { path = "../../../../libs/ostd", version = "0.2.0", features = ["display"] }
-viui-raster = { path = "../../../libs/viui-raster", version = "0.1.0" }
+lipos-raster = { path = "../../../libs/lipos-raster", version = "0.3.0" }
 abi  = { path = "../../../../libs/abi", version = "0.1.0" }
 wire = { path = "../../../../libs/wire", version = "0.1.0" }
 display-proto = { path = "../../../../libs/display-proto", version = "0.1.0" }
 
-# viui-build compiles for HOST (build-dependencies always use host target).
-# It finds counter.vi, generates counter.rs into $OUT_DIR.
+# lipos-build compiles for HOST (build-dependencies always use host target).
+# It finds counter.lps, generates counter.rs into $OUT_DIR.
 [build-dependencies]
-viui-build = { path = "../../../tools/viui-build", version = "0.1.0" }
+lipos-build = { path = "../../../tools/lipos-build", version = "0.3.0" }
 cell-build = { path = "../../../../libs/cell-build", version = "0.2.0" }

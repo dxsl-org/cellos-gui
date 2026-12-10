@@ -22,15 +22,15 @@ mod session;
 mod sink;
 
 use display_proto::PixelFormat;
+use lipos::canvas::Color;
+use lipos::surface::fill_rect;
+use lipos::theme::{self, Theme};
+use lipos_cellos::Surface;
+use lipos_raster::icons::LineIcon;
+use lipos_text::typography::{FontFace, TextFonts};
 use ostd::display::{poll_surface_events, SurfaceEvent, ViSurface};
 use ostd::input::{InputEvent, KeyState, MouseButton};
 use ostd::syscall::{sys_get_resolution, sys_set_timer, sys_yield};
-use viui::canvas::Color;
-use viui::surface::fill_rect;
-use viui::theme::{self, ViTheme};
-use viui_cellos::Surface;
-use viui_raster::icons::LineIcon;
-use viui_text::typography::{FontFace, TextFonts};
 
 use crate::grid::{Color as GridColor, TerminalCell, Width};
 use crate::keymap::{clip_chord, ClipChord};
@@ -252,7 +252,7 @@ struct TermColors {
 impl TermColors {
     const CURSOR_ALPHA: u8 = 160;
 
-    fn of(theme: &dyn ViTheme) -> Self {
+    fn of(theme: &dyn Theme) -> Self {
         Self {
             fg: theme.text_primary(),
             bg: theme.bg(),
@@ -448,7 +448,7 @@ fn cell_main() {
         }
 
         // This loop receives compositor frames itself (no WindowLifecycle).
-        viui_cellos::appearance::sync();
+        lipos_cellos::appearance::sync();
         let serial = theme::system_serial();
         if serial != painted_serial {
             painted_serial = serial;
@@ -604,11 +604,11 @@ mod tests {
 
     #[test]
     fn default_colours_follow_the_theme_and_explicit_colours_do_not() {
-        let light = TermColors::of(&viui::theme::LightTheme);
+        let light = TermColors::of(&lipos::theme::LightTheme);
         assert_eq!(light.fg, Color::rgb(20, 20, 28));
         assert_eq!(light.bg, Color::rgb(245, 245, 248));
         assert_eq!(light.cursor, Color::rgb(35, 90, 215).with_alpha(160));
-        let dark = TermColors::of(&viui::theme::DarkTheme);
+        let dark = TermColors::of(&lipos::theme::DarkTheme);
         assert_ne!(light, dark);
 
         for colors in [light, dark] {

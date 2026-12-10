@@ -24,6 +24,10 @@ use core::ffi::{c_char, c_int};
 #[cfg(not(lua_c_unavailable))]
 use display_proto::PixelFormat;
 #[cfg(not(lua_c_unavailable))]
+use lipos_raster::font8x8::FONT8X8;
+#[cfg(not(lua_c_unavailable))]
+use lipos_raster::icons::LineIcon;
+#[cfg(not(lua_c_unavailable))]
 use ostd::display::{wait_for_compositor, ViSurface};
 #[cfg(not(lua_c_unavailable))]
 use ostd::input::{poll_events, request_focus};
@@ -31,10 +35,6 @@ use ostd::input::{poll_events, request_focus};
 use ostd::syscall::{sys_exit, sys_get_time};
 #[cfg(not(lua_c_unavailable))]
 use ostd::task::yield_now;
-#[cfg(not(lua_c_unavailable))]
-use viui_raster::font8x8::FONT8X8;
-#[cfg(not(lua_c_unavailable))]
-use viui_raster::icons::LineIcon;
 #[cfg(not(lua_c_unavailable))]
 use wire::input::{InputEvent, KeyState, KeySym};
 

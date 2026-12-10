@@ -1,7 +1,7 @@
 # Cellos GUI
 
 The graphical stack of [Cellos](https://github.com/dxsl-org/cellos): the
-compositor, the ViUI toolkit, and every graphical app and demo. The Cellos core
+compositor, the Lipos toolkit, and every graphical app and demo. The Cellos core
 (kernel, HAL, terminal SDK and CLI cells) lives in its own repository and
 includes this one as a git submodule at `gui/`.
 
@@ -26,14 +26,14 @@ skip the graphical cells.
 ## Layout
 
 ```text
-libs/            viui, viui-raster, viui-text, viui-fonts, viui-cellos, viui-winit (desktop,
-                 own std workspace), viui-macros, dom-arena,
+libs/            lipos, lipos-raster, lipos-text, lipos-fonts, lipos-cellos, lipos-winit (desktop,
+                 own std workspace), lipos-macros, dom-arena,
                  ocel-pdf-proto, ocel-service-proto
 cells/services/  compositor, activator, ocel-js, ocel-quickjs, ocel-pdf
 cells/apps/      desktop, terminal, files, ocel, chrome, fb-console, robot-dashboard
 cells/demos/     doom, tetris, tetris-c, tetris-lua, viui-demo
 cells/tests/     window-policy-probe
-tools/           vi-compiler, viui-build (standalone host workspaces, excluded
+tools/           lipos-compiler, lipos-build (standalone host workspaces, excluded
                  from Cargo.toml)
 ```
 
@@ -74,7 +74,7 @@ cargo clippy --manifest-path gui/Cargo.toml --target-dir target --workspace \
     --exclude doom --exclude tetris-c --exclude tetris-lua \
     --target riscv64gc-unknown-none-elf -Z build-std=core,alloc -- -D warnings
 cargo test --manifest-path gui/Cargo.toml --target-dir target \
-    -p viui -p service-compositor -p service-activator --target x86_64-unknown-linux-gnu
+    -p lipos -p service-compositor -p service-activator --target x86_64-unknown-linux-gnu
 ```
 
 `Cargo.lock` is tracked. Cells under `cells/` are subject to the core's F1
@@ -97,7 +97,7 @@ CI here checks this repository out as `gui/` inside the core's `main`
 
 ## Licences
 
-The default licence is `Apache-2.0 OR MIT`. ViUI is MIT. Two copyleft leaves
+The default licence is `Apache-2.0 OR MIT`. Lipos is MIT. Two copyleft leaves
 live here: `cells/demos/doom` (GPL-2.0) and `cells/services/ocel-pdf` (AGPL,
 vendored MuPDF). Under ADR-0030 nothing may depend on them, and the core's
 `scripts/check-copyleft-leaves.sh` checks this. See `LICENSE` and `NOTICE`.

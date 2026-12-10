@@ -1,0 +1,11 @@
+[package]
+name = "lipos-text"
+version = "0.3.0"
+edition = "2021"
+license = "MPL-2.0"
+description = "Outline text for Lipos: bounded glyph atlas, Unicode-normalized measuring and drawing"
+
+[dependencies]
+lipos-fonts = { path = "../lipos-fonts", version = "0.3.0" }
+ab_glyph = { version = "0.2.32", default-features = false, features = ["libm"] }
+unicode-normalization = { version = "0.1", default-features = false }

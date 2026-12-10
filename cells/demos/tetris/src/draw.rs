@@ -4,8 +4,8 @@ use crate::game::{
     piece_cells, Game, BG_COLOR, BORDER_COLOR, COLS, GHOST_COLOR, PANEL_COLOR, PIECE_COLORS, ROWS,
     TEXT_COLOR,
 };
+use lipos_raster::font8x8::FONT8X8;
 use ostd::display::ViSurface;
-use viui_raster::font8x8::FONT8X8;
 
 const CELL_PX: u32 = 30;
 

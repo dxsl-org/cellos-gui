@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 //! Miller Columns View renderer for Files application (hierarchical cascading column browsing).
 
-use viui::theme::ViTheme;
-use viui_cellos::Surface;
-use viui_text::typography::{FontFace, TextFonts};
+use lipos::theme::Theme;
+use lipos_cellos::Surface;
+use lipos_text::typography::{FontFace, TextFonts};
 
 use crate::draw::{draw_icon_centered, draw_label, fill_rect, fill_round_rect, PANEL_RADIUS};
 use crate::model::FileItem;
@@ -18,7 +18,7 @@ pub fn render(
     items: &[FileItem],
     selected_idx: usize,
     rect: ContentRect,
-    theme: &dyn ViTheme,
+    theme: &dyn Theme,
 ) {
     let ContentRect {
         x: content_x,

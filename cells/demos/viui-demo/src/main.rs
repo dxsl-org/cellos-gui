@@ -6,19 +6,19 @@ extern crate alloc;
 extern crate ostd;
 
 use display_proto::PixelFormat;
+use lipos::event::{Event, KeyCode};
+use lipos_cellos::{
+    input::collect_input_events,
+    managed_surface::{ManagedSurfaceApp, ManagedTick},
+};
+use lipos_raster::icons::LineIcon;
 use ostd::{
     display::{wait_for_compositor, ViSurface},
     syscall::sys_exit,
     task::yield_now,
 };
-use viui::event::{Event, KeyCode};
-use viui_cellos::{
-    input::collect_input_events,
-    managed_surface::{ManagedSurfaceApp, ManagedTick},
-};
-use viui_raster::icons::LineIcon;
 
-// Counter is generated from counter.vi by viui-build into OUT_DIR.
+// Counter is generated from counter.lps by lipos-build into OUT_DIR.
 include!(concat!(env!("OUT_DIR"), "/counter.rs"));
 
 abi::declare_syscalls![
@@ -59,7 +59,7 @@ fn cell_main() {
                 sys_exit(1);
             }
         };
-    if surface.set_title("ViUI Counter").is_err() {
+    if surface.set_title("Lipos Counter").is_err() {
         ostd::io::println("[viui-demo] ERROR: could not set surface title");
         sys_exit(1);
     }

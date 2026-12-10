@@ -15,15 +15,15 @@ mod spotlight;
 mod taskbar;
 
 use display_proto::PixelFormat;
+use lipos_cellos::Surface;
+use lipos_cellos::{ShellTheme, ThemePreferenceState};
+use lipos_text::typography::TextFonts;
 use ostd::display::ViSurface;
 use ostd::input::{InputEvent, KeyState, KeySym, Modifiers, MouseButton};
 use ostd::syscall::{
     sys_get_resolution, sys_get_time, sys_spawn_from_path, sys_spawn_from_path_raw, sys_yield,
     SyscallResult,
 };
-use viui_cellos::Surface;
-use viui_cellos::{ShellTheme, ThemePreferenceState};
-use viui_text::typography::TextFonts;
 
 use crate::apps::AppRegistry;
 use crate::spotlight::{SpotlightAction, SpotlightState};
@@ -370,7 +370,7 @@ fn cycle_theme(tb_surf: &ViSurface, pref: &mut ThemePreferenceState) -> &'static
 
 /// Tell the compositor which palette the desktop's chrome uses (honoured for Panel surfaces).
 fn announce_appearance(tb_surf: &ViSurface, pref: ThemePreferenceState) {
-    let palette = viui_cellos::appearance::to_appearance(pref.palette);
+    let palette = lipos_cellos::appearance::to_appearance(pref.palette);
     if tb_surf.set_appearance(palette, pref.revision).is_err() {
         ostd::io::println("[desktop] set_appearance failed; compositor chrome keeps its palette");
     }
@@ -450,7 +450,7 @@ fn report_spawn(spawned: SyscallResult) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use viui::theme::SystemPalette;
+    use lipos::theme::SystemPalette;
 
     #[test]
     fn theme_cycle_advances_palette_under_strictly_growing_revision() {

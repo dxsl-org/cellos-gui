@@ -10,9 +10,9 @@ use alloc::vec::Vec;
 use crate::draw::code_ink::CodePalette;
 use crate::draw::{self, code_ink, ink, Color, CONTROL_RADIUS, PANEL_RADIUS};
 use crate::parser::web::{paint_lines, paint_lines_themed, wrap_runs, TextLine, TextRun};
-use viui::theme::{SystemPalette, ViTheme};
-use viui_cellos::Surface;
-use viui_text::typography::{FontFace, TextFonts};
+use lipos::theme::{SystemPalette, Theme};
+use lipos_cellos::Surface;
+use lipos_text::typography::{FontFace, TextFonts};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StyledSpan {
@@ -199,7 +199,7 @@ impl LayoutBox {
 }
 
 /// Find-in-page wash: the theme's amber, translucent so the match stays legible.
-fn search_highlight(theme: &dyn ViTheme, active: bool) -> Color {
+fn search_highlight(theme: &dyn Theme, active: bool) -> Color {
     theme
         .badge_dirty()
         .with_alpha(if active { 160 } else { 70 })
@@ -240,7 +240,7 @@ pub struct TocEntry {
 }
 
 pub fn fold_text(text: &str) -> String {
-    viui_text::typography::normalized_chars(text)
+    lipos_text::typography::normalized_chars(text)
         .flat_map(char::to_lowercase)
         .collect()
 }
@@ -892,7 +892,7 @@ impl Document {
             web.render(fonts, surf, (view_x, view_y, view_w, view_h), scroll_y);
             return;
         }
-        let theme = viui_cellos::shell_theme(palette);
+        let theme = lipos_cellos::shell_theme(palette);
         let code = CodePalette::for_palette(palette);
         let text_color = theme.reader_text();
         let clip = (
@@ -2302,7 +2302,7 @@ mod reader_mono_tests {
 
         // Light reader mode under a Dark session: the reader palette wins.
         let palette = ReaderThemeMode::Light.resolved_palette(SystemPalette::Dark);
-        let theme = viui_cellos::shell_theme(palette);
+        let theme = lipos_cellos::shell_theme(palette);
         let runs: Vec<&TextRun> = doc
             .layout_boxes
             .iter()
@@ -2315,7 +2315,7 @@ mod reader_mono_tests {
             assert_eq!(code_backdrop(run, CodePalette::for_palette(palette)), None);
             assert_eq!(
                 run_color(run, theme.reader_text(), Some(palette)),
-                viui_cellos::shell_theme(SystemPalette::Light).reader_text()
+                lipos_cellos::shell_theme(SystemPalette::Light).reader_text()
             );
         }
     }

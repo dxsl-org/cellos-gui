@@ -10,7 +10,7 @@ use crate::window_decoration::{
     self, Control, MenuAction, MenuEntry, MenuGlyph, TabLabel, MAX_MENU_ITEMS,
 };
 use crate::z_order::ZOrder;
-use viui_raster::icons::LineIcon;
+use lipos_raster::icons::LineIcon;
 
 /// Compositor-owned state that decides how chrome looks this frame.
 pub struct ChromeState {

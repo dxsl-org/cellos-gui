@@ -1,0 +1,6 @@
+[package]
+name = "lipos-fonts"
+version = "0.3.0"
+edition = "2021"
+license = "OFL-1.1"
+description = "Fonts bundled with Lipos: Inter 4.1 and JetBrains Mono 2.304"

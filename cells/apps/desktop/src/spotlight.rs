@@ -4,16 +4,16 @@
 extern crate alloc;
 use alloc::string::String;
 
+use lipos_cellos::{ShellTheme, Surface};
+use lipos_text::typography::{FontFace, TextFonts};
 use ostd::input::KeySym;
-use viui_cellos::{ShellTheme, Surface};
-use viui_text::typography::{FontFace, TextFonts};
 
 use crate::apps::AppRegistry;
 use crate::draw::{
     draw_button, draw_icon_centered, draw_label, draw_text, fill_rect, fill_round_rect,
-    stroke_round_rect, Color, LineIcon, ViTheme, CONTROL_RADIUS, PANEL_RADIUS,
+    stroke_round_rect, Color, LineIcon, Theme, CONTROL_RADIUS, PANEL_RADIUS,
 };
-use viui::theme::SystemPalette;
+use lipos::theme::SystemPalette;
 
 pub const SPOTLIGHT_WIDTH: u32 = 480;
 pub const SPOTLIGHT_HEIGHT: u32 = 320;
@@ -274,7 +274,7 @@ pub fn render(
 /// Result row: rounded fill with a 1px rounded outline, accent when selected.
 fn paint_row(
     surf: &mut Surface,
-    theme: &dyn ViTheme,
+    theme: &dyn Theme,
     row_y: i32,
     row_w: u32,
     bg: Color,
@@ -290,7 +290,7 @@ fn paint_row(
 }
 
 /// Row fill: pressed when selected, hovered under the pointer, normal otherwise.
-fn row_bg(theme: &dyn ViTheme, selected: bool, hover: bool) -> Color {
+fn row_bg(theme: &dyn Theme, selected: bool, hover: bool) -> Color {
     if selected {
         theme.button_pressed()
     } else if hover {
@@ -305,7 +305,7 @@ fn render_applications(
     fonts: &mut TextFonts,
     registry: &AppRegistry,
     state: &SpotlightState,
-    theme: &dyn ViTheme,
+    theme: &dyn Theme,
     sw: u32,
 ) {
     if state.query.starts_with('/') {
@@ -319,7 +319,7 @@ fn render_applications(
 
         draw_icon_centered(
             surf,
-            viui_cellos::icon_for_mime(intent.mime),
+            lipos_cellos::icon_for_mime(intent.mime),
             (24, row_y, 34, ROW_HEIGHT),
             theme.accent(),
         );
@@ -471,7 +471,7 @@ fn render_running_tasks(
     surf: &mut Surface,
     fonts: &mut TextFonts,
     state: &SpotlightState,
-    theme: &dyn ViTheme,
+    theme: &dyn Theme,
     sw: u32,
 ) {
     let tasks: &[(LineIcon, &str, &str)] = &[
@@ -585,7 +585,7 @@ fn render_system(
     surf: &mut Surface,
     fonts: &mut TextFonts,
     state: &SpotlightState,
-    theme: &dyn ViTheme,
+    theme: &dyn Theme,
     palette: SystemPalette,
     sw: u32,
 ) {

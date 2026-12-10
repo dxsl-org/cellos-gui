@@ -31,15 +31,15 @@ use crate::app::{FilesApp, PromptKind};
 use crate::fs::FileSystem;
 use crate::model::ViewMode;
 use display_proto::PixelFormat;
+use lipos_cellos::window_lifecycle::{ClosePolicy, WindowEvent, WindowLifecycle};
+use lipos_cellos::Surface;
+use lipos_raster::icons::LineIcon;
+use lipos_text::typography::TextFonts;
 use ostd::display::ViSurface;
 use ostd::input::{InputEvent, KeyState, KeySym, Modifiers, MouseButton};
 use ostd::syscall::{
     sys_get_resolution, sys_spawn_from_path, sys_spawn_from_path_raw, sys_yield, SyscallResult,
 };
-use viui_cellos::window_lifecycle::{ClosePolicy, WindowEvent, WindowLifecycle};
-use viui_cellos::Surface;
-use viui_raster::icons::LineIcon;
-use viui_text::typography::TextFonts;
 abi::declare_manifest!(block_io = false, network = false, spawn = true);
 abi::declare_syscalls![
     Log,
@@ -124,13 +124,13 @@ fn cell_main() {
     }
 
     // Palette generation the last frame was painted with; a change repaints everything.
-    let mut painted_serial = viui::theme::system_serial();
+    let mut painted_serial = lipos::theme::system_serial();
     app.render(&mut surf, &mut fonts);
     ostd::io::println("[files] Files surface ready. Entering event loop.");
     let mut cursor_x = 0i32;
     let mut cursor_y = 0i32;
     // Resizes, minimize and the window's close button, answered like every
-    // other ViUI window: closing Files simply closes it.
+    // other Lipos window: closing Files simply closes it.
     let mut window = WindowLifecycle::new(ClosePolicy::Accept);
 
     loop {
@@ -282,7 +282,7 @@ fn cell_main() {
             dispatch_launch_intent(&intent);
         }
 
-        let serial = viui::theme::system_serial();
+        let serial = lipos::theme::system_serial();
         if serial != painted_serial {
             painted_serial = serial;
             need_render = true;

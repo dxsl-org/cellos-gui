@@ -5,6 +5,8 @@ use super::css::{ComputedStyle, CssPosition, Stylesheet};
 use crate::{doc::StyledSpan, draw::Color};
 use alloc::{rc::Rc, string::String, vec::Vec};
 use dom_arena::{DocumentArena, NodeData, NodeId};
+use lipos::theme::{SystemPalette, Theme};
+use lipos_text::typography::{normalized_chars, FontFace, TextFonts};
 use taffy::geometry::Point;
 use taffy::prelude::*;
 use taffy::tree::traits::CacheTree;
@@ -12,8 +14,6 @@ use taffy::tree::{
     Cache, Layout, LayoutBlockContainer, LayoutFlexboxContainer, LayoutGridContainer, LayoutInput,
     LayoutOutput, LayoutPartialTree, RoundTree, RunMode, TraversePartialTree, TraverseTree,
 };
-use viui::theme::{SystemPalette, ViTheme};
-use viui_text::typography::{normalized_chars, FontFace, TextFonts};
 
 #[derive(Clone, Debug)]
 pub struct TextRun {
@@ -1400,7 +1400,9 @@ pub fn run_color(run: &TextRun, base: Color, palette: Option<SystemPalette>) -> 
         (Some(c), Some(palette)) if run.span.code => {
             crate::draw::code_ink::CodePalette::for_palette(palette).resolve(c)
         }
-        (Some(c), Some(palette)) => crate::draw::ink::resolve(viui_cellos::shell_theme(palette), c),
+        (Some(c), Some(palette)) => {
+            crate::draw::ink::resolve(lipos_cellos::shell_theme(palette), c)
+        }
         (Some(c), None) => c,
         (None, _) => base,
     }
@@ -1411,7 +1413,7 @@ pub fn run_color(run: &TextRun, base: Color, palette: Option<SystemPalette>) -> 
 #[allow(clippy::too_many_arguments)]
 pub fn paint_lines_themed(
     fonts: &mut TextFonts,
-    surf: &mut viui_cellos::Surface,
+    surf: &mut lipos_cellos::Surface,
     lines: &[TextLine],
     x: f32,
     y: f32,
@@ -1445,7 +1447,7 @@ pub fn paint_lines_themed(
 
 pub fn paint_lines(
     fonts: &mut TextFonts,
-    surf: &mut viui_cellos::Surface,
+    surf: &mut lipos_cellos::Surface,
     lines: &[TextLine],
     x: f32,
     y: f32,
@@ -1859,13 +1861,13 @@ impl WebLayout {
     pub fn render(
         &self,
         fonts: &mut TextFonts,
-        surf: &mut viui_cellos::Surface,
+        surf: &mut lipos_cellos::Surface,
         view: (i32, i32, u32, u32),
         scroll: i32,
     ) {
         let boxes = self.paint_boxes(view, scroll);
         fn rect(
-            surf: &mut viui_cellos::Surface,
+            surf: &mut lipos_cellos::Surface,
             x: i32,
             y: i32,
             w: u32,
@@ -1938,7 +1940,7 @@ impl WebLayout {
             if let Some(input) = &b.input_data {
                 // Controls sit on the web canvas, so they take the light UA
                 // defaults like the canvas itself, not the viewer palette.
-                let ua = &viui::theme::LIGHT_THEME;
+                let ua = &lipos::theme::LIGHT_THEME;
                 let color = if input.is_focused {
                     ua.input_focused_border()
                 } else {

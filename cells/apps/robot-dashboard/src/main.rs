@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Robot Dashboard — ViUI v2 demo Cell.
+//! Robot Dashboard — Lipos v2 demo Cell.
 //!
 //! Displays live simulated sensor data (battery, CPU, motor temperature) via
 //! AnimatedSignal-driven ProgressBars, interactive sliders for speed/gain
@@ -47,15 +47,15 @@ use alloc::{boxed::Box, string::String, vec::Vec};
 
 use display_proto::PixelFormat;
 
-use viui::{animation::AnimatedSignal, event::Event, prelude::*};
-use viui_cellos::managed_surface::{ManagedSurfaceApp, ManagedTick};
+use lipos::{animation::AnimatedSignal, event::Event, prelude::*};
+use lipos_cellos::managed_surface::{ManagedSurfaceApp, ManagedTick};
 
+use lipos_raster::icons::LineIcon;
 use ostd::{
     display::{wait_for_compositor, ViSurface},
     syscall::{sys_get_time, sys_heartbeat, sys_yield},
     MTIME_TICKS_PER_MS,
 };
-use viui_raster::icons::LineIcon;
 
 mod sim;
 use sim::{SimState, SIM_TICK_MS};
@@ -91,7 +91,7 @@ fn cell_main() {
     // Register this cell to receive keyboard and mouse events.
     // Retry until the input service grants focus — it may not be registered yet
     // at the instant we spawn (boot race between init spawning input and dashboard).
-    while !viui_cellos::input::request_input_focus() {
+    while !lipos_cellos::input::request_input_focus() {
         ostd::task::yield_now();
     }
     ostd::io::println("[robot-dashboard] input focus granted");
@@ -126,8 +126,8 @@ fn cell_main() {
     // ── Build widget tree ─────────────────────────────────────────────────────
     let root = build_layout(sensors, controls, log_sig);
 
-    // ── Assemble the managed ViApp ────────────────────────────────────────────
-    // It follows the window's size, minimize and close like every ViUI window.
+    // ── Assemble the managed App ────────────────────────────────────────────
+    // It follows the window's size, minimize and close like every Lipos window.
     let mut app = ManagedSurfaceApp::new(root, surf);
     app.accept_close_requests(true);
     app.app_mut().add_animation(Box::new(battery_anim));
@@ -147,7 +147,7 @@ fn cell_main() {
     // non-frame iteration are not lost before tick_with_dt processes them.
     let mut pending_events: Vec<Event> = Vec::new();
     // One-shot marker: proves the input event path (VirtIO → input service →
-    // focused viui app) reached this cell. Logged once so it never spams the
+    // focused lipos app) reached this cell. Logged once so it never spams the
     // shared console on subsequent keystrokes (see input dispatcher's no-spam note).
     let mut input_event_logged = false;
     let mut pointer_press_logged = false;
@@ -185,7 +185,7 @@ fn cell_main() {
         // Events must not be discarded in non-frame iterations — a Tab or button
         // press arriving between frame ticks would otherwise be silently lost.
         {
-            let collected = viui_cellos::input::collect_input_events(32);
+            let collected = lipos_cellos::input::collect_input_events(32);
             if !input_event_logged && !collected.is_empty() {
                 input_event_logged = true;
                 ostd::io::println("[robot-dashboard] input event received");
@@ -242,7 +242,7 @@ fn percent(label: &'static str, signal: &Signal<f32>) -> Computed<String> {
 }
 
 /// `name`, a slider over `value`, and the value as text.
-fn slider_row(name: &'static str, value: &Signal<f32>) -> impl ViNode {
+fn slider_row(name: &'static str, value: &Signal<f32>) -> impl Node {
     flex_row()
         .gap(8.0)
         .child(text(name))
@@ -250,11 +250,11 @@ fn slider_row(name: &'static str, value: &Signal<f32>) -> impl ViNode {
         .child(text(value.map(|v| alloc::format!("{v:.2}"))))
 }
 
-fn build_layout(sensors: Sensors, controls: Controls, log: Signal<Vec<String>>) -> impl ViNode {
+fn build_layout(sensors: Sensors, controls: Controls, log: Signal<Vec<String>>) -> impl Node {
     let motor_text = sensors
         .motor
         .map(|v| alloc::format!("Motor {:.0}C", 20.0 + v * 80.0));
-    let sensor_column = viui::column![
+    let sensor_column = lipos::column![
         text("SENSORS"),
         text(percent("Battery", &sensors.battery)),
         progress(sensors.battery).with_label(),
@@ -280,7 +280,7 @@ fn build_layout(sensors: Sensors, controls: Controls, log: Signal<Vec<String>>) 
     let status = controls
         .running
         .map(|r| String::from(if *r { "RUNNING" } else { "STOPPED" }));
-    let control_column = viui::column![
+    let control_column = lipos::column![
         text("CONTROLS"),
         slider_row("Speed", &controls.speed),
         slider_row("Gain", &controls.gain),
@@ -296,9 +296,9 @@ fn build_layout(sensors: Sensors, controls: Controls, log: Signal<Vec<String>>) 
         .flex_child(sensor_column, 1.0)
         .flex_child(control_column, 1.0);
 
-    let log_section = viui::column![text("EVENT LOG"), list(log).item_height(22.0)]
+    let log_section = lipos::column![text("EVENT LOG"), list(log).item_height(22.0)]
         .gap(4.0)
         .padding(8.0);
 
-    viui::column![top_row, log_section].gap(8.0)
+    lipos::column![top_row, log_section].gap(8.0)
 }

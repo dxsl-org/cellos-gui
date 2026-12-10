@@ -8,15 +8,15 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use viui::canvas::Color;
-use viui::surface::LineIcon;
-use viui::theme::{self, ViTheme};
-use viui_cellos::chrome::{
+use lipos::canvas::Color;
+use lipos::surface::LineIcon;
+use lipos::theme::{self, Theme};
+use lipos_cellos::chrome::{
     GridItemDef, GridView, ListView, ListViewItemDef, PlacesItemDef, PlacesSidebar,
     SegmentedControl, StatusBar, Toolbar,
 };
-use viui_cellos::Surface;
-use viui_text::typography::{FontFace, TextFonts};
+use lipos_cellos::Surface;
+use lipos_text::typography::{FontFace, TextFonts};
 
 use crate::app::FilesApp;
 use crate::draw::{draw_label, fill_rect, stroke_rect};
@@ -136,7 +136,7 @@ impl<F: FileSystem> FilesApp<F> {
 fn segments(
     surf: &mut Surface,
     fonts: &mut TextFonts,
-    theme: &dyn ViTheme,
+    theme: &dyn Theme,
     at: Segments,
     labels: &[&str],
     selected: usize,
@@ -151,7 +151,7 @@ fn segments(
 fn render_pane(
     surf: &mut Surface,
     fonts: &mut TextFonts,
-    theme: &dyn ViTheme,
+    theme: &dyn Theme,
     mode: ViewMode,
     pane: &PaneView<'_>,
     frame: ContentRect,
@@ -200,7 +200,7 @@ fn render_pane(
 fn render_listing(
     surf: &mut Surface,
     fonts: &mut TextFonts,
-    theme: &dyn ViTheme,
+    theme: &dyn Theme,
     mode: ViewMode,
     items: &[FileItem],
     selected: usize,

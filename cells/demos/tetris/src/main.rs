@@ -14,11 +14,11 @@ mod game;
 
 use abi::declare_manifest;
 use display_proto::PixelFormat;
+use lipos_raster::icons::LineIcon;
 use ostd::display::{wait_for_compositor, ViSurface};
 use ostd::input::{poll_events, request_focus};
 use ostd::syscall::{sys_exit, sys_get_time};
 use ostd::task::yield_now;
-use viui_raster::icons::LineIcon;
 use wire::input::{InputEvent, KeyState, KeySym};
 
 declare_manifest!(block_io = false, network = false, spawn = false);

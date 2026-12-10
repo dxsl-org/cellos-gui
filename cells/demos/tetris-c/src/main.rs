@@ -26,13 +26,13 @@ extern crate posix_shim;
 use abi::declare_manifest;
 use alloc::vec::Vec;
 use display_proto::PixelFormat;
+use lipos_raster::font8x8::FONT8X8;
+use lipos_raster::icons::LineIcon;
 use ostd::display::{wait_for_compositor, ViSurface};
 use ostd::input::{poll_events, request_focus};
 use ostd::io::println;
 use ostd::syscall::sys_exit;
 use ostd::task::yield_now;
-use viui_raster::font8x8::FONT8X8;
-use viui_raster::icons::LineIcon;
 use wire::input::{InputEvent, KeyState, KeySym};
 
 // ── Screen geometry ───────────────────────────────────────────────────────

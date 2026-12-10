@@ -7,10 +7,10 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use viui::canvas::Color;
-use viui::theme::ViTheme;
-use viui_cellos::Surface;
-use viui_text::typography::{FontFace, TextFonts};
+use lipos::canvas::Color;
+use lipos::theme::Theme;
+use lipos_cellos::Surface;
+use lipos_text::typography::{FontFace, TextFonts};
 
 use crate::draw::{draw_label, fill_rect, stroke_rect};
 use crate::fs::FsResult;
@@ -160,7 +160,7 @@ pub fn handle_click(state: &mut QuickLookState, x: i32, y: i32, win_w: u32, win_
 pub fn render(
     surf: &mut Surface,
     fonts: &mut TextFonts,
-    theme: &dyn ViTheme,
+    theme: &dyn Theme,
     state: &QuickLookState,
     win_w: u32,
     win_h: u32,

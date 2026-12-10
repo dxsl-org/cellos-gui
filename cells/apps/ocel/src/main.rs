@@ -36,12 +36,12 @@ use loader::{load_document, DocumentLoadJob, LoadedDocument};
 use parser::DocFormat;
 
 use display_proto::PixelFormat;
+use lipos_cellos::window_lifecycle::{ClosePolicy, WindowEvent, WindowLifecycle};
+use lipos_cellos::Surface;
+use lipos_text::typography::{FontFace, TextFonts};
 use ostd::display::ViSurface;
 use ostd::input::{InputEvent, KeyState, KeySym, Modifiers, MouseButton};
 use ostd::syscall::{sys_get_resolution, sys_yield};
-use viui_cellos::window_lifecycle::{ClosePolicy, WindowEvent, WindowLifecycle};
-use viui_cellos::Surface;
-use viui_text::typography::{FontFace, TextFonts};
 
 abi::declare_manifest!(block_io = false, network = false, spawn = false);
 
@@ -1220,8 +1220,8 @@ impl OcelViewer {
 
         let active_scroll = self.tabs[self.active_tab].scroll_y;
         let max_s = self.max_scroll();
-        let system = viui::theme::system_palette();
-        let chrome = viui_cellos::shell_theme(system);
+        let system = lipos::theme::system_palette();
+        let chrome = lipos_cellos::shell_theme(system);
         let is_reader = self.tabs[self.active_tab].doc.is_reader_mode();
         // The reader surface takes the reader palette; every other native
         // document follows the session palette like the chrome around it.
@@ -1230,7 +1230,7 @@ impl OcelViewer {
         } else {
             system
         };
-        let content = viui_cellos::shell_theme(content_palette);
+        let content = lipos_cellos::shell_theme(content_palette);
         let script_status = self.script_status();
         if document_dirty {
             self.tabs[self.active_tab].browser.layout_dirty = true;
@@ -1616,7 +1616,7 @@ impl OcelViewer {
         if let Some((iw, ih, pixels)) = &self.zoomed_image {
             // The lightbox is a dark scrim in every palette so the image reads
             // against it, hence the fixed Dark palette.
-            let lightbox = viui::theme::SystemPalette::Dark.theme();
+            let lightbox = lipos::theme::SystemPalette::Dark.theme();
             fill_rect(&mut self.surface, 0, 0, w, h, lightbox.bg().with_alpha(220));
             let max_w = w.saturating_sub(64).max(64);
             let max_h = h.saturating_sub(80).max(64);
@@ -2583,10 +2583,10 @@ fn cell_main() {
         sys_yield();
     }
 
-    let mut theme_serial = viui::theme::system_serial();
+    let mut theme_serial = lipos::theme::system_serial();
     viewer.render();
     ostd::io::println("[ocel] Window initialized and painted.");
-    // Resizes, minimize and the window's close button, as for every ViUI window.
+    // Resizes, minimize and the window's close button, as for every Lipos window.
     let mut window = WindowLifecycle::new(ClosePolicy::Accept);
 
     loop {
@@ -2657,7 +2657,7 @@ fn cell_main() {
         viewer.poll_browser();
         // ostd records palette announcements while polling; repaint everything
         // once the session palette moved since the last full paint.
-        let serial = viui::theme::system_serial();
+        let serial = lipos::theme::system_serial();
         if serial != theme_serial {
             theme_serial = serial;
             viewer.render();
@@ -2678,7 +2678,7 @@ mod main_ux_tests {
     #[test]
     fn test_reader_theme_mode_cycling_and_properties() {
         use draw::ReaderThemeMode;
-        use viui::theme::SystemPalette;
+        use lipos::theme::SystemPalette;
 
         assert_eq!(ReaderThemeMode::FollowSystem.next(), ReaderThemeMode::Light);
         assert_eq!(ReaderThemeMode::Light.next(), ReaderThemeMode::Dark);
@@ -2715,7 +2715,7 @@ mod main_ux_tests {
         }
 
         let bg = |mode: ReaderThemeMode| {
-            viui_cellos::shell_theme(mode.resolved_palette(SystemPalette::Light)).reader_bg()
+            lipos_cellos::shell_theme(mode.resolved_palette(SystemPalette::Light)).reader_bg()
         };
         assert_ne!(bg(ReaderThemeMode::Light), bg(ReaderThemeMode::Dark));
         assert_ne!(bg(ReaderThemeMode::Dark), bg(ReaderThemeMode::Paper));
@@ -2726,14 +2726,14 @@ mod main_ux_tests {
     fn span_role_tags_resolve_against_the_painting_theme() {
         use draw::code_ink::{self, CodePalette};
         use draw::ink;
-        use viui::theme::SystemPalette;
+        use lipos::theme::SystemPalette;
 
         for system in [
             SystemPalette::Light,
             SystemPalette::Dark,
             SystemPalette::Paper,
         ] {
-            let theme = viui_cellos::shell_theme(system);
+            let theme = lipos_cellos::shell_theme(system);
             assert_eq!(ink::resolve(theme, ink::ACCENT), theme.accent());
             assert_eq!(ink::resolve(theme, ink::MUTED), theme.reader_subtext());
             assert_eq!(ink::resolve(theme, code_ink::STRING), code_ink::STRING);

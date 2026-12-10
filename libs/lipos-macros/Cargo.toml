@@ -1,0 +1,12 @@
+[package]
+name = "lipos-macros"
+version = "0.3.0"
+edition = "2021"
+license = "MIT"
+description = "lps! proc macro — inline .lps DSL for Lipos v2"
+
+[lib]
+proc-macro = true
+
+[dependencies]
+lipos-compiler = { path = "../../tools/lipos-compiler", version = "0.3.0" }

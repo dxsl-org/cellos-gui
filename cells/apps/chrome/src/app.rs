@@ -1,10 +1,10 @@
 //! The Chrome window: guest start, event loop, status text.
 
 use display_proto::{PixelFormat, Rect};
+use lipos::theme;
+use lipos_cellos::window_lifecycle::{ClosePolicy, WindowEvent, WindowLifecycle};
+use lipos_text::typography::{FontFace, TextFonts};
 use ostd::display::ViSurface;
-use viui::theme;
-use viui_cellos::window_lifecycle::{ClosePolicy, WindowEvent, WindowLifecycle};
-use viui_text::typography::{FontFace, TextFonts};
 use wire::vmm_session::VmmEvent;
 
 use crate::clipboard::GuestClipboard;
@@ -71,7 +71,7 @@ pub fn cell_main() {
         ostd::syscall::sys_exit(1);
     };
     let _ = surface.set_title("Chrome");
-    let _ = surface.set_icon(viui_raster::icons::LineIcon::Globe as u8);
+    let _ = surface.set_icon(lipos_raster::icons::LineIcon::Globe as u8);
     surface.move_to(
         (screen_w.saturating_sub(width) / 2) as i32,
         (screen_h.saturating_sub(height) / 2) as i32,

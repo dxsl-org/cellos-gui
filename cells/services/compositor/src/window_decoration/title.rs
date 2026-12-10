@@ -1,9 +1,9 @@
 //! Cell Tab title text (ADR-0027: a tab shows the application's name).
 
 use display_proto::Rect;
-use viui_fonts::INTER_SEMIBOLD;
-use viui_raster::Bgra;
-use viui_text::font_atlas::GlyphAtlas;
+use lipos_fonts::INTER_SEMIBOLD;
+use lipos_raster::Bgra;
+use lipos_text::font_atlas::GlyphAtlas;
 
 const TITLE_PX: f32 = 13.0;
 const ELLIPSIS: &str = "\u{2026}";

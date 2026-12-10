@@ -137,7 +137,7 @@ fn compose(content: Rect, count: usize) -> alloc::vec::Vec<u8> {
     let (w, h) = SCREEN;
     let mut pixels = alloc::vec![0u8; (w * h * 4) as usize];
     let label = TabLabel {
-        icon: viui_raster::icons::LineIcon::Terminal,
+        icon: lipos_raster::icons::LineIcon::Terminal,
         title: "",
         dimmed: false,
     };
@@ -213,7 +213,7 @@ fn paint_stays_inside_bounds_and_dirty() {
         w: 60,
         h: 400,
     };
-    let icon = viui_raster::icons::LineIcon::Folder;
+    let icon = lipos_raster::icons::LineIcon::Folder;
     let tabs = [
         TabLabel {
             icon,

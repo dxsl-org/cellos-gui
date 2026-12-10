@@ -5,7 +5,7 @@ extern crate alloc;
 use alloc::format;
 use alloc::string::String;
 
-use viui::surface::LineIcon;
+use lipos::surface::LineIcon;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ViewMode {
@@ -50,7 +50,7 @@ impl FileItem {
         } else {
             wire::mime::MimeType::from_path(&path)
         };
-        let icon = viui_cellos::icon_for_mime(mime);
+        let icon = lipos_cellos::icon_for_mime(mime);
 
         Self {
             name,

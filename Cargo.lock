@@ -70,11 +70,11 @@ dependencies = [
  "abi",
  "cell-build",
  "display-proto",
+ "lipos",
+ "lipos-cellos",
+ "lipos-raster",
+ "lipos-text",
  "ostd",
- "viui",
- "viui-cellos",
- "viui-raster",
- "viui-text",
  "wire",
 ]
 
@@ -198,11 +198,11 @@ dependencies = [
  "abi",
  "cell-build",
  "display-proto",
+ "lipos",
+ "lipos-cellos",
+ "lipos-text",
  "ostd",
  "text-engine",
- "viui",
- "viui-cellos",
- "viui-text",
  "wire",
 ]
 
@@ -230,9 +230,9 @@ dependencies = [
  "cc",
  "cell-build",
  "display-proto",
+ "lipos-raster",
  "ostd",
  "posix-shim",
- "viui-raster",
  "wire",
 ]
 
@@ -273,8 +273,8 @@ dependencies = [
  "abi",
  "cell-build",
  "display-proto",
+ "lipos-text",
  "ostd",
- "viui-text",
  "wire",
 ]
 
@@ -285,12 +285,12 @@ dependencies = [
  "abi",
  "cell-build",
  "display-proto",
+ "lipos",
+ "lipos-cellos",
+ "lipos-raster",
+ "lipos-text",
  "ostd",
  "text-engine",
- "viui",
- "viui-cellos",
- "viui-raster",
- "viui-text",
  "wire",
 ]
 
@@ -452,6 +452,62 @@ dependencies = [
 ]
 
 [[package]]
+name = "lipos"
+version = "0.3.0"
+dependencies = [
+ "lipos-fonts",
+ "lipos-macros",
+ "lipos-raster",
+ "lipos-text",
+]
+
+[[package]]
+name = "lipos-build"
+version = "0.3.0"
+dependencies = [
+ "lipos-compiler",
+]
+
+[[package]]
+name = "lipos-cellos"
+version = "0.3.0"
+dependencies = [
+ "display-proto",
+ "lipos",
+ "lipos-text",
+ "ostd",
+ "wire",
+]
+
+[[package]]
+name = "lipos-compiler"
+version = "0.3.0"
+
+[[package]]
+name = "lipos-fonts"
+version = "0.3.0"
+
+[[package]]
+name = "lipos-macros"
+version = "0.3.0"
+dependencies = [
+ "lipos-compiler",
+]
+
+[[package]]
+name = "lipos-raster"
+version = "0.3.0"
+
+[[package]]
+name = "lipos-text"
+version = "0.3.0"
+dependencies = [
+ "ab_glyph",
+ "lipos-fonts",
+ "unicode-normalization",
+]
+
+[[package]]
 name = "lock_api"
 version = "0.4.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -493,16 +549,16 @@ dependencies = [
  "cell-build",
  "display-proto",
  "dom-arena",
+ "lipos",
+ "lipos-cellos",
+ "lipos-raster",
+ "lipos-text",
  "no_std_io",
  "ocel-pdf-proto",
  "ocel-service-proto",
  "ostd",
  "postcard",
  "taffy",
- "viui",
- "viui-cellos",
- "viui-raster",
- "viui-text",
  "wire",
  "zune-core",
  "zune-jpeg",
@@ -704,10 +760,10 @@ version = "0.1.0"
 dependencies = [
  "cell-build",
  "display-proto",
+ "lipos",
+ "lipos-cellos",
+ "lipos-raster",
  "ostd",
- "viui",
- "viui-cellos",
- "viui-raster",
  "wire",
 ]
 
@@ -779,11 +835,11 @@ dependencies = [
  "abi",
  "cell-build",
  "display-proto",
+ "lipos-fonts",
+ "lipos-raster",
+ "lipos-text",
  "ostd",
  "types",
- "viui-fonts",
- "viui-raster",
- "viui-text",
  "wire",
 ]
 
@@ -909,15 +965,15 @@ dependencies = [
  "abi",
  "cell-build",
  "display-proto",
+ "lipos",
+ "lipos-cellos",
+ "lipos-raster",
+ "lipos-text",
  "ostd",
  "terminal-sdk",
  "text-engine",
  "unicode-width",
  "vitui",
- "viui",
- "viui-cellos",
- "viui-raster",
- "viui-text",
  "wire",
 ]
 
@@ -938,8 +994,8 @@ dependencies = [
  "abi",
  "cell-build",
  "display-proto",
+ "lipos-raster",
  "ostd",
- "viui-raster",
  "wire",
 ]
 
@@ -951,10 +1007,10 @@ dependencies = [
  "cc",
  "cell-build",
  "display-proto",
+ "lipos-raster",
  "ostd",
  "port-platform",
  "posix-shim",
- "viui-raster",
  "wire",
 ]
 
@@ -966,9 +1022,9 @@ dependencies = [
  "cc",
  "cell-build",
  "display-proto",
+ "lipos-raster",
  "ostd",
  "posix-shim",
- "viui-raster",
  "wire",
 ]
 
@@ -1065,10 +1121,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
-name = "vi-compiler"
-version = "0.1.0"
-
-[[package]]
 name = "vitui"
 version = "0.1.0"
 dependencies = [
@@ -1078,70 +1130,18 @@ dependencies = [
 ]
 
 [[package]]
-name = "viui"
-version = "0.2.0"
-dependencies = [
- "viui-fonts",
- "viui-macros",
- "viui-raster",
- "viui-text",
-]
-
-[[package]]
-name = "viui-build"
-version = "0.1.0"
-dependencies = [
- "vi-compiler",
-]
-
-[[package]]
-name = "viui-cellos"
-version = "0.1.0"
-dependencies = [
- "display-proto",
- "ostd",
- "viui",
- "viui-text",
- "wire",
-]
-
-[[package]]
 name = "viui-demo"
 version = "0.1.0"
 dependencies = [
  "abi",
  "cell-build",
  "display-proto",
+ "lipos",
+ "lipos-build",
+ "lipos-cellos",
+ "lipos-raster",
  "ostd",
- "viui",
- "viui-build",
- "viui-cellos",
- "viui-raster",
  "wire",
-]
-
-[[package]]
-name = "viui-fonts"
-version = "0.1.0"
-
-[[package]]
-name = "viui-macros"
-version = "0.2.0"
-dependencies = [
- "vi-compiler",
-]
-
-[[package]]
-name = "viui-raster"
-version = "0.1.0"
-
-[[package]]
-name = "viui-text"
-version = "0.1.0"
-dependencies = [
- "ab_glyph",
- "unicode-normalization",
- "viui-fonts",
 ]
 
 [[package]]

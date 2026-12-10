@@ -1,24 +1,24 @@
 // SPDX-License-Identifier: MIT
 //! Drawing primitives for Ocel Document Viewer.
 
-use viui::theme::SystemPalette;
-use viui_cellos::Surface;
-use viui_raster::{Canvas, Radii, RoundRect};
-use viui_text::typography::{FontFace, TextFonts};
+use lipos::theme::SystemPalette;
+use lipos_cellos::Surface;
+use lipos_raster::{Canvas, Radii, RoundRect};
+use lipos_text::typography::{FontFace, TextFonts};
 
-pub use viui::canvas::Color;
-pub use viui::surface::{
+pub use lipos::canvas::Color;
+pub use lipos::surface::{
     draw_icon_centered, fill_rect, fill_round_rect, stroke_round_rect, LineIcon, CONTROL_RADIUS,
     PANEL_RADIUS,
 };
-pub use viui_cellos::chrome::*;
+pub use lipos_cellos::chrome::*;
 
 /// Semantic text roles the document parsers stamp on spans. The values are
 /// tags, not paint: [`ink::resolve`] maps them to the painting theme, so a
 /// parsed document re-tints whenever the reader or system palette changes.
 pub mod ink {
     use super::Color;
-    use viui_cellos::ShellTheme;
+    use lipos_cellos::ShellTheme;
 
     /// Secondary text: captions, metadata, image placeholders, quotes.
     pub const MUTED: Color = Color::rgb(166, 173, 200);

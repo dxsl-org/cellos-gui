@@ -5,8 +5,8 @@ extern crate alloc;
 use alloc::vec;
 use core::sync::atomic::{AtomicBool, Ordering};
 use display_proto::Rect;
+use lipos_raster::{Bgra, Canvas, RoundRect, Shadow};
 use ostd::syscall::{sys_get_resolution, sys_gpu_flush};
-use viui_raster::{Bgra, Canvas, RoundRect, Shadow};
 
 use crate::pointer_look::PointerLook;
 use crate::surface_table::SurfaceState;

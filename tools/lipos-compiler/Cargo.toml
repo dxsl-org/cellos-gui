@@ -1,0 +1,26 @@
+# Standalone crate — NOT part of the ViCell embedded workspace.
+# ViCell workspace targets riscv64gc-unknown-none-elf; lipos-compiler needs host std.
+# Build: cargo run --manifest-path gui/tools/lipos-compiler/Cargo.toml -- <file.lps>
+[workspace]
+
+[package]
+name        = "lipos-compiler"
+version     = "0.3.0"
+edition     = "2021"
+license     = "Apache-2.0 OR MIT"
+description = "Lipos .lps DSL compiler — lexer + parser → AST (Slint-compatible syntax)"
+
+[[bin]]
+name = "lipos-compiler"
+path = "src/main.rs"
+
+[lib]
+name = "lipos_compiler"
+path = "src/lib.rs"
+
+# Hand-written lexer/parser — no external parser dependencies
+[dependencies]
+
+[dev-dependencies]
+# Used in codegen_tests for syntax-validity checks on generated Rust.
+syn = { version = "2", features = ["full"] }

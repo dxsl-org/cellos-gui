@@ -1,7 +1,7 @@
 Cellos GUI — License Overview
 ==============================
 
-The Cellos graphical stack (compositor, ViUI toolkit, graphical apps and
+The Cellos graphical stack (compositor, Lipos toolkit, graphical apps and
 demos) uses the licences below. It builds against the Cellos core
 (https://github.com/dxsl-org/cellos), whose kernel, HAL, ostd and ABI crates
 keep their own licences; see the LICENSE file of the core.
@@ -13,21 +13,21 @@ DEFAULT
               https://www.apache.org/licenses/LICENSE-2.0
 
 UTILITY LIBRARIES (permissive)
-  libs/viui/         — MIT License
-  libs/viui-macros/  — MIT License
-  libs/viui-cellos/  — MIT License
-  libs/viui-winit/   — MIT License
+  libs/lipos/         — MIT License
+  libs/lipos-macros/  — MIT License
+  libs/lipos-cellos/  — MIT License
+  libs/lipos-winit/   — MIT License
 
-VIUI RASTER AND TEXT (file-level copyleft)
-  libs/viui-raster/  — Mozilla Public License 2.0 (see libs/viui-raster/LICENSE)
-  libs/viui-text/    — Mozilla Public License 2.0 (see libs/viui-text/LICENSE)
+Lipos RASTER AND TEXT (file-level copyleft)
+  libs/lipos-raster/  — Mozilla Public License 2.0 (see libs/lipos-raster/LICENSE)
+  libs/lipos-text/    — Mozilla Public License 2.0 (see libs/lipos-text/LICENSE)
   Moved from the core's ostd unchanged. They are plain MPL-2.0: the Cellos Cell
   Linking Exception covers only libs/ostd/ in the core and does not extend to
   them. MPL applies per file: code that links them keeps its own licence;
   changes to these files stay MPL-2.0.
 
 BUNDLED FONTS
-  libs/viui-fonts/   — SIL Open Font License 1.1 (fonts/*/OFL.txt):
+  libs/lipos-fonts/   — SIL Open Font License 1.1 (fonts/*/OFL.txt):
                        Inter 4.1, JetBrains Mono 2.304
 
 CELL APPLICATIONS, SERVICES AND DEMOS

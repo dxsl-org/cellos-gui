@@ -1,0 +1,14 @@
+[package]
+name = "lipos"
+version = "0.3.0"
+edition = "2021"
+license = "MIT"
+description = "no_std retained UI toolkit with direct pixel rendering"
+
+[lib]
+
+[dependencies]
+lipos-raster = { path = "../lipos-raster", version = "0.3.0" }
+lipos-text = { path = "../lipos-text", version = "0.3.0" }
+lipos-fonts = { path = "../lipos-fonts", version = "0.3.0" }
+lipos-macros  = { path = "../lipos-macros", version = "0.3.0" }

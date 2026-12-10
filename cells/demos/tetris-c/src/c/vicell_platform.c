@@ -9,7 +9,7 @@
  *   main.c              → entry provided by Rust src/main.rs
  *
  * Rendering: VGA 320×200 scaled 3× → 960×600, centred in 1024×768 BGRA surface.
- * Font: 8×8 CP437 glyphs rendered by Rust (FONT8X8 from viui_raster::font8x8).
+ * Font: 8×8 CP437 glyphs rendered by Rust (FONT8X8 from lipos_raster::font8x8).
  * Timing / input: thin stubs that call back into Rust.
  *
  * Geometry constants:
@@ -136,7 +136,7 @@ void vga_present(void) {
     vicell_flush();
 }
 
-/* Character rendering delegates to the Rust font engine (viui_raster::font8x8::FONT8X8).
+/* Character rendering delegates to the Rust font engine (lipos_raster::font8x8::FONT8X8).
  * x, y are in VGA pixel coordinates; vicell_draw_char receives scaled screen coords. */
 void vga_draw_char(uint32_t x, uint32_t y, char c, uint8_t color) {
     vicell_draw_char(

@@ -59,7 +59,7 @@ pub const DEFAULT_CATALOG: &[AppInfo] = &[
     },
     AppInfo {
         id: "counter",
-        name: "ViUI Counter",
+        name: "Lipos Counter",
         path: "/bin/viui-demo",
         icon: LineIcon::Counter,
         description: "Reactive UI Demo",

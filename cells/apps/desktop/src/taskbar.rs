@@ -2,10 +2,10 @@
 //! Bottom Taskbar renderer and interaction handler for CellOS Desktop.
 
 use abi::syscall::service;
+use lipos_cellos::{ShellTheme, Surface};
+use lipos_text::typography::{FontFace, TextFonts};
 use ostd::service::provider_tid;
 use ostd::syscall::sys_get_time;
-use viui_cellos::{ShellTheme, Surface};
-use viui_text::typography::{FontFace, TextFonts};
 
 use crate::apps::AppRegistry;
 use crate::draw::{
