@@ -9,7 +9,7 @@ pub use crate::build::{
     button, canvas, card, checkbox, divider, dropdown, flex_column, flex_row, image, list,
     markdown, progress, rich_text, scroll, slider, space, text, text_edit, touch, IntoNode,
 };
-pub use crate::canvas::{Color, FramebufferCanvas, TextStyle, ViCanvas};
+pub use crate::canvas::{Color, Font, FramebufferCanvas, ViCanvas};
 pub use crate::event::{Event, EventCx, KeyCode, Modifiers, MouseButton};
 pub use crate::layout::{Axis, Constraints, Length, Padding, Point, Rect, Size};
 pub use crate::node::ViNode;

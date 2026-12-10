@@ -841,7 +841,7 @@ mod tests {
             Box::new(root),
             Box::new(TargetRenderer::new(BufferTarget::new(200, 60))),
         );
-        assert_eq!(app.font_ctx.size_px, 16.0);
+        assert_eq!(app.font_ctx.size_px(), 16.0);
         assert!(app.tick(&[]));
         let initial = app.root.bounds();
         assert_eq!(initial.w, app.font_ctx.measure("iii"));

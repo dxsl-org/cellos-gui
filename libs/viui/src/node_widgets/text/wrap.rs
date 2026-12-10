@@ -52,8 +52,8 @@ pub(crate) fn wrap(
     base_px: f32,
     font: &mut FontContext,
 ) -> Wrapped {
-    let atlas = &font.atlas;
-    let base_px = font_px(base_px, font.size_px);
+    let atlas = &font.font;
+    let base_px = font_px(base_px, font.size_px());
     let mut words = Vec::new();
     let (mut x, mut y, mut widest) = (0.0f32, 0.0f32, 0.0f32);
     let mut row_h = atlas.line_height(base_px);

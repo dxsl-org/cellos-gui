@@ -1,38 +1,115 @@
 // SPDX-License-Identifier: MIT
 //! Shared scalable typography for layout and paint. GUI defaults to bundled Inter 16px.
 
+use crate::canvas::Color;
+use crate::layout::Rect;
 use viui_text::font_atlas::GlyphAtlas;
 
+/// A loaded font face with its glyph cache. Canvases rasterize text with it
+/// ([`Font::draw`]); its internals are not part of the API.
+pub struct Font(GlyphAtlas);
+
+impl Font {
+    /// The bundled Inter Regular.
+    pub fn inter() -> Self {
+        Self(
+            GlyphAtlas::from_static(viui_fonts::INTER_REGULAR)
+                .expect("bundled Inter must be a valid static TrueType font"),
+        )
+    }
+
+    /// Parse a TrueType/OpenType font; `None` if it cannot be used.
+    pub fn from_bytes(bytes: &[u8]) -> Option<Self> {
+        GlyphAtlas::new(bytes).map(Self)
+    }
+
+    /// Advance width of `text` at `px` pixels.
+    pub fn measure(&self, text: &str, px: f32) -> f32 {
+        self.0.measure(text, px)
+    }
+
+    /// Line height at `px` pixels.
+    pub fn line_height(&self, px: f32) -> f32 {
+        self.0.line_height(px)
+    }
+
+    /// Rasterize `text` at `px` pixels, its top-left at `pos`, into a BGRA
+    /// buffer of `width` × `height` pixels and `stride` bytes per row,
+    /// blending `color` over it and staying inside `clip`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw(
+        &mut self,
+        pixels: &mut [u8],
+        (width, height, stride): (u32, u32, usize),
+        pos: crate::layout::Point,
+        text: &str,
+        px: f32,
+        color: Color,
+        clip: Rect,
+    ) {
+        self.0.draw_text(
+            pixels,
+            width,
+            height,
+            stride,
+            pos.x,
+            pos.y,
+            text,
+            px,
+            [color.b(), color.g(), color.r(), color.a()],
+            (
+                clip.x as i32,
+                clip.y as i32,
+                (clip.x + clip.w) as i32,
+                (clip.y + clip.h) as i32,
+            ),
+        );
+    }
+}
+
+/// The default font and text size shared by layout and paint.
 pub struct FontContext {
-    pub atlas: GlyphAtlas,
-    pub size_px: f32,
+    pub(crate) font: Font,
+    size_px: f32,
 }
 
 impl Default for FontContext {
     fn default() -> Self {
         Self {
-            atlas: GlyphAtlas::from_static(viui_fonts::INTER_REGULAR)
-                .expect("bundled Inter must be a valid static TrueType font"),
+            font: Font::inter(),
             size_px: 16.0,
         }
     }
 }
 
 impl FontContext {
-    /// Load a custom font used by both layout and paint.
+    /// Load a custom font used by both layout and paint; `None` if the font
+    /// cannot be used or `size_px` is outside (0, 128].
     pub fn with_font(font_bytes: &[u8], size_px: f32) -> Option<Self> {
         if !viui_text::font_atlas::supported_size(size_px) {
             return None;
         }
-        GlyphAtlas::new(font_bytes).map(|atlas| Self { atlas, size_px })
+        Font::from_bytes(font_bytes).map(|font| Self { font, size_px })
     }
 
+    /// The default text size in pixels.
+    pub fn size_px(&self) -> f32 {
+        self.size_px
+    }
+
+    /// The font, for drawing at other sizes.
+    pub fn font(&mut self) -> &mut Font {
+        &mut self.font
+    }
+
+    /// Advance width of `text` at the default size.
     pub fn measure(&mut self, text: &str) -> f32 {
-        self.atlas.measure(text, self.size_px)
+        self.font.measure(text, self.size_px)
     }
 
+    /// Line height at the default size.
     pub fn line_height(&self) -> f32 {
-        self.atlas.line_height(self.size_px)
+        self.font.line_height(self.size_px)
     }
 
     /// Populate original UTF-8 cluster boundaries with normalized, kerned pen advances.
@@ -56,9 +133,9 @@ impl FontContext {
         {
             for ch in viui_text::typography::normalized_chars(&text[start..end]) {
                 if let Some(left) = previous {
-                    pen += self.atlas.kerning(left, ch, self.size_px);
+                    pen += self.font.0.kerning(left, ch, self.size_px);
                 }
-                pen += self.atlas.advance(ch, self.size_px);
+                pen += self.font.0.advance(ch, self.size_px);
                 previous = Some(ch);
             }
             if end > 0 {
@@ -68,6 +145,8 @@ impl FontContext {
         }
     }
 
+    /// The cursor byte offset nearest to `x` among `positions`
+    /// (from [`cursor_positions`](Self::cursor_positions)).
     pub fn hit_position(positions: &[(usize, f32)], x: f32) -> usize {
         for pair in positions.windows(2) {
             if x < (pair[0].1 + pair[1].1) * 0.5 {
@@ -138,7 +217,7 @@ mod tests {
         ] {
             let mut canvas = FramebufferCanvas::new(pixels, 400, 100, 40);
             canvas.clip_push(Rect::new(4.0, 0.0, 10.0, 40.0));
-            canvas.draw_text_scaled(Point::new(2.0, 2.0), text, 16.0, color, &mut font.atlas);
+            canvas.draw_text(Point::new(2.0, 2.0), text, 16.0, color, &mut font.font);
         }
         let mut partial_coverage = false;
         let mut painted = false;

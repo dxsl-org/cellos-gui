@@ -74,9 +74,9 @@ fn lay_block(block: &MarkdownBlock, max_w: f32, base_px: f32, font: &mut FontCon
         MarkdownBlock::Heading { level, text } => {
             let scale = [1.5, 1.3, 1.15, 1.05][(*level).clamp(1, 4) as usize - 1];
             let size_px = font_px(base_px * scale, base_px);
-            let w = font.atlas.measure(text, size_px);
+            let w = font.font.measure(text, size_px);
             (
-                Size::new(w, font.atlas.line_height(size_px)),
+                Size::new(w, font.font.line_height(size_px)),
                 Body::Heading { size_px },
             )
         }
@@ -85,11 +85,11 @@ fn lay_block(block: &MarkdownBlock, max_w: f32, base_px: f32, font: &mut FontCon
         MarkdownBlock::ListItem { indent, spans, .. } => words(list_x(*indent), spans, font),
         MarkdownBlock::CodeBlock { lines, .. } => {
             let size_px = font_px((base_px * 0.9).max(11.0), base_px);
-            let line_h = font.atlas.line_height(size_px);
+            let line_h = font.font.line_height(size_px);
             let w = if max_w.is_finite() {
                 max_w
             } else {
-                let widest = lines.iter().map(|l| font.atlas.measure(l, size_px));
+                let widest = lines.iter().map(|l| font.font.measure(l, size_px));
                 widest.fold(0.0, f32::max) + CODE_PAD.0 * 2.0
             };
             let h = lines.len() as f32 * line_h + CODE_PAD.1 * 2.0;

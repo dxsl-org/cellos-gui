@@ -3,7 +3,7 @@
 extern crate alloc;
 use alloc::{string::String, vec, vec::Vec};
 
-use crate::canvas::{Color, TextStyle, ViCanvas};
+use crate::canvas::{Color, Font, ViCanvas};
 use crate::font_context::FontContext;
 use crate::layout::{Constraints, Point, Rect, Size};
 use crate::node::ViNode;
@@ -52,17 +52,7 @@ impl ViCanvas for Recorder {
     fn draw_line(&mut self, _a: Point, _b: Point, color: Color) {
         self.ops.push(Op::Line(color));
     }
-    fn draw_text(&mut self, _pos: Point, text: &str, style: TextStyle) {
-        self.ops.push(Op::Text(String::from(text), style.color));
-    }
-    fn draw_text_scaled(
-        &mut self,
-        _pos: Point,
-        text: &str,
-        _px: f32,
-        color: Color,
-        _atlas: &mut viui_text::font_atlas::GlyphAtlas,
-    ) {
+    fn draw_text(&mut self, _pos: Point, text: &str, _px: f32, color: Color, _font: &mut Font) {
         self.ops.push(Op::Text(String::from(text), color));
     }
     fn draw_image(&mut self, _dest: Rect, _pixels: &[u8], _src_stride: u32) {}
@@ -77,9 +67,6 @@ impl ViCanvas for Recorder {
     }
     fn clip_rect(&self) -> Option<Rect> {
         Some(self.clip())
-    }
-    fn stride(&self) -> u32 {
-        400 * 4
     }
     fn width(&self) -> u32 {
         400

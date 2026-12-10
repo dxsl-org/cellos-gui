@@ -115,7 +115,7 @@ impl RichText {
 
 impl ViNode for RichText {
     fn layout(&mut self, constraints: Constraints, cx: &mut crate::layout::LayoutCx<'_>) -> Size {
-        let (width, px) = (constraints.max.w, cx.font.size_px);
+        let (width, px) = (constraints.max.w, cx.font.size_px());
         let mut cache = self.cache.borrow_mut();
         if cache.stale || cache.width != width || cache.px != px {
             cache.wrapped = wrap(&self.spans.get(), width, self.line_spacing, px, cx.font);

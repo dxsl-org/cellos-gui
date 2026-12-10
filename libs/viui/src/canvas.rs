@@ -3,6 +3,7 @@
 //! Color layout: `Color(u32)` = BGRA packed LE: bits 0–7 = B, 8–15 = G, 16–23 = R, 24–31 = A.
 //! This matches BGRA8888 little-endian framebuffer byte order (B at lowest address).
 
+pub use crate::font_context::Font;
 use crate::layout::{Point, Rect};
 use viui_raster::{self as linear, Radii, RoundRect};
 
@@ -10,7 +11,7 @@ use viui_raster::{self as linear, Radii, RoundRect};
 
 /// Packed BGRA colour (matches VirtIO GPU wire format and compositor blending).
 #[derive(Copy, Clone, Default, Debug, PartialEq, Eq)]
-pub struct Color(pub u32);
+pub struct Color(pub(crate) u32);
 
 impl Color {
     pub const TRANSPARENT: Self = Self(0x0000_0000);
@@ -90,33 +91,6 @@ impl Color {
     }
 }
 
-// ─── TextStyle ───────────────────────────────────────────────────────────────
-
-/// Text rendering parameters.
-#[derive(Copy, Clone, Debug)]
-pub struct TextStyle {
-    pub color: Color,
-    /// Explicit size for GUI contexts; `0` inherits their default. The low-level
-    /// bitmap/debug `draw_text` primitive ignores scalable sizes.
-    pub size_px: u16,
-}
-
-impl Default for TextStyle {
-    fn default() -> Self {
-        Self {
-            color: Color::WHITE,
-            size_px: 0,
-        }
-    }
-}
-
-impl TextStyle {
-    pub const DEFAULT: Self = Self {
-        color: Color::WHITE,
-        size_px: 0,
-    };
-}
-
 // ─── ViCanvas ────────────────────────────────────────────────────────────────
 
 /// Abstract pixel drawing surface.
@@ -130,20 +104,9 @@ pub trait ViCanvas {
     /// Draw a line from `a` to `b` (Bresenham integer algorithm in P02).
     fn draw_line(&mut self, a: Point, b: Point, color: Color);
 
-    /// Draw text starting at `pos` (top-left). `style.size_px == 0` uses bitmap 8×8.
-    fn draw_text(&mut self, pos: Point, text: &str, style: TextStyle);
-
-    /// Draw scalable text at `pos` (top-left) using a GlyphAtlas.
-    ///
-    /// Every backend must rasterize the glyphs itself.
-    fn draw_text_scaled(
-        &mut self,
-        pos: Point,
-        text: &str,
-        px: f32,
-        color: Color,
-        atlas: &mut viui_text::font_atlas::GlyphAtlas,
-    );
+    /// Draw `text` in `font` at `px` pixels, its line top-left at `pos`
+    /// (a raster backend calls [`Font::draw`]).
+    fn draw_text(&mut self, pos: Point, text: &str, px: f32, color: Color, font: &mut Font);
 
     /// Blit raw BGRA pixels from `pixels` into `dest`.
     ///
@@ -158,9 +121,6 @@ pub trait ViCanvas {
 
     /// Current clip rectangle, or `None` if no clip is active.
     fn clip_rect(&self) -> Option<Rect>;
-
-    /// Bytes per row in the pixel buffer.
-    fn stride(&self) -> u32;
 
     fn width(&self) -> u32;
     fn height(&self) -> u32;
@@ -445,102 +405,10 @@ impl<'fb> ViCanvas for FramebufferCanvas<'fb> {
         }
     }
 
-    fn draw_text(&mut self, pos: Point, text: &str, style: TextStyle) {
-        // Reads FONT8X8 directly — viui_raster::font8x8::draw_text uses a different byte-order
-        // convention and cannot be used here without producing incorrect colours.
-        use viui_raster::font8x8::FONT8X8;
-        let mut cx = pos.x as i32;
-        let cy = pos.y as i32;
-        let w = self.width as i32;
-        let h = self.height as i32;
-        let opaque = style.color.a() == 255;
-        // Precompute bytes once — avoids b()/g()/r() extraction inside glyph loop
-        let pixel = style.color.0.to_le_bytes();
+    fn draw_text(&mut self, pos: Point, text: &str, px: f32, color: Color, font: &mut Font) {
         let clip = self.active_clip();
-
-        for ch in text.chars() {
-            // A — skip char entirely outside screen bounds
-            if cx >= w || cx + 8 <= 0 || cy >= h || cy + 8 <= 0 {
-                cx += 8;
-                continue;
-            }
-
-            // FONT8X8 covers 0x20..=0x7E (95 glyphs); index 0 = space (0x20)
-            let code = ch as u32;
-            let idx = if (0x20..=0x7E).contains(&code) {
-                (code - 0x20) as usize
-            } else {
-                (b'?' - 0x20) as usize
-            };
-            let glyph = &FONT8X8[idx];
-
-            // Fast path: char fully in screen bounds + clip + opaque — no per-pixel checks, no blend
-            let fully_in_bounds = cx >= 0 && cx + 8 <= w && cy >= 0 && cy + 8 <= h;
-            let fully_in_clip = (cx as f32) >= clip.x
-                && (cx + 8) as f32 <= clip.x + clip.w
-                && (cy as f32) >= clip.y
-                && (cy + 8) as f32 <= clip.y + clip.h;
-
-            if opaque && fully_in_bounds && fully_in_clip {
-                for (row, &bits) in glyph.iter().enumerate() {
-                    // C — skip empty glyph rows (space, punctuation)
-                    if bits == 0 {
-                        continue;
-                    }
-                    // B — row byte offset computed once per row
-                    let row_off = (cy as usize + row) * self.stride as usize;
-                    for col in 0..8usize {
-                        // FONT8X8 is LSB-first: bit 0 = leftmost pixel, bit 7 = rightmost
-                        if bits & (1u8 << col) != 0 {
-                            let off = row_off + (cx as usize + col) * 4;
-                            self.pixels[off..off + 4].copy_from_slice(&pixel);
-                        }
-                    }
-                }
-            } else {
-                // Slow path — boundary chars, semi-transparent, or partial clip
-                for row in 0..8i32 {
-                    let bits = glyph[row as usize];
-                    if bits == 0 {
-                        continue;
-                    } // C — empty row skip even in slow path
-                    for col in 0..8i32 {
-                        if bits & (1u8 << col) != 0 {
-                            self.put_pixel(cx + col, cy + row, style.color);
-                        }
-                    }
-                }
-            }
-            cx += 8;
-        }
-    }
-
-    fn draw_text_scaled(
-        &mut self,
-        pos: Point,
-        text: &str,
-        px: f32,
-        color: Color,
-        atlas: &mut viui_text::font_atlas::GlyphAtlas,
-    ) {
-        let clip = self.active_clip();
-        atlas.draw_text(
-            self.pixels,
-            self.width,
-            self.height,
-            self.stride as usize,
-            pos.x,
-            pos.y,
-            text,
-            px,
-            [color.b(), color.g(), color.r(), color.a()],
-            (
-                clip.x as i32,
-                clip.y as i32,
-                (clip.x + clip.w) as i32,
-                (clip.y + clip.h) as i32,
-            ),
-        );
+        let size = (self.width, self.height, self.stride as usize);
+        font.draw(self.pixels, size, pos, text, px, color, clip);
     }
 
     fn draw_image(&mut self, dest: Rect, pixels: &[u8], src_stride: u32) {
@@ -631,9 +499,6 @@ impl<'fb> ViCanvas for FramebufferCanvas<'fb> {
         Some(self.active_clip())
     }
 
-    fn stride(&self) -> u32 {
-        self.stride
-    }
     fn width(&self) -> u32 {
         self.width
     }

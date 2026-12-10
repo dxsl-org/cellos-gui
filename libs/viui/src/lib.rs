@@ -7,7 +7,7 @@
 //!
 //! ## Crate layout
 //! - `layout`        — geometry (Size/Point/Rect), Length, Constraints, Padding
-//! - `canvas`        — ViCanvas trait, FramebufferCanvas, Color, TextStyle
+//! - `canvas`        — ViCanvas trait, FramebufferCanvas, Color, Font
 //! - `event`         — input Event enum
 //! - `signal`        — Signal<T>, Computed<T>, SubscriptionHandle
 //! - `dirty`         — DirtyRect partial-repaint accumulator
