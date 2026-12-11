@@ -48,6 +48,7 @@ use alloc::{string::String, vec::Vec};
 use display_proto::PixelFormat;
 
 use lipos::animation::{easing, Animated};
+use lipos::text::{FontId, Fonts};
 use lipos::{event::Event, prelude::*};
 use lipos_cellos::managed_surface::{ManagedSurfaceApp, ManagedTick};
 
@@ -124,7 +125,11 @@ fn cell_main() {
 
     // ── Assemble the managed App ────────────────────────────────────────────
     // It follows the window's size, minimize and close like every Lipos window.
-    let mut app = ManagedSurfaceApp::new(root, surf);
+    // The widgets here draw only the regular UI face; link no other.
+    let fonts =
+        Fonts::with_faces(&[(FontId::UI, lipos_fonts::INTER_REGULAR)]).expect("bundled font");
+    let mut app =
+        ManagedSurfaceApp::from_app(surf, |renderer| App::with_fonts(root, renderer, fonts));
     app.accept_close_requests(true);
 
     // ── Main loop ─────────────────────────────────────────────────────────────

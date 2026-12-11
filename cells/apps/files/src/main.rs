@@ -34,7 +34,7 @@ use display_proto::PixelFormat;
 use lipos_cellos::window_lifecycle::{ClosePolicy, WindowEvent, WindowLifecycle};
 use lipos_cellos::Surface;
 use lipos_raster::icons::LineIcon;
-use lipos_text::fonts::Fonts;
+use lipos_text::fonts::{FontId, Fonts};
 use ostd::display::ViSurface;
 use ostd::input::{InputEvent, KeyState, KeySym, Modifiers, MouseButton};
 use ostd::syscall::{
@@ -117,7 +117,12 @@ fn cell_main() {
     if surf.set_icon(LineIcon::Folder as u8).is_err() {
         ostd::io::println("[files] set_icon failed; Cell Tab keeps the generic icon");
     }
-    let mut fonts = Fonts::new();
+    let mut fonts = Fonts::with_faces(&[
+        (FontId::UI, lipos_fonts::INTER_REGULAR),
+        (FontId::UI_SEMIBOLD, lipos_fonts::INTER_SEMIBOLD),
+        (FontId::MONO, lipos_fonts::JETBRAINS_MONO_REGULAR),
+    ])
+    .expect("bundled fonts");
 
     while !ostd::input::request_focus() {
         sys_yield();

@@ -157,15 +157,26 @@ fn advances_and_kerning_add_up_to_the_measured_width() {
 }
 
 #[test]
-fn a_single_face_set_draws_and_measures_with_that_face() {
-    let one = Fonts::single("title", lipos_fonts::INTER_SEMIBOLD).unwrap();
+fn a_face_subset_draws_its_faces_and_the_first_one_for_the_rest() {
     let all = Fonts::new();
-    let w = one.measure("Files", FontId::UI, 13.0);
-    assert_eq!(w, all.measure("Files", FontId::UI_SEMIBOLD, 13.0));
+    let some = Fonts::with_faces(&[
+        (FontId::UI_SEMIBOLD, lipos_fonts::INTER_SEMIBOLD),
+        (FontId::MONO, lipos_fonts::JETBRAINS_MONO_REGULAR),
+    ])
+    .unwrap();
+    let width = |fonts: &Fonts, font| fonts.measure("Files", font, 13.0);
+    assert_eq!(width(&some, FontId::MONO), width(&all, FontId::MONO));
+    let semibold = width(&all, FontId::UI_SEMIBOLD);
+    assert_eq!(width(&some, FontId::UI_SEMIBOLD), semibold);
     assert_eq!(
-        one.measure("Files", FontId::MONO, 13.0),
-        w,
-        "other ids are that face"
+        width(&some, FontId::UI),
+        semibold,
+        "absent ids draw the first face"
     );
-    assert_eq!(one.by_name("title"), Some(FontId::UI));
+    assert_eq!(width(&some, FontId(99)), semibold, "so do unknown ids");
+    assert_eq!(some.by_name("ui"), None);
+    assert_eq!(some.by_name("mono"), Some(FontId::MONO));
+    assert!(Fonts::with_faces(&[]).is_none());
+    assert!(Fonts::with_faces(&[(FontId(6), lipos_fonts::INTER_REGULAR)]).is_none());
+    assert!(Fonts::with_faces(&[(FontId::UI, b"not a font")]).is_none());
 }

@@ -72,7 +72,8 @@ pub fn cell_main() {
         (screen_w.saturating_sub(width) / 2) as i32,
         (screen_h.saturating_sub(height) / 2) as i32,
     );
-    let mut fonts = Fonts::new();
+    let mut fonts =
+        Fonts::with_faces(&[(FontId::UI, lipos_fonts::INTER_REGULAR)]).expect("bundled font");
     paint_status(&mut surface, &mut fonts, STARTING);
 
     let guest = match Guest::start(width, height) {

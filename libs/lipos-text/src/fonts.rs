@@ -36,13 +36,22 @@ impl FontId {
     pub const MONO_BOLD: Self = Self(5);
 }
 
-const BUNDLED: [(&str, &[u8]); 6] = [
-    ("ui", INTER_REGULAR),
-    ("ui-semibold", INTER_SEMIBOLD),
-    ("ui-italic", INTER_ITALIC),
-    ("ui-semibold-italic", INTER_SEMIBOLD_ITALIC),
-    ("mono", JETBRAINS_MONO_REGULAR),
-    ("mono-bold", JETBRAINS_MONO_BOLD),
+const BUNDLED_NAMES: [&str; 6] = [
+    "ui",
+    "ui-semibold",
+    "ui-italic",
+    "ui-semibold-italic",
+    "mono",
+    "mono-bold",
+];
+
+const BUNDLED: [&[u8]; 6] = [
+    INTER_REGULAR,
+    INTER_SEMIBOLD,
+    INTER_ITALIC,
+    INTER_SEMIBOLD_ITALIC,
+    JETBRAINS_MONO_REGULAR,
+    JETBRAINS_MONO_BOLD,
 ];
 
 struct Entry {
@@ -50,6 +59,8 @@ struct Entry {
     /// Bundled bytes, parsed on first use.
     bytes: Option<&'static [u8]>,
     atlas: RefCell<Option<GlyphAtlas>>,
+    /// `false` for a bundled id left out of [`Fonts::with_faces`].
+    present: bool,
 }
 
 /// The fonts an app draws with: the bundled faces at fixed [`FontId`]s,
@@ -66,6 +77,8 @@ struct Entry {
 pub struct Fonts {
     entries: Vec<Entry>,
     fallback: Vec<FontId>,
+    /// Where an unknown or absent id draws.
+    default: usize,
 }
 
 impl Default for Fonts {
@@ -77,31 +90,51 @@ impl Default for Fonts {
 impl Fonts {
     /// The bundled faces, none loaded yet.
     pub fn new() -> Self {
-        let entries = BUNDLED
+        let entries = BUNDLED_NAMES
             .iter()
+            .zip(BUNDLED)
             .map(|(name, bytes)| Entry {
                 name: String::from(*name),
                 bytes: Some(bytes),
                 atlas: RefCell::new(None),
+                present: true,
             })
             .collect();
         Self {
             entries,
             fallback: Vec::new(),
+            default: 0,
         }
     }
 
-    /// Only `bytes`, as [`FontId::UI`] (id 0), for programs that draw one
-    /// face and should not link the bundled ones; `None` if it cannot be
-    /// parsed. Ids other than 0 resolve to it too.
-    pub fn single(name: &str, bytes: &'static [u8]) -> Option<Self> {
-        let atlas = GlyphAtlas::from_static(bytes)?;
-        let mut fonts = Self {
-            entries: Vec::new(),
+    /// Only `faces`, each at its bundled id ([`FontId::UI`] …
+    /// [`FontId::MONO_BOLD`]), for a program that should link only the faces
+    /// it draws (`Fonts::new` links all six):
+    /// `Fonts::with_faces(&[(FontId::MONO, lipos_fonts::JETBRAINS_MONO_REGULAR)])`.
+    /// A bundled id left out draws with the first face given. `None` if
+    /// `faces` is empty, names an id past the bundled ones, or holds data
+    /// that cannot be parsed.
+    pub fn with_faces(faces: &[(FontId, &'static [u8])]) -> Option<Self> {
+        let mut entries: Vec<Entry> = BUNDLED_NAMES
+            .iter()
+            .map(|name| Entry {
+                name: String::from(*name),
+                bytes: None,
+                atlas: RefCell::new(None),
+                present: false,
+            })
+            .collect();
+        for &(id, bytes) in faces {
+            let entry = entries.get_mut(id.0 as usize)?;
+            *entry.atlas.get_mut() = Some(GlyphAtlas::from_static(bytes)?);
+            entry.bytes = Some(bytes);
+            entry.present = true;
+        }
+        Some(Self {
+            entries,
             fallback: Vec::new(),
-        };
-        fonts.push(name, Some(bytes), atlas);
-        Some(fonts)
+            default: faces.first()?.0 .0 as usize,
+        })
     }
 
     /// Register a TrueType/OpenType font under `name` (a later font of the
@@ -125,6 +158,7 @@ impl Fonts {
             name: String::from(name),
             bytes,
             atlas: RefCell::new(Some(atlas)),
+            present: true,
         });
         id
     }
@@ -132,24 +166,30 @@ impl Fonts {
     /// The font registered last under `name` (bundled: `ui`, `ui-semibold`,
     /// `ui-italic`, `ui-semibold-italic`, `mono`, `mono-bold`).
     pub fn by_name(&self, name: &str) -> Option<FontId> {
-        let at = self.entries.iter().rposition(|e| e.name == name)?;
+        let at = self
+            .entries
+            .iter()
+            .rposition(|e| e.present && e.name == name)?;
         Some(FontId(at as u16))
     }
 
     /// Try `font` for characters other fonts lack, after the fallbacks added
     /// before it.
     pub fn add_fallback(&mut self, font: FontId) {
-        if (font.0 as usize) < self.entries.len() && !self.fallback.contains(&font) {
+        let present = self.entries.get(font.0 as usize).is_some_and(|e| e.present);
+        if present && !self.fallback.contains(&font) {
             self.fallback.push(font);
         }
     }
 
-    /// Run `f` on the atlas of `font` (an unknown id is the UI face).
+    /// Run `f` on the atlas of `font` (an unknown or absent id is the default
+    /// face: the UI face, or the first of [`with_faces`](Self::with_faces)).
     pub(crate) fn with<R>(&self, font: FontId, f: impl FnOnce(&mut GlyphAtlas) -> R) -> R {
         let entry = self
             .entries
             .get(font.0 as usize)
-            .unwrap_or(&self.entries[0]);
+            .filter(|e| e.present)
+            .unwrap_or(&self.entries[self.default]);
         let mut atlas = entry.atlas.borrow_mut();
         let atlas = atlas.get_or_insert_with(|| {
             let bytes = entry

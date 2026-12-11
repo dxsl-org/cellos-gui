@@ -149,13 +149,24 @@ impl App {
     ///
     /// The first tick always renders a full frame.
     pub fn new(root: impl crate::node::IntoNode, renderer: Box<dyn Renderer>) -> Self {
+        Self::with_fonts(root, renderer, crate::text::Fonts::new())
+    }
+
+    /// [`new`](Self::new) drawing with `fonts`, such as
+    /// [`Fonts::with_faces`](crate::text::Fonts::with_faces) for a program that
+    /// links only the bundled faces it uses. Text is 16px.
+    pub fn with_fonts(
+        root: impl crate::node::IntoNode,
+        renderer: Box<dyn Renderer>,
+        fonts: crate::text::Fonts,
+    ) -> Self {
         let dirty_region: DirtyRegion = Rc::new(RefCell::new(DirtyRect::new()));
         Self {
             root: root.into_node(),
             renderer,
             scale: 1.0,
             close: crate::close::CloseHandle::default(),
-            font_ctx: FontContext::default(),
+            font_ctx: FontContext::from_fonts(fonts),
             dirty_region,
             dirty_handles: Vec::new(),
             layout_dirty: true,

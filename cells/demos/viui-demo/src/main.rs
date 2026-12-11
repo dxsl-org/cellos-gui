@@ -7,6 +7,8 @@ extern crate ostd;
 
 use display_proto::PixelFormat;
 use lipos::event::{Event, KeyCode};
+use lipos::text::{FontId, Fonts};
+use lipos::App;
 use lipos_cellos::{
     input::collect_input_events,
     managed_surface::{ManagedSurfaceApp, ManagedTick},
@@ -76,7 +78,12 @@ fn cell_main() {
         ostd::io::println(&alloc::format!("[viui-demo] count={count}"));
     });
     let mut ready = false;
-    let mut app = ManagedSurfaceApp::new(counter, surface);
+    // The counter draws only the regular UI face; link no other.
+    let fonts =
+        Fonts::with_faces(&[(FontId::UI, lipos_fonts::INTER_REGULAR)]).expect("bundled font");
+    let mut app = ManagedSurfaceApp::from_app(surface, |renderer| {
+        App::with_fonts(counter, renderer, fonts)
+    });
     app.accept_close_requests(true);
 
     loop {

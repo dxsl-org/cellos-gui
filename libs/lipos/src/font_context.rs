@@ -13,15 +13,20 @@ pub struct FontContext {
 
 impl Default for FontContext {
     fn default() -> Self {
-        Self {
-            fonts: Fonts::new(),
-            font: FontId::UI,
-            size_px: 16.0,
-        }
+        Self::from_fonts(Fonts::new())
     }
 }
 
 impl FontContext {
+    /// `fonts`, drawing [`FontId::UI`] at 16px by default.
+    pub fn from_fonts(fonts: Fonts) -> Self {
+        Self {
+            fonts,
+            font: FontId::UI,
+            size_px: 16.0,
+        }
+    }
+
     /// Use a custom default font (registered as `"app"`) for layout and paint;
     /// `None` if the font cannot be used or `size_px` is outside (0, 128].
     pub fn with_font(font_bytes: &[u8], size_px: f32) -> Option<Self> {

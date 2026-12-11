@@ -129,7 +129,8 @@ struct Console {
 
 impl Console {
     fn new(surf: &ViSurface) -> Self {
-        let fonts = Fonts::new();
+        let fonts = Fonts::with_faces(&[(FACE, lipos_fonts::JETBRAINS_MONO_REGULAR)])
+            .expect("bundled font");
         let cell_width = cell_extent(fonts.measure("M", FACE, FONT_PX));
         let cell_height = cell_extent(fonts.line_height(FACE, FONT_PX));
         let width = surf.width() as usize;

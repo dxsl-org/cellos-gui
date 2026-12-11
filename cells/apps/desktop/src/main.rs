@@ -17,7 +17,7 @@ mod taskbar;
 use display_proto::PixelFormat;
 use lipos_cellos::Surface;
 use lipos_cellos::{ShellTheme, ThemePreferenceState};
-use lipos_text::fonts::Fonts;
+use lipos_text::fonts::{FontId, Fonts};
 use ostd::display::ViSurface;
 use ostd::input::{InputEvent, KeyState, KeySym, Modifiers, MouseButton};
 use ostd::syscall::{
@@ -102,7 +102,11 @@ fn cell_main() {
     let mut registry = AppRegistry::new();
     let mut tb_state = TaskbarState::new();
     let mut sp_state = SpotlightState::new();
-    let mut fonts = Fonts::new();
+    let mut fonts = Fonts::with_faces(&[
+        (FontId::UI, lipos_fonts::INTER_REGULAR),
+        (FontId::UI_SEMIBOLD, lipos_fonts::INTER_SEMIBOLD),
+    ])
+    .expect("bundled fonts");
 
     // Focus is initially left to the shell so terminal / serial prompt works at boot.
     // Spotlight requests focus when opened and releases it when closed.

@@ -360,7 +360,11 @@ fn cell_main() {
     let mut surf = open_window(comp_tid, win_w, win_h);
 
     let mut app = TerminalApp::new(win_w, win_h);
-    let mut fonts = Fonts::new();
+    let mut fonts = Fonts::with_faces(&[
+        (FontId::MONO, lipos_fonts::JETBRAINS_MONO_REGULAR),
+        (FontId::MONO_BOLD, lipos_fonts::JETBRAINS_MONO_BOLD),
+    ])
+    .expect("bundled fonts");
 
     while !ostd::input::request_focus() {
         sys_yield();

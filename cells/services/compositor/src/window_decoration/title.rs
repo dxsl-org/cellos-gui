@@ -7,9 +7,10 @@ use lipos_text::fonts::{FontId, Fonts};
 
 const TITLE_PX: f32 = 13.0;
 const ELLIPSIS: &str = "\u{2026}";
+const FACE: FontId = FontId::UI_SEMIBOLD;
 
 /// Inter SemiBold, loaded on first use. Only this face is linked into the
-/// compositor (`Fonts::new` would pull every bundled face).
+/// compositor (`Fonts::new` would link every bundled face).
 pub struct TitleFont {
     fonts: Option<Fonts>,
 }
@@ -20,13 +21,14 @@ impl TitleFont {
     }
 
     fn fonts(&mut self) -> &Fonts {
-        self.fonts
-            .get_or_insert_with(|| Fonts::single("title", INTER_SEMIBOLD).expect("bundled font"))
+        self.fonts.get_or_insert_with(|| {
+            Fonts::with_faces(&[(FACE, INTER_SEMIBOLD)]).expect("bundled font")
+        })
     }
 
     /// Width `text` takes when drawn.
     pub(super) fn measure(&mut self, text: &str) -> u32 {
-        (self.fonts().measure(text, FontId::UI, TITLE_PX) + 0.5) as u32
+        (self.fonts().measure(text, FACE, TITLE_PX) + 0.5) as u32
     }
 
     /// Draw `text` left-aligned and vertically centred in `area`, clipped to
@@ -50,7 +52,7 @@ impl TitleFont {
             return;
         };
         let fonts = self.fonts();
-        let width_of = |s: &str| fonts.measure(s, FontId::UI, TITLE_PX);
+        let width_of = |s: &str| fonts.measure(s, FACE, TITLE_PX);
         let available = area.w as f32;
         let fits = width_of(text) <= available;
         let shown = if fits {
@@ -66,7 +68,7 @@ impl TitleFont {
             &text[..end]
         };
         // Whole-pixel line top keeps glyph rows identical wherever the tab sits.
-        let line_h = fonts.line_height(FontId::UI, TITLE_PX);
+        let line_h = fonts.line_height(FACE, TITLE_PX);
         let offset = (((area.h as f32 - line_h) * 0.5).max(0.0) + 0.5) as i32;
         let y = area.y.saturating_add(offset) as f32;
         let clip = (
@@ -77,10 +79,10 @@ impl TitleFont {
         );
         let size = (width, height, width as usize * 4);
         let pen = area.x as f32;
-        let run = fonts.shape(shown, FontId::UI, TITLE_PX);
+        let run = fonts.shape(shown, FACE, TITLE_PX);
         fonts.draw_run(pixels, size, (pen, y), &run, color, clip);
         if !fits {
-            let ellipsis = fonts.shape(ELLIPSIS, FontId::UI, TITLE_PX);
+            let ellipsis = fonts.shape(ELLIPSIS, FACE, TITLE_PX);
             fonts.draw_run(pixels, size, (pen + run.width, y), &ellipsis, color, clip);
         }
     }
