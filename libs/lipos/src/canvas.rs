@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! What widgets draw on: the [`Canvas`] trait, its CPU implementation
 //! [`FramebufferCanvas`], and what it draws with ([`Color`], [`Paint`],
-//! [`Radii`], [`Bitmap`], shaped text from [`crate::text`]).
+//! [`Radii`], [`Bitmap`], [`BoxShadow`], shaped text from [`crate::text`]).
 //!
 //! The trait is the contract a backend implements; each call maps to GPU
 //! primitives as well as to the CPU raster (see `docs/canvas-gpu-mapping.md`).
@@ -13,7 +13,11 @@ mod bitmap;
 mod framebuffer;
 mod layers;
 mod paint;
+mod resample;
+#[cfg(test)]
+mod resample_tests;
 mod scaled;
+mod shadow;
 #[cfg(test)]
 mod tests;
 
@@ -21,6 +25,7 @@ pub use bitmap::Bitmap;
 pub use framebuffer::FramebufferCanvas;
 pub use paint::{GradientStop, LinearGradient, Paint, Radii};
 pub use scaled::ScaledCanvas;
+pub use shadow::BoxShadow;
 
 use crate::layout::{Point, Rect};
 use crate::text::{Fonts, TextRun};
@@ -157,8 +162,13 @@ pub trait Canvas {
     /// `origin`. `fonts` holds the font data its glyph ids refer to.
     fn draw_text_run(&mut self, origin: Point, run: &TextRun, color: Color, fonts: &Fonts);
 
-    /// Draw `bitmap` scaled to `dest`.
+    /// Draw `bitmap` scaled to `dest`, filtered (interpolated when enlarged,
+    /// averaged when shrunk); at its own size it is copied pixel for pixel.
     fn draw_bitmap(&mut self, dest: Rect, bitmap: &Bitmap);
+
+    /// Draw `shadow` cast by the box `rect` with `radii`, before the box
+    /// itself. It may reach [`BoxShadow::REACH`] past `rect`.
+    fn draw_shadow(&mut self, rect: Rect, radii: Radii, shadow: &BoxShadow);
 
     /// Clip further drawing to `rect` with rounded corners (intersected with
     /// the active clip) until the matching [`pop_clip`](Self::pop_clip).

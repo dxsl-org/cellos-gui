@@ -46,22 +46,27 @@ impl Snapshot {
         (self.y0..self.y1).zip(self.pixels.chunks_exact(row.max(1)))
     }
 
-    /// Put back the saved pixels that lie outside `shape`: what was drawn
-    /// there since the snapshot is clipped away.
+    /// Put back the saved pixels outside `shape`, in proportion to how much of
+    /// each pixel lies outside it: what was drawn there since the snapshot is
+    /// clipped away, with anti-aliased rounded edges.
     pub fn restore_outside(&self, buf: &mut [u8], stride: usize, shape: &RoundRect) {
         for (y, saved) in self.rows() {
-            let row = y - shape.y;
-            let (li, ri) = if row >= 0 && (row as u32) < shape.h {
-                shape.insets(row as u32)
-            } else {
-                (shape.w, 0)
-            };
-            let inside = (shape.x + li as i32)..(shape.x + shape.w as i32 - ri as i32);
             for x in self.x0..self.x1 {
-                if !inside.contains(&x) {
-                    let from = (x - self.x0) as usize * 4;
-                    let to = y as usize * stride + x as usize * 4;
-                    buf[to..to + 4].copy_from_slice(&saved[from..from + 4]);
+                let (col, row) = (x - shape.x, y - shape.y);
+                let cov = if col >= 0 && row >= 0 {
+                    shape.coverage(col as u32, row as u32)
+                } else {
+                    0
+                };
+                if cov == lipos_raster::OPAQUE {
+                    continue;
+                }
+                let from = (x - self.x0) as usize * 4;
+                let to = y as usize * stride + x as usize * 4;
+                let (now, was) = (&mut buf[to..to + 4], &saved[from..from + 4]);
+                for (n, &s) in now.iter_mut().zip(was) {
+                    let (n32, s32) = (i32::from(*n), i32::from(s));
+                    *n = (s32 + (((n32 - s32) * cov as i32 + 128) >> 8)) as u8;
                 }
             }
         }

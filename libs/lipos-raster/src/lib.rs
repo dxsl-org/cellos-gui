@@ -4,11 +4,13 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 //! Pixel-grid raster primitives for Lipos.
 //!
-//! Contract: every stroke is exactly one device pixel wide and every edge lands
-//! on the pixel grid (no anti-aliasing), so window chrome, boxes and icons stay
-//! sharp at any position, scale step and background. A rounded shape derives its
-//! fill and its outline from the same per-row inset function, so the outline is
-//! exactly the 4-connected boundary of the fill.
+//! Contract: the plain primitives draw every stroke exactly one device pixel
+//! wide and land every edge on the pixel grid (no anti-aliasing), so window
+//! chrome, boxes and icons stay sharp at any position, scale step and
+//! background. A rounded shape derives its fill and its outline from the same
+//! per-row inset function, so the outline is exactly the 4-connected boundary
+//! of the fill. The `*_smooth` variants keep straight edges on the grid but
+//! anti-alias rounded corners and slanted lines.
 //!
 //! Buffers are 32-bit BGRA rows with a byte stride. Opaque colors are copied;
 //! translucent colors blend with the destination, as does the drop shadow
@@ -25,12 +27,17 @@ mod clip;
 pub mod font8x8;
 pub mod icons;
 mod shadow;
+mod smooth;
+mod smooth_line;
+#[cfg(test)]
+mod smooth_tests;
 #[cfg(test)]
 mod tests;
 
 pub use canvas::Canvas;
 pub use clip::clip_segment;
 pub use shadow::{Shadow, MAX_SPREAD};
+pub use smooth::OPAQUE;
 
 /// One pixel in buffer byte order: blue, green, red, alpha.
 pub type Bgra = [u8; 4];

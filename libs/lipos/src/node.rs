@@ -67,6 +67,12 @@ pub trait Node: 'static {
     /// first layout.
     fn bounds(&self) -> Rect;
 
+    /// How far this node itself paints outside [`bounds`](Self::bounds), in
+    /// pixels (a drop shadow); its children answer for themselves.
+    fn paint_overflow(&self) -> f32 {
+        0.0
+    }
+
     /// Paint into `cx` using the cached bounds.
     ///
     /// `cx` carries both the draw surface (`canvas`) and the scalable font
@@ -171,12 +177,17 @@ pub trait Node: 'static {
     }
 }
 
-/// Paint `children` in order, skipping those outside the current clip.
+/// Paint `children` in order, skipping those too far from the current clip.
 ///
-/// Widgets paint inside their own bounds, so a child that misses the clip
-/// (the damaged region) has nothing to contribute to this frame.
+/// Widgets paint inside their own bounds, plus at most the tree's largest
+/// [`Node::paint_overflow`] (`cx`'s cull margin); a child farther than that
+/// from the clip (the damaged region) has nothing to contribute to this frame.
 pub fn paint_children<'a>(children: impl Iterator<Item = &'a dyn Node>, cx: &mut RenderCtx<'_>) {
-    let clip = cx.canvas.clip_rect();
+    let m = cx.cull_margin;
+    let clip = cx
+        .canvas
+        .clip_rect()
+        .map(|c| Rect::new(c.x - m, c.y - m, c.w + 2.0 * m, c.h + 2.0 * m));
     for child in children {
         if clip.is_none_or(|clip| child.bounds().intersects(clip)) {
             child.paint(cx);

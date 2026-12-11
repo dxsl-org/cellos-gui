@@ -2,16 +2,22 @@
 extern crate alloc;
 use alloc::vec::Vec;
 
-use super::{Bitmap, Canvas, Color, FramebufferCanvas, Paint, Radii};
+use super::{Canvas, Color, FramebufferCanvas, Paint, Radii};
 use crate::layout::{Point, Rect};
-use lipos_raster::RoundRect;
+
+/// Whether `c` lies strictly between [`BG`] and [`INK`] in every channel.
+fn between(c: Color) -> bool {
+    [(c.r(), 1, 200), (c.g(), 2, 100), (c.b(), 3, 50)]
+        .iter()
+        .all(|&(v, a, b)| v > a.min(b) && v < a.max(b))
+}
 
 const W: u32 = 32;
 const H: u32 = 24;
-const BG: Color = Color::rgb(1, 2, 3);
+pub(super) const BG: Color = Color::rgb(1, 2, 3);
 const INK: Color = Color::rgb(200, 100, 50);
 
-fn pixel(pixels: &[u8], x: u32, y: u32) -> Color {
+pub(super) fn pixel(pixels: &[u8], x: u32, y: u32) -> Color {
     let off = ((y * W + x) * 4) as usize;
     Color(u32::from_le_bytes([
         pixels[off],
@@ -21,7 +27,7 @@ fn pixel(pixels: &[u8], x: u32, y: u32) -> Color {
     ]))
 }
 
-fn canvas_with(draw: impl FnOnce(&mut FramebufferCanvas<'_>)) -> Vec<u8> {
+pub(super) fn canvas_with(draw: impl FnOnce(&mut FramebufferCanvas<'_>)) -> Vec<u8> {
     let mut pixels = alloc::vec![0u8; (W * H * 4) as usize];
     let mut canvas = FramebufferCanvas::new(&mut pixels, W * 4, W, H);
     canvas.fill_rect(Rect::new(0.0, 0.0, W as f32, H as f32), BG);
@@ -56,7 +62,7 @@ fn clip_pushes_past_the_stack_depth_stay_balanced() {
 }
 
 #[test]
-fn rounded_fill_skips_corners_and_stroke_matches_the_raster_outline() {
+fn rounded_fill_and_stroke_have_crisp_sides_and_smooth_corners() {
     let (x, y, w, h) = (4u32, 3u32, 20u32, 14u32);
     let rect = Rect::new(x as f32, y as f32, w as f32, h as f32);
     let radii = Radii::all(6.0);
@@ -64,19 +70,26 @@ fn rounded_fill_skips_corners_and_stroke_matches_the_raster_outline() {
     assert_eq!(pixel(&filled, x, y), BG);
     assert_eq!(pixel(&filled, x + w - 1, y + h - 1), BG);
     assert_eq!(pixel(&filled, x + w / 2, y), INK);
+    assert_eq!(pixel(&filled, x, y + h / 2), INK);
     assert_eq!(pixel(&filled, x + w / 2, y + h / 2), INK);
+    assert!(between(pixel(&filled, x + 1, y + 1)), "the arc is blended");
+    assert_eq!(pixel(&filled, x - 1, y + h / 2), BG, "nothing outside");
 
     let stroked = canvas_with(|c| c.stroke_round_rect(rect, radii, 1.0, &INK.into()));
-    let shape = RoundRect::new(x as i32, y as i32, w, h, lipos_raster::Radii::all(6));
-    for py in 0..H {
-        for px in 0..W {
-            let on_outline = py >= y && py < y + h && px >= x && {
-                let ((l0, l1), (r0, r1)) = shape.outline(py - y);
-                let col = px - x;
-                (l0..l1).contains(&col) || (r0..r1).contains(&col)
-            };
-            let expected = if on_outline { INK } else { BG };
-            assert_eq!(pixel(&stroked, px, py), expected, "({px}, {py})");
+    assert_eq!(pixel(&stroked, x + w / 2, y), INK);
+    assert_eq!(pixel(&stroked, x + w - 1, y + h / 2), INK);
+    assert_eq!(pixel(&stroked, x + w / 2, y + 1), BG, "one pixel wide");
+    assert_eq!(pixel(&stroked, x + w / 2, y + h / 2), BG, "hollow");
+    assert!(between(pixel(&stroked, x + 1, y + 1)), "the arc is blended");
+    // Mirror images: all four corners match.
+    for py in y..y + h {
+        for px in x..x + w {
+            let mirrored = (x + w - 1 - (px - x), y + h - 1 - (py - y));
+            let (a, b) = (
+                pixel(&stroked, px, py),
+                pixel(&stroked, mirrored.0, mirrored.1),
+            );
+            assert_eq!(a, b, "({px}, {py})");
         }
     }
 }
@@ -176,7 +189,7 @@ fn a_rounded_clip_keeps_drawing_inside_its_shape_and_nests() {
         c.pop_clip();
         c.pop_clip();
     });
-    // The same as filling the intersection of both rounded shapes.
+    // The intersection of both rounded shapes, blended along their arcs.
     let outer = canvas_with(|c| c.fill_round_rect(rect, Radii::all(6.0), &INK.into()));
     let inner = canvas_with(|c| {
         c.fill_round_rect(
@@ -185,33 +198,23 @@ fn a_rounded_clip_keeps_drawing_inside_its_shape_and_nests() {
             &INK.into(),
         )
     });
+    let mut blended = 0;
     for y in 0..H {
         for x in 0..W {
-            let both = pixel(&outer, x, y) == INK && pixel(&inner, x, y) == INK;
-            let want = if both { INK } else { BG };
-            assert_eq!(pixel(&clipped, x, y), want, "({x}, {y})");
+            let (o, i, c) = (
+                pixel(&outer, x, y),
+                pixel(&inner, x, y),
+                pixel(&clipped, x, y),
+            );
+            if o == INK && i == INK {
+                assert_eq!(c, INK, "({x}, {y})");
+            } else if o == BG || i == BG {
+                assert_eq!(c, BG, "({x}, {y})");
+            } else {
+                assert!(between(c), "({x}, {y}): {c:?}");
+                blended += 1;
+            }
         }
     }
-}
-
-#[test]
-fn a_bitmap_is_drawn_and_scaled_nearest_neighbour() {
-    let red = [0, 0, 255, 255];
-    let half = [255, 0, 0, 128];
-    let bytes = [red, half, half, red].concat();
-    let bitmap = Bitmap::from_bgra(2, 2, bytes).unwrap();
-    assert!(Bitmap::from_bgra(2, 2, alloc::vec![0; 3]).is_none());
-    let pixels = canvas_with(|c| c.draw_bitmap(Rect::new(4.0, 4.0, 8.0, 8.0), &bitmap));
-    assert_eq!(pixel(&pixels, 4, 4), Color::rgb(255, 0, 0));
-    assert_eq!(
-        pixel(&pixels, 7, 7),
-        Color::rgb(255, 0, 0),
-        "a 4×4 block per source pixel"
-    );
-    let blended = pixel(&pixels, 8, 4);
-    assert!(
-        blended.b() > 100 && blended.b() < 140,
-        "half alpha blends: {blended:?}"
-    );
-    assert_eq!(pixel(&pixels, 12, 4), BG, "nothing outside dest");
+    assert!(blended > 0, "the arcs are anti-aliased");
 }

@@ -135,6 +135,7 @@ fn paint_skips_blocks_outside_the_clip() {
             canvas,
             font: &mut font,
             theme: &LIGHT_THEME,
+            cull_margin: 0.0,
         });
     });
     let painted: Vec<String> = texts(&buf).into_iter().map(|(t, _)| t).collect();
@@ -207,6 +208,7 @@ fn a_long_code_block_paints_only_visible_lines() {
             canvas,
             font: &mut font,
             theme: &LIGHT_THEME,
+            cull_margin: 0.0,
         });
     });
     assert!(

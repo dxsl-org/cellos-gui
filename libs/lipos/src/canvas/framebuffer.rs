@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! [`FramebufferCanvas`]: the CPU [`Canvas`] over a BGRA8888 buffer.
 //!
-//! Shapes land on whole pixels without anti-aliasing (glyphs keep coverage).
+//! Straight edges land on whole pixels; rounded corners, slanted lines and
+//! glyphs are anti-aliased.
 //! Opacity groups and rounded clips work by snapshot: the affected pixels are
 //! copied when the group or clip is pushed and blended back (opacity) or
 //! restored outside the rounded shape (clip) when it is popped. For src-over
@@ -12,7 +13,7 @@ extern crate alloc;
 use alloc::vec::Vec;
 
 use super::layers::{Layer, Snapshot};
-use super::{Bitmap, Canvas, Color, Paint, Radii};
+use super::{Bitmap, BoxShadow, Canvas, Color, Paint, Radii};
 use crate::layout::{Point, Rect};
 use lipos_raster::{self as raster, RoundRect};
 use lipos_text::fonts::Fonts;
@@ -125,11 +126,14 @@ impl Canvas for FramebufferCanvas<'_> {
             return;
         };
         match paint {
-            Paint::Solid(c) => self.raster().fill_round(&shape, c.as_bgra_bytes()),
+            Paint::Solid(c) => {
+                let c = c.as_bgra_bytes();
+                self.raster().fill_round_smooth(&shape, Some(c), |_, _| c);
+            }
             Paint::Linear(g) => {
                 let shade = g.shader(rect);
                 self.raster()
-                    .fill_round_with(&shape, |x, y| shade(x, y).as_bgra_bytes());
+                    .fill_round_smooth(&shape, None, |x, y| shade(x, y).as_bgra_bytes());
             }
         }
     }
@@ -144,26 +148,23 @@ impl Canvas for FramebufferCanvas<'_> {
             1
         };
         match paint {
-            Paint::Solid(c) if width == 1 => {
-                self.raster().stroke_round(&shape, c.as_bgra_bytes());
-            }
             Paint::Solid(c) => {
                 let c = c.as_bgra_bytes();
-                self.raster().stroke_round_with(&shape, width, |_, _| c);
+                self.raster()
+                    .stroke_round_smooth(&shape, width, Some(c), |_, _| c);
             }
             Paint::Linear(g) => {
                 let shade = g.shader(rect);
                 self.raster()
-                    .stroke_round_with(&shape, width, |x, y| shade(x, y).as_bgra_bytes());
+                    .stroke_round_smooth(&shape, width, None, |x, y| shade(x, y).as_bgra_bytes());
             }
         }
     }
 
     fn draw_line(&mut self, a: Point, b: Point, color: Color) {
-        // `as` saturates far-off endpoints; the raster clips before walking.
-        let (ax, ay) = (a.x as i32, a.y as i32);
-        let (bx, by) = (b.x as i32, b.y as i32);
-        self.raster().line(ax, ay, bx, by, color.as_bgra_bytes());
+        // The raster limits the walk to the clip, so far-off endpoints are cheap.
+        self.raster()
+            .line_smooth(a.x, a.y, b.x, b.y, color.as_bgra_bytes());
     }
 
     fn draw_text_run(&mut self, origin: Point, run: &TextRun, color: Color, fonts: &Fonts) {
@@ -174,27 +175,56 @@ impl Canvas for FramebufferCanvas<'_> {
     }
 
     fn draw_bitmap(&mut self, dest: Rect, bitmap: &Bitmap) {
-        let (bw, bh) = (bitmap.width(), bitmap.height());
         let Some(shape) = Self::shape(dest, Radii::ZERO) else {
             return;
         };
-        if bw == 0 || bh == 0 {
+        if bitmap.width() == 0 || bitmap.height() == 0 {
             return;
         }
-        let src = bitmap.pixels();
-        let (x0, y0, w, h) = (
-            shape.x as i64,
-            shape.y as i64,
-            shape.w as i64,
-            shape.h as i64,
-        );
-        // Nearest neighbour from the destination pixel's center.
+        let (x0, y0) = (i64::from(shape.x), i64::from(shape.y));
+        let (w, h) = (u64::from(shape.w), u64::from(shape.h));
         self.raster().fill_round_with(&shape, |x, y| {
-            let sx = ((x - x0) * i64::from(bw) / w).clamp(0, i64::from(bw) - 1) as usize;
-            let sy = ((y - y0) * i64::from(bh) / h).clamp(0, i64::from(bh) - 1) as usize;
-            let at = (sy * bw as usize + sx) * 4;
-            [src[at], src[at + 1], src[at + 2], src[at + 3]]
+            super::resample::sample(bitmap, w, h, (x - x0) as u64, (y - y0) as u64)
         });
+    }
+
+    fn draw_shadow(&mut self, rect: Rect, radii: Radii, shadow: &BoxShadow) {
+        let Some(shape) = Self::shape(rect, radii) else {
+            return;
+        };
+        if !shadow.is_visible() {
+            return;
+        }
+        let px = |v: f32| {
+            if v.is_finite() {
+                libm::roundf(v) as i32
+            } else {
+                0
+            }
+        };
+        let color = shadow.color.as_bgra_bytes();
+        let (offset_x, offset_y) = (px(shadow.offset_x), px(shadow.offset_y));
+        let spread = px(shadow.blur).max(0) as u32;
+        if spread == 0 {
+            let moved = RoundRect::new(
+                shape.x + offset_x,
+                shape.y + offset_y,
+                shape.w,
+                shape.h,
+                shape.radii,
+            );
+            self.raster()
+                .fill_round_smooth(&moved, Some(color), |_, _| color);
+            return;
+        }
+        let cast = raster::Shadow {
+            color,
+            opacity: color[3],
+            spread,
+            offset_x,
+            offset_y,
+        };
+        self.raster().drop_shadow(&[shape], &cast);
     }
 
     fn push_clip(&mut self, rect: Rect, radii: Radii) {

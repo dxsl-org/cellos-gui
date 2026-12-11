@@ -109,3 +109,11 @@ pub(crate) fn focusable_at(node: &dyn Node, pos: Point) -> Option<NodePath> {
     let mut path = Vec::new();
     walk(node, pos, &mut path).then_some(path)
 }
+
+/// The largest [`Node::paint_overflow`] in the tree below and including `node`.
+pub(crate) fn paint_overflow(node: &dyn Node) -> f32 {
+    (0..node.child_count())
+        .filter_map(|slot| node.child(slot))
+        .map(paint_overflow)
+        .fold(node.paint_overflow(), f32::max)
+}

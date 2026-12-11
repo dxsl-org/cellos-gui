@@ -5,7 +5,7 @@ use alloc::{string::String, vec, vec::Vec};
 
 use alloc::collections::BTreeMap;
 
-use crate::canvas::{Bitmap, Canvas, Color, Paint, Radii};
+use crate::canvas::{Bitmap, BoxShadow, Canvas, Color, Paint, Radii};
 use crate::font_context::FontContext;
 use crate::layout::{Constraints, Point, Rect, Size};
 use crate::node::Node;
@@ -71,6 +71,7 @@ impl Canvas for Recorder {
         self.ops.push(Op::Text(text, color));
     }
     fn draw_bitmap(&mut self, _dest: Rect, _bitmap: &Bitmap) {}
+    fn draw_shadow(&mut self, _rect: Rect, _radii: Radii, _shadow: &BoxShadow) {}
     fn push_opacity(&mut self, _alpha: f32) {}
     fn pop_opacity(&mut self) {}
     fn push_clip(&mut self, rect: Rect, _radii: Radii) {
@@ -116,6 +117,7 @@ pub(crate) fn paint_node(node: &mut dyn Node, theme: &dyn Theme) -> Recording {
             canvas,
             font: &mut font,
             theme,
+            cull_margin: 0.0,
         };
         node.paint(&mut cx);
     })

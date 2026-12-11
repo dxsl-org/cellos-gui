@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Decoration — background, rounded corners, border, opacity and clipping
-//! around any widget. In `.lipos` these are properties of every element.
+//! Decoration — background, rounded corners, border, drop shadow, opacity
+//! and clipping around any widget. In `.lipos` these are properties of every
+//! element.
 
 extern crate alloc;
 use alloc::{boxed::Box, vec::Vec};
@@ -15,6 +16,10 @@ use crate::render_ctx::RenderCtx;
 use crate::signal::SubscriptionHandle;
 use crate::value::Value;
 
+#[path = "decoration_shadow.rs"]
+mod shadow;
+use shadow::ShadowLook;
+
 /// How a decorated box looks. `None` colors come from the theme when
 /// `themed` (a [`Card`](super::Card)), else draw nothing.
 pub(crate) struct Look {
@@ -27,6 +32,7 @@ pub(crate) struct Look {
     pub themed: bool,
     pub enabled: Value<bool>,
     pub focusable: Value<bool>,
+    pub shadow: ShadowLook,
 }
 
 impl Look {
@@ -41,11 +47,13 @@ impl Look {
             themed: false,
             enabled: Value::constant(true),
             focusable: Value::constant(true),
+            shadow: ShadowLook::none(),
         }
     }
 
-    /// Paint the box at `b` around `content`: background, content (clipped
-    /// to the rounded box when `clip`), border, all in one opacity group.
+    /// Paint the box at `b` around `content`: shadow, background, content
+    /// (clipped to the rounded box when `clip`), border, all in one opacity
+    /// group.
     pub(crate) fn paint(
         &self,
         b: Rect,
@@ -63,6 +71,7 @@ impl Look {
             cx.canvas.push_opacity(alpha);
         }
         let radii = Radii::all(*self.radius.get());
+        self.shadow.paint(b, radii, cx);
         let background = match &self.background {
             Some(paint) => Some(paint.get().clone()),
             None if self.themed => Some(Paint::Solid(cx.theme.surface())),
@@ -93,11 +102,13 @@ impl Look {
         }
     }
 
-    /// Repaint `bounds` when any part of the look changes.
+    /// Repaint `bounds` (and what its shadow covers) when any part of the look
+    /// changes.
     pub(crate) fn watch(&self, bounds: Rect, region: &DirtyRegion) -> Vec<SubscriptionHandle> {
+        let area = self.shadow.area(bounds);
         let mark = || {
             let region = region.clone();
-            move || region.borrow_mut().mark(bounds)
+            move || region.borrow_mut().mark(area)
         };
         let mut handles = alloc::vec![
             self.radius.subscribe(mark()),
@@ -111,6 +122,7 @@ impl Look {
         if let Some(c) = &self.border_color {
             handles.push(c.subscribe(mark()));
         }
+        handles.extend(self.shadow.watch(area, region));
         // Enabling and focusability change what takes focus: a layout rebuilds it.
         for flag in [&self.enabled, &self.focusable] {
             let region = region.clone();
@@ -196,6 +208,32 @@ impl Decoration {
         self
     }
 
+    /// Color of a drop shadow under the box (its alpha is the shadow's
+    /// opacity at the edge); without it there is no shadow.
+    pub fn drop_shadow_color(mut self, color: impl Into<Value<Color>>) -> Self {
+        self.look.shadow.color = Some(color.into());
+        self
+    }
+
+    /// How far the drop shadow fades out, in pixels (0: a hard edge; at most
+    /// [`BoxShadow::MAX_BLUR`](crate::render::BoxShadow::MAX_BLUR)).
+    pub fn drop_shadow_blur(mut self, blur: impl Into<Value<f32>>) -> Self {
+        self.look.shadow.blur = blur.into();
+        self
+    }
+
+    /// Horizontal shift of the drop shadow, in pixels (positive: right).
+    pub fn drop_shadow_offset_x(mut self, x: impl Into<Value<f32>>) -> Self {
+        self.look.shadow.offset_x = x.into();
+        self
+    }
+
+    /// Vertical shift of the drop shadow, in pixels (positive: down).
+    pub fn drop_shadow_offset_y(mut self, y: impl Into<Value<f32>>) -> Self {
+        self.look.shadow.offset_y = y.into();
+        self
+    }
+
     /// `false`: the child is drawn greyed (half opacity), gets no input and
     /// cannot take the focus.
     pub fn enabled(mut self, enabled: impl Into<Value<bool>>) -> Self {
@@ -254,6 +292,10 @@ impl Node for Decoration {
         self.bounds_cache.get()
     }
 
+    fn paint_overflow(&self) -> f32 {
+        self.look.shadow.overflow()
+    }
+
     fn paint(&self, cx: &mut RenderCtx<'_>) {
         let child = &self.child;
         self.look
@@ -288,3 +330,7 @@ impl Node for Decoration {
 #[cfg(test)]
 #[path = "decoration_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "decoration_shadow_tests.rs"]
+mod shadow_tests;

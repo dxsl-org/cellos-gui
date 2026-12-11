@@ -174,7 +174,7 @@ impl<'a> Canvas<'a> {
     }
 
     /// Shape rows that intersect the clip, as row indices relative to `shape.y`.
-    fn rows(&self, shape: &RoundRect) -> core::ops::Range<u32> {
+    pub(super) fn rows(&self, shape: &RoundRect) -> core::ops::Range<u32> {
         let top = i64::from(shape.y);
         let first = (self.y0 - top).clamp(0, i64::from(shape.h));
         let last = (self.y1 - top).clamp(first, i64::from(shape.h));

@@ -31,7 +31,7 @@ pub struct Shadow {
 }
 
 /// Largest [`Shadow::spread`] that is honored.
-pub const MAX_SPREAD: u32 = 32;
+pub const MAX_SPREAD: u32 = 96;
 /// Callers cast one window (tab + body) at a time; a fixed bound keeps the
 /// per-row interior spans on the stack.
 const MAX_CASTERS: usize = 4;

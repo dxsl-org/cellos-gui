@@ -1,7 +1,7 @@
 // Box properties of every element (spec §6.5): background (a color or a
-// gradient), rounded corners, borders, opacity and clipping. The generated
-// Rust is snapshotted, compiled in lipos-eject-tests and run against a
-// hand-written Rust twin.
+// gradient), rounded corners, borders, drop shadows, opacity and clipping.
+// The generated Rust is snapshotted, compiled in lipos-eject-tests and run
+// against a hand-written Rust twin.
 component Visuals {
     pub property <float> fade: 0.5;
     property <brush> sky: linear_gradient(180, #3a7bd5, #00d2ff);
@@ -10,7 +10,15 @@ component Visuals {
         padding: 8px;
         gap: 6px;
 
-        Text { text: "plain"; background: #ffeeaa; border_radius: 4px; }
+        Text {
+            text: "plain";
+            background: #ffeeaa;
+            border_radius: 4px;
+            drop_shadow_color: #00000060;
+            drop_shadow_blur: 6px;
+            drop_shadow_offset_x: 1px;
+            drop_shadow_offset_y: 2px;
+        }
         Text {
             text: "faded";
             background: sky;

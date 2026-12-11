@@ -29,6 +29,9 @@ pub struct RenderCtx<'a> {
     /// Active design token set. Widgets read colors and spacing from here
     /// rather than hardcoding values.
     pub theme: &'a dyn Theme,
+    /// How far past its bounds any node of the tree paints (drop shadows):
+    /// [`paint_children`](crate::node::paint_children) culls with it.
+    pub(crate) cull_margin: f32,
 }
 
 impl<'a> RenderCtx<'a> {
@@ -70,6 +73,7 @@ impl<'a> RenderCtx<'a> {
             canvas: self.canvas,
             font: self.font,
             theme: self.theme,
+            cull_margin: self.cull_margin,
         }
     }
 }

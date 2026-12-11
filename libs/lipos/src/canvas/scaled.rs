@@ -4,7 +4,7 @@
 
 extern crate alloc;
 
-use super::{Bitmap, Canvas, Color, Paint, Radii};
+use super::{Bitmap, BoxShadow, Canvas, Color, Paint, Radii};
 use crate::layout::{Point, Rect};
 use crate::text::{Fonts, TextRun};
 
@@ -117,6 +117,18 @@ impl Canvas for ScaledCanvas<'_> {
     fn draw_bitmap(&mut self, dest: Rect, bitmap: &Bitmap) {
         let r = self.rect(dest);
         self.inner.draw_bitmap(r, bitmap);
+    }
+
+    fn draw_shadow(&mut self, rect: Rect, radii: Radii, shadow: &BoxShadow) {
+        let s = shadow.clamped();
+        let scaled = BoxShadow {
+            color: s.color,
+            blur: self.len(s.blur),
+            offset_x: self.len(s.offset_x),
+            offset_y: self.len(s.offset_y),
+        };
+        let (r, radii) = (self.rect(rect), self.radii(radii));
+        self.inner.draw_shadow(r, radii, &scaled);
     }
 
     fn push_clip(&mut self, rect: Rect, radii: Radii) {

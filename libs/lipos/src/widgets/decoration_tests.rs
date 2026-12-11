@@ -94,10 +94,13 @@ fn clip_keeps_the_child_inside_nested_rounded_boxes() {
             .border_radius(12.0),
         SIZE,
     );
-    assert_eq!(
-        frame, reference,
-        "the outer, larger radius wins at every corner"
-    );
+    // Clipping blends the arc as filling does, up to rounding.
+    for (i, (a, b)) in frame.iter().zip(&reference).enumerate() {
+        assert!(
+            a.abs_diff(*b) <= 1,
+            "the outer, larger radius wins at every corner (byte {i}: {a} vs {b})"
+        );
+    }
     let unclipped = render(
         Decoration::new(filled(60.0, 40.0)).border_radius(12.0),
         SIZE,

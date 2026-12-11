@@ -112,6 +112,8 @@ pub struct App {
     dirty_region: DirtyRegion,
     dirty_handles: Vec<SubscriptionHandle>,
     layout_dirty: bool,
+    /// How far past its bounds any node paints, from the last layout.
+    cull_margin: f32,
     /// App-chosen design tokens; `None` follows the system theme.
     /// Widgets read colors/spacing from `cx.theme`.
     theme: Option<Box<dyn Theme>>,
@@ -172,6 +174,7 @@ impl App {
             dirty_region,
             dirty_handles: Vec::new(),
             layout_dirty: true,
+            cull_margin: 0.0,
             theme: None,
             theme_serial: crate::theme::system_serial(),
             palette: Default::default(),
@@ -508,6 +511,7 @@ impl App {
             self.refresh_focus();
             self.resubscribe();
             self.dirty_region.borrow_mut().take_layout_in_place();
+            self.cull_margin = self.overflow();
             self.dirty_region.borrow_mut().mark_all(w, h);
         } else if self.dirty_region.borrow_mut().take_layout_in_place() {
             // ── Path A': nodes moved content inside themselves (scrolling) ──
@@ -551,6 +555,7 @@ impl App {
         let overlays = &self.overlays;
         let toast_entries = &self.toast_entries;
         let scale = self.scale;
+        let cull_margin = self.cull_margin;
 
         // Damage is logical; the renderer presents physical pixels.
         let physical = damage.map(|d| app_scale::physical_rect(d, scale));
@@ -571,6 +576,7 @@ impl App {
                 canvas,
                 font: font_ctx,
                 theme,
+                cull_margin,
             };
             root.paint(&mut cx);
 
@@ -681,6 +687,18 @@ impl App {
         for rect in [old, self.focus.current_bounds()].into_iter().flatten() {
             dirty.mark(rect);
         }
+    }
+
+    /// The largest distance any node of the root, the overlays or the toasts
+    /// paints past its bounds.
+    fn overflow(&self) -> f32 {
+        let overlays = self.overlays.iter().map(|e| &*e.widget);
+        let toasts = self.toast_entries.iter().map(|e| &e.widget as &dyn Node);
+        core::iter::once(&*self.root)
+            .chain(overlays)
+            .chain(toasts)
+            .map(crate::tree::paint_overflow)
+            .fold(0.0, f32::max)
     }
 
     /// Re-measure text whose signal changed; lay out only if a size changed.

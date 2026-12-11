@@ -28,7 +28,11 @@ mod __lipos_Visuals {
             let __lipos_root = ui::column![
                 ui::Decoration::new(ui::Text::new("plain"))
                     .background(Paint::from(Color::rgb(255, 238, 170)))
-                    .border_radius(4.0),
+                    .border_radius(4.0)
+                    .drop_shadow_color(Color::rgba(0, 0, 0, 96))
+                    .drop_shadow_blur(6.0)
+                    .drop_shadow_offset_x(1.0)
+                    .drop_shadow_offset_y(2.0),
                 ui::Decoration::new(ui::Text::new("faded"))
                     .background(&sky)
                     .border_radius(8.0)

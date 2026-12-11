@@ -28,7 +28,11 @@ pub(crate) fn app() -> (impl IntoNode, Signal<f32>) {
     let root = lipos::column![
         Decoration::new(Text::new("plain"))
             .background(Color::rgb(255, 238, 170))
-            .border_radius(4.0),
+            .border_radius(4.0)
+            .drop_shadow_color(Color::rgba(0, 0, 0, 0x60))
+            .drop_shadow_blur(6.0)
+            .drop_shadow_offset_x(1.0)
+            .drop_shadow_offset_y(2.0),
         Decoration::new(Text::new("faded"))
             .background(&sky)
             .border_radius(8.0)

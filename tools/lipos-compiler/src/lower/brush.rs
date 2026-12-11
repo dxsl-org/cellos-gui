@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Brushes: `linear_gradient(angle, colors…)` and the properties every element
-//! takes for its box (background, corners, border, opacity, clip), which wrap
-//! the element in `ui::Decoration`.
+//! takes for its box (background, corners, border, drop shadow, opacity,
+//! clip), which wrap the element in `ui::Decoration`.
 
 use super::expr::{Lowered, Mode};
 use super::ty::Ty;
@@ -17,6 +17,10 @@ pub(crate) const DECORATION: &[PropSpec] = &[
     deco("border_color", Kind::Color),
     deco("opacity", Kind::Float),
     deco("clip", Kind::Bool),
+    deco("drop_shadow_color", Kind::Color),
+    deco("drop_shadow_blur", Kind::Float),
+    deco("drop_shadow_offset_x", Kind::Float),
+    deco("drop_shadow_offset_y", Kind::Float),
     deco("enabled", Kind::Bool),
     deco("focusable", Kind::Bool),
     PropSpec {
