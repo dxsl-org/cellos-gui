@@ -35,12 +35,17 @@ const THUMB_MIN_H: f32 = 24.0;
 const THUMB_ALPHA: u8 = 140;
 
 /// Vertical scroll container: lays `child` out at unbounded height, clips it to its bounds and draws a scrollbar.
+/// With [`horizontal`](Self::horizontal) it also scrolls sideways (unbounded width, a bar at the bottom).
 pub struct ScrollArea {
     child: Box<dyn Node>,
     /// Current vertical scroll offset in pixels (top of visible window).
     scroll_y: Cell<f32>,
+    /// Current horizontal scroll offset, when it scrolls sideways.
+    scroll_x: Cell<f32>,
+    horizontal: bool,
     /// Full unclipped height of the child content.
     content_height: Cell<f32>,
+    content_width: Cell<f32>,
     bounds_cache: Cell<Rect>,
     /// Constraints of the last layout, reused by an in-place layout.
     last: Cell<Option<Constraints>>,
@@ -54,29 +59,52 @@ impl ScrollArea {
         Self {
             child: child.into_node(),
             scroll_y: Cell::new(0.0),
+            scroll_x: Cell::new(0.0),
+            horizontal: false,
             content_height: Cell::new(0.0),
+            content_width: Cell::new(0.0),
             bounds_cache: Cell::new(Rect::ZERO),
             last: Cell::new(None),
             scrolled: Cell::new(false),
         }
     }
 
+    /// Scroll sideways too: the content gets an unbounded width, the wheel's
+    /// sideways turn (`delta_x`) moves it, and a bar shows at the bottom.
+    pub fn horizontal(mut self) -> Self {
+        self.horizontal = true;
+        self
+    }
+
     /// The content's width limit and unbounded height.
-    fn content_max(constraints: Constraints) -> Size {
-        Size::new((constraints.max.w - SCROLLBAR_W).max(0.0), UNBOUNDED)
+    fn content_max(&self, constraints: Constraints) -> Size {
+        let w = if self.horizontal {
+            UNBOUNDED
+        } else {
+            (constraints.max.w - SCROLLBAR_W).max(0.0)
+        };
+        Size::new(w, UNBOUNDED)
     }
 
     /// The viewport size for content of `content` size.
-    fn viewport(constraints: Constraints, content: Size) -> Size {
+    fn viewport(&self, constraints: Constraints, content: Size) -> Size {
+        let bar = if self.horizontal { SCROLLBAR_W } else { 0.0 };
         constraints.constrain(Size {
             w: constraints.fill_w(content.w + SCROLLBAR_W),
-            h: constraints.fill_h(content.h),
+            h: constraints.fill_h(content.h + bar),
         })
     }
 
     fn layout_content(&mut self, origin: Point, max: Size, cx: &mut LayoutCx<'_>) -> Size {
-        let at = Point::new(origin.x, origin.y - self.scroll_y.get());
+        let at = Point::new(
+            origin.x - self.scroll_x.get(),
+            origin.y - self.scroll_y.get(),
+        );
         self.child.layout(Constraints::new(at, max), cx)
+    }
+
+    fn max_scroll_x(&self) -> f32 {
+        (self.content_width.get() - (self.bounds_cache.get().w - SCROLLBAR_W)).max(0.0)
     }
 
     /// Maximum scroll offset — zero when content fits in the viewport.
@@ -89,28 +117,32 @@ impl Node for ScrollArea {
     fn layout(&mut self, constraints: Constraints, cx: &mut LayoutCx<'_>) -> Size {
         self.last.set(Some(constraints));
         self.scrolled.set(false);
-        let max = Self::content_max(constraints);
+        let max = self.content_max(constraints);
         let mut content = self.layout_content(constraints.origin, max, cx);
-        let size = Self::viewport(constraints, content);
+        let size = self.viewport(constraints, content);
         self.bounds_cache
             .set(Rect::from_origin_size(constraints.origin, size));
         self.content_height.set(content.h);
+        self.content_width.set(content.w);
         let clamped = self.scroll_y.get().clamp(0.0, self.max_scroll());
-        if clamped != self.scroll_y.get() {
+        let clamped_x = self.scroll_x.get().clamp(0.0, self.max_scroll_x());
+        if clamped != self.scroll_y.get() || clamped_x != self.scroll_x.get() {
             // The content shrank under the offset: show its end instead.
             self.scroll_y.set(clamped);
+            self.scroll_x.set(clamped_x);
             content = self.layout_content(constraints.origin, max, cx);
             self.content_height.set(content.h);
+            self.content_width.set(content.w);
         }
         size
     }
 
     fn measure(&mut self, constraints: Constraints, cx: &mut LayoutCx<'_>) -> Size {
         let content = self.child.measure(
-            Constraints::new(constraints.origin, Self::content_max(constraints)),
+            Constraints::new(constraints.origin, self.content_max(constraints)),
             cx,
         );
-        Self::viewport(constraints, content)
+        self.viewport(constraints, content)
     }
 
     fn layout_in_place(&mut self, cx: &mut LayoutCx<'_>) -> bool {
@@ -164,18 +196,37 @@ impl Node for ScrollArea {
             let thumb_color = cx.theme.text_secondary().with_alpha(THUMB_ALPHA);
             cx.canvas.fill_rect(thumb, thumb_color);
         }
+        let content_w = self.content_width.get();
+        if self.horizontal && content_w > b.w - SCROLLBAR_W {
+            let room = (b.w - SCROLLBAR_W).max(1.0);
+            let thumb_w = (room * room / content_w).max(THUMB_MIN_H).min(room);
+            let x = b.x + self.scroll_x.get() / (content_w - room).max(1.0) * (room - thumb_w);
+            let thumb = Rect::new(x, b.y + b.h - SCROLLBAR_W + 1.0, thumb_w, SCROLLBAR_W - 2.0);
+            cx.canvas
+                .fill_rect(thumb, cx.theme.text_secondary().with_alpha(THUMB_ALPHA));
+        }
     }
 
     fn event(&mut self, event: &Event, cx: &EventCx<'_>) -> bool {
         let b = self.bounds_cache.get();
 
         match event {
-            Event::Scroll { pos, delta_y, .. } if b.contains(*pos) => {
+            Event::Scroll {
+                pos,
+                delta_x,
+                delta_y,
+            } if b.contains(*pos) => {
                 // delta_y: negative = scroll down (conventional mouse wheel direction)
                 let new_y =
                     (self.scroll_y.get() - delta_y * SCROLL_SPEED).clamp(0.0, self.max_scroll());
-                if new_y != self.scroll_y.get() {
+                let new_x = if self.horizontal {
+                    (self.scroll_x.get() - delta_x * SCROLL_SPEED).clamp(0.0, self.max_scroll_x())
+                } else {
+                    0.0
+                };
+                if new_y != self.scroll_y.get() || new_x != self.scroll_x.get() {
                     self.scroll_y.set(new_y);
+                    self.scroll_x.set(new_x);
                     self.scrolled.set(true);
                     cx.relayout_in_place();
                     cx.repaint(b);
@@ -252,5 +303,41 @@ mod tests {
                 ]
             );
         }
+    }
+
+    #[test]
+    fn a_horizontal_area_scrolls_sideways_with_the_wheel() {
+        use crate::event::{Event, MouseButton};
+        use crate::layout::Point;
+        use crate::prelude::*;
+        use crate::testing::Harness;
+        let taps = alloc::rc::Rc::new(core::cell::Cell::new(0));
+        let t = taps.clone();
+        let wide = crate::row![
+            Space::new(300.0, 40.0),
+            TouchArea::new(Space::new(50.0, 40.0)).on_tapped(move || t.set(t.get() + 1)),
+        ]
+        .gap(0.0);
+        let mut h = Harness::new(ScrollArea::new(wide).horizontal(), (200, 100));
+        h.frame();
+        h.click(20.0, 20.0);
+        assert_eq!(taps.get(), 0);
+        h.send(&[Event::Scroll {
+            pos: Point::new(20.0, 20.0),
+            delta_x: -5.0,
+            delta_y: 0.0,
+        }]);
+        h.frame();
+        h.send(&[
+            Event::MousePress {
+                pos: Point::new(170.0, 20.0),
+                button: MouseButton::Left,
+            },
+            Event::MouseRelease {
+                pos: Point::new(170.0, 20.0),
+                button: MouseButton::Left,
+            },
+        ]);
+        assert_eq!(taps.get(), 1, "the right end came into view");
     }
 }

@@ -239,8 +239,8 @@ pub(super) fn closure_params(args: Args, params: &[Ty], names: &[String]) -> (St
                 .collect();
             (names.join(", "), prelude)
         }
-        (Args::Index, [index]) => (
-            index.clone(),
+        (Args::Index, [index, ..]) => (
+            names.join(", "),
             vec![format!("let {index} = {index} as i32;")],
         ),
         (Args::Point, [x, y]) => (

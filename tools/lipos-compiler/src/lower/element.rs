@@ -147,7 +147,7 @@ impl Lower<'_> {
         }
     }
 
-    fn element(&mut self, el: &Element, in_flex: bool) -> Item {
+    pub(super) fn element(&mut self, el: &Element, in_flex: bool) -> Item {
         if super::menus::MENU_PARTS.contains(&el.name.text.as_str()) {
             self.stray_menu_part(el);
             return Item {
@@ -297,6 +297,37 @@ impl Lower<'_> {
             }
             Children::ContextMenu => call(widget.builder, &self.context_menu(el)),
             Children::Menus => call(widget.builder, &[self.menu_bar(el)]),
+            Children::Grid => {
+                let cells = self.grid_cells(el);
+                calls.splice(0..0, cells);
+                call(widget.builder, &args)
+            }
+            Children::Layers => {
+                let layers: Vec<String> = el
+                    .children
+                    .iter()
+                    .map(|n| call(".child", &[self.single(core::slice::from_ref(n))]))
+                    .collect();
+                calls.splice(0..0, layers);
+                call(widget.builder, &args)
+            }
+            Children::Table => {
+                let columns = self.table_columns(el);
+                calls.splice(0..0, columns);
+                call(widget.builder, &args)
+            }
+            Children::Two => {
+                if el.children.len() != 2 {
+                    self.error(el.name.span.clone(), format!("{name} holds two children"));
+                }
+                let panes: Vec<String> = el
+                    .children
+                    .iter()
+                    .take(2)
+                    .map(|n| self.single(core::slice::from_ref(n)))
+                    .collect();
+                call(widget.builder, &[panes, args].concat())
+            }
         };
         let code = chain(base, &calls);
         Item {

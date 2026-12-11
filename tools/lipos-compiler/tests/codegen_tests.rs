@@ -138,6 +138,8 @@ fn fixtures_match_their_snapshots() {
         "pointer",
         "controls",
         "menus",
+        "layout",
+        "data",
     ] {
         let rust = gen(&std::fs::read_to_string(fixture(name)).unwrap());
         let snap = dir.join(format!("snapshots/{name}.rs"));

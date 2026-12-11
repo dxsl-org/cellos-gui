@@ -127,6 +127,7 @@ impl Lower<'_> {
             }
             Slot::Function => self.rust_item(value, false),
             Slot::RustValue => self.rust_item(value, true),
+            Slot::Rows => self.table_rows(value),
             // The element emits these: they are not one argument.
             Slot::Flag | Slot::Redraw => {
                 unreachable!("flags and redraw are emitted by the element")

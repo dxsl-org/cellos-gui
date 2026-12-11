@@ -1,0 +1,50 @@
+// Data views: a table of struct rows with a sort the app does, a combo box
+// that filters as it is typed in, and a sideways-scrolling area.
+struct Person {
+    name: string,
+    age: int,
+}
+
+component Data {
+    pub property <[Person]> people: [
+        Person { name: "Ann", age: 41 },
+        Person { name: "Bo", age: 29 },
+        Person { name: "Cy", age: 35 },
+    ];
+    pub property <int> current: -1;
+    pub property <string> opened;
+    pub property <string> country: "Pháp";
+    pub property <string> picked;
+
+    Column {
+        gap: 8px;
+        TableView {
+            rows: people;
+            current_row @= current;
+            width: 280px;
+            height: 120px;
+            sort_requested(column, ascending) => {
+                if column == 1 {
+                    people.insert(0, Person { name: "Di", age: 50 });
+                }
+            }
+            row_activated(index) => { opened = people[index].name; }
+            TableColumn { title: "Name"; field: name; width: 150px; }
+            TableColumn { title: "Age"; field: age; }
+        }
+        ComboBox {
+            selected @= country;
+            items: ["Việt Nam", "Nhật Bản", "Pháp"];
+            allow_custom: true;
+            width: 180px;
+            selected(value) => { picked = value; }
+        }
+        ScrollArea {
+            horizontal: true;
+            Row {
+                Space { width: 400px; height: 20px; background: #dfe6ee; }
+                Text { text: "end"; }
+            }
+        }
+    }
+}

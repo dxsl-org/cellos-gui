@@ -1,0 +1,39 @@
+// Layouts: a form grid with a stretching column and spans, a stack with an
+// aligned badge, a titled group and a splitter.
+component Layout {
+    pub property <string> name: "Ann";
+    pub property <float> split: 0.4;
+    pub property <int> saves;
+
+    Splitter {
+        ratio @= split;
+        Column {
+            gap: 8px;
+            GroupBox {
+                title: "Profile";
+                Grid {
+                    gap: 6px;
+                    stretch_column: 1;
+                    width: fill;
+                    Row { Text { text: "Name"; } TextEdit { text @= name; } }
+                    Row { Text { text: "Notes"; rowspan: 2; } Text { text: "one"; } }
+                    Row { Text { text: "two"; } }
+                    Row { Button { text: "Save"; colspan: 2; clicked => { saves += 1; } } }
+                }
+            }
+            Stack {
+                Space { width: 60px; height: 40px; background: #dfe6ee; }
+                Align {
+                    horizontal: end;
+                    vertical: start;
+                    Text { text: "\{saves}"; }
+                }
+            }
+        }
+        Splitter {
+            vertical: true;
+            Text { text: "Top"; }
+            Text { text: "Bottom"; }
+        }
+    }
+}

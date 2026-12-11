@@ -5,7 +5,9 @@
 
 mod components_twin;
 mod controls_twin;
+mod data_twin;
 mod input_twin;
+mod layout_twin;
 mod menus_twin;
 mod motion_twin;
 mod pointer_twin;
@@ -34,6 +36,8 @@ enum Step {
     RightClick(f32, f32),
     /// The wheel turned at a point, in lines (positive scrolls up).
     Wheel(f32, f32, f32),
+    /// A left-button drag from one point to another.
+    Drag((f32, f32), (f32, f32)),
 }
 
 /// Clicks a grid over the window, row by row, then types into whatever took
@@ -79,6 +83,22 @@ fn assert_twins<S: PartialEq + core::fmt::Debug>(
                 Step::Move(x, y) => ui.send(&[Event::MouseMove {
                     pos: Point::new(x, y),
                 }]),
+                Step::Drag((x0, y0), (x1, y1)) => {
+                    let button = MouseButton::Left;
+                    ui.send(&[
+                        Event::MousePress {
+                            pos: Point::new(x0, y0),
+                            button,
+                        },
+                        Event::MouseMove {
+                            pos: Point::new(x1, y1),
+                        },
+                        Event::MouseRelease {
+                            pos: Point::new(x1, y1),
+                            button,
+                        },
+                    ]);
+                }
                 Step::Wheel(x, y, delta_y) => ui.send(&[Event::Scroll {
                     pos: Point::new(x, y),
                     delta_x: 0.0,

@@ -55,11 +55,12 @@ set by the method of the same name.
 
 ## What is in it
 
-- Layout: `Column`, `Row`, `FlexRow`/`FlexColumn` (grow, wrap, justify, align), `ScrollArea`.
+- Layout: `Column`, `Row`, `FlexRow`/`FlexColumn` (grow, wrap, justify, align), `Grid` (spans),
+  `Stack` + `Align`, `GroupBox`, `Splitter`, `ScrollArea` (both ways).
 - Widgets: `Text` (weights, italics, wrap, elide, alignment, font fallback), `Button`, `TextEdit`
   (single and multi line, selection, undo, clipboard, IME), `Checkbox`, `Switch`, `RadioGroup`, `SpinBox`,
   `Slider` (range, step, vertical), `ProgressBar`, `Spinner`,
-  `Dropdown`, virtualised `ListView`, `TabWidget`, `Card`, `Image`, `Drawing`, `RichText`, `Markdown`,
+  `Dropdown`, filtering `ComboBox`, virtualised `ListView` and `TableView`, `TabWidget`, `Card`, `Image`, `Drawing`, `RichText`, `Markdown`,
   charts, dialogs and toasts.
 - Box properties on any widget (`Decoration`): background colour or linear gradient, rounded corners,
   border, opacity, clip, padding, `enabled`, `focusable`.

@@ -286,6 +286,51 @@ pub(crate) const WIDGETS: &[Widget] = &[
         Children::None,
     ),
     widget(
+        "Grid",
+        "ui::Grid::new",
+        &[
+            GAP,
+            method("stretch_column", Slot::Fixed(Kind::Count), "stretch_column"),
+            WIDTH,
+        ],
+        &[],
+        Children::Grid,
+    ),
+    widget(
+        "Stack",
+        "ui::Stack::new",
+        &[WIDTH, HEIGHT],
+        &[],
+        Children::Layers,
+    ),
+    widget(
+        "Align",
+        "ui::Align::new",
+        &[
+            method("horizontal", Slot::Enum("AlignItems", ALIGN), "horizontal"),
+            method("vertical", Slot::Enum("AlignItems", ALIGN), "vertical"),
+        ],
+        &[],
+        Children::One,
+    ),
+    widget(
+        "GroupBox",
+        "ui::GroupBox::new",
+        &[arg("title", Slot::Value(Kind::Str), None)],
+        &[],
+        Children::One,
+    ),
+    widget(
+        "Splitter",
+        "ui::Splitter::new",
+        &[
+            method("ratio", Slot::Bound(Kind::Float), "ratio"),
+            method("vertical", Slot::Flag, "vertical"),
+        ],
+        &[],
+        Children::Two,
+    ),
+    widget(
         "TextEdit",
         "ui::TextEdit::new",
         &[
@@ -339,7 +384,58 @@ pub(crate) const WIDGETS: &[Widget] = &[
         &[],
         Children::None,
     ),
-    widget("ScrollArea", "ui::ScrollArea::new", &[], &[], Children::One),
+    widget(
+        "ComboBox",
+        "ui::ComboBox::new",
+        &[
+            arg(
+                "selected",
+                Slot::Signal(Kind::Str),
+                Some("Signal::new(String::new())"),
+            ),
+            arg(
+                "items",
+                Slot::Value(Kind::StrList),
+                Some("Vec::<String>::new()"),
+            ),
+            method("allow_custom", Slot::Flag, "allow_custom"),
+            WIDTH,
+        ],
+        &[on("selected", "on_selected", &[Kind::Str], Args::Direct)],
+        Children::None,
+    ),
+    widget(
+        "TableView",
+        "ui::TableView::new",
+        &[
+            arg("rows", Slot::Rows, None),
+            method("current_row", Slot::Bound(Kind::Int), "current_row"),
+            WIDTH,
+            HEIGHT,
+        ],
+        &[
+            on(
+                "sort_requested",
+                "on_sort_requested",
+                &[Kind::Int, Kind::Bool],
+                Args::Index,
+            ),
+            on(
+                "row_activated",
+                "on_row_activated",
+                &[Kind::Int],
+                Args::Index,
+            ),
+        ],
+        Children::Table,
+    ),
+    widget(
+        "ScrollArea",
+        "ui::ScrollArea::new",
+        &[method("horizontal", Slot::Flag, "horizontal")],
+        &[],
+        Children::One,
+    ),
     widget(
         "Timer",
         "ui::Timer::new",
@@ -563,6 +659,8 @@ mod tests {
             include_str!("../../tests/fixtures/pointer.lipos"),
             include_str!("../../tests/fixtures/controls.lipos"),
             include_str!("../../tests/fixtures/menus.lipos"),
+            include_str!("../../tests/fixtures/layout.lipos"),
+            include_str!("../../tests/fixtures/data.lipos"),
         ]
         .concat();
         let has = |needle: String| fixture.contains(&needle);
