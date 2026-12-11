@@ -471,6 +471,7 @@ dependencies = [
 name = "lipos"
 version = "0.3.0"
 dependencies = [
+ "libm",
  "lipos-fonts",
  "lipos-macros",
  "lipos-raster",

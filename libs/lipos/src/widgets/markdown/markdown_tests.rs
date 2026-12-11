@@ -2,6 +2,7 @@
 //! Markdown: ported v1 parser tests, per-block relayout, culling and bounds.
 
 extern crate alloc;
+use crate::canvas::Radii;
 use alloc::{format, rc::Rc, string::String, vec::Vec};
 use core::cell::RefCell;
 
@@ -129,7 +130,7 @@ fn paint_skips_blocks_outside_the_clip() {
     lay(&mut view, 400.0);
     let mut font = FontContext::default();
     let buf = record(|canvas| {
-        canvas.clip_push(Rect::new(0.0, 0.0, 400.0, 60.0));
+        canvas.push_clip(Rect::new(0.0, 0.0, 400.0, 60.0), Radii::ZERO);
         view.paint(&mut RenderCtx {
             canvas,
             font: &mut font,
@@ -201,7 +202,7 @@ fn a_long_code_block_paints_only_visible_lines() {
     lay(&mut view, 400.0);
     let mut font = FontContext::default();
     let buf = record(|canvas| {
-        canvas.clip_push(Rect::new(0.0, 0.0, 400.0, 60.0));
+        canvas.push_clip(Rect::new(0.0, 0.0, 400.0, 60.0), Radii::ZERO);
         view.paint(&mut RenderCtx {
             canvas,
             font: &mut font,

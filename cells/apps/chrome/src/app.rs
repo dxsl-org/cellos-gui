@@ -3,7 +3,7 @@
 use display_proto::{PixelFormat, Rect};
 use lipos::theme;
 use lipos_cellos::window_lifecycle::{ClosePolicy, WindowEvent, WindowLifecycle};
-use lipos_text::typography::{FontFace, TextFonts};
+use lipos_text::fonts::{FontId, Fonts};
 use ostd::display::ViSurface;
 use wire::vmm_session::VmmEvent;
 
@@ -29,21 +29,17 @@ fn clear(surface: &mut ViSurface) {
 }
 
 /// What the window shows when no guest frame is on screen.
-fn paint_status(surface: &mut ViSurface, fonts: &mut TextFonts, text: &str) {
+fn paint_status(surface: &mut ViSurface, fonts: &mut Fonts, text: &str) {
     clear(surface);
     let palette = theme::system();
     let (width, height, stride) = (surface.width(), surface.height(), surface.stride());
     let fg = palette.text_secondary();
-    fonts.draw_text(
+    let run = fonts.shape(text, FontId::UI, 14.0);
+    fonts.draw_run(
         surface.pixels_mut(),
-        width,
-        height,
-        stride,
-        24.0,
-        (height / 2) as f32 - 8.0,
-        text,
-        FontFace::UiRegular,
-        14.0,
+        (width, height, stride),
+        (24.0, (height / 2) as f32 - 8.0),
+        &run,
         [fg.b(), fg.g(), fg.r(), fg.a()],
         (0, 0, width as i32, height as i32),
     );
@@ -76,7 +72,7 @@ pub fn cell_main() {
         (screen_w.saturating_sub(width) / 2) as i32,
         (screen_h.saturating_sub(height) / 2) as i32,
     );
-    let mut fonts = TextFonts::new();
+    let mut fonts = Fonts::new();
     paint_status(&mut surface, &mut fonts, STARTING);
 
     let guest = match Guest::start(width, height) {

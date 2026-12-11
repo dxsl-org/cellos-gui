@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: MPL-2.0
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+use super::*;
+
+fn shown(text: &str, layout: &TextLayout) -> Vec<String> {
+    layout
+        .lines
+        .iter()
+        .map(|l| String::from(text[l.range.clone()].trim_end()))
+        .collect()
+}
+
+fn options(max_width: f32) -> LayoutOptions {
+    LayoutOptions {
+        max_width,
+        ..LayoutOptions::new(FontId::UI, 16.0)
+    }
+}
+
+#[test]
+fn newlines_always_break_and_nothing_else_does_by_default() {
+    let fonts = Fonts::new();
+    let text = "one two\nthree";
+    let layout = fonts.layout(text, &options(10.0));
+    assert_eq!(shown(text, &layout), ["one two", "three"]);
+    assert_eq!(layout.height, layout.line_height * 2.0);
+    assert_eq!(layout.width, fonts.measure("one two", FontId::UI, 16.0));
+}
+
+#[test]
+fn wrapping_breaks_at_spaces_and_every_line_fits() {
+    let fonts = Fonts::new();
+    let text = "the quick brown fox jumps over the lazy dog";
+    let max = fonts.measure("the quick brown", FontId::UI, 16.0) + 1.0;
+    let layout = fonts.layout(
+        text,
+        &LayoutOptions {
+            wrap: true,
+            ..options(max)
+        },
+    );
+    assert_eq!(
+        shown(text, &layout),
+        ["the quick brown", "fox jumps over", "the lazy dog"]
+    );
+    for line in &layout.lines {
+        assert!(line.run.width <= max, "{} > {max}", line.run.width);
+    }
+}
+
+#[test]
+fn a_word_wider_than_the_line_breaks_between_characters() {
+    let fonts = Fonts::new();
+    let text = "abcdefghijklmnop";
+    let max = fonts.measure("abcde", FontId::UI, 16.0) + 0.5;
+    let layout = fonts.layout(
+        text,
+        &LayoutOptions {
+            wrap: true,
+            ..options(max)
+        },
+    );
+    assert!(layout.lines.len() >= 3);
+    assert_eq!(shown(text, &layout).concat(), text, "no character lost");
+    assert!(layout.lines.iter().all(|l| l.run.width <= max));
+}
+
+#[test]
+fn elision_cuts_to_fit_and_ends_with_an_ellipsis() {
+    let fonts = Fonts::new();
+    let text = "Tiếng Việt is wider than this";
+    let max = fonts.measure("Tiếng Việt", FontId::UI, 16.0);
+    let layout = fonts.layout(
+        text,
+        &LayoutOptions {
+            elide: true,
+            ..options(max)
+        },
+    );
+    assert_eq!(layout.lines.len(), 1);
+    let line = &layout.lines[0];
+    assert!(line.run.width <= max);
+    let kept = &text[line.range.clone()];
+    assert!(text.starts_with(kept) && kept.len() < text.len());
+    let expected = fonts.shape(&format!("{}{ELLIPSIS}", kept.trim_end()), FontId::UI, 16.0);
+    assert_eq!(line.run, expected);
+    let short = fonts.layout(
+        "ok",
+        &LayoutOptions {
+            elide: true,
+            ..options(max)
+        },
+    );
+    assert_eq!(
+        short.lines[0].run,
+        fonts.shape("ok", FontId::UI, 16.0),
+        "text that fits is kept"
+    );
+}
+
+#[test]
+fn letter_spacing_widens_every_glyph() {
+    let fonts = Fonts::new();
+    let plain = fonts.shape("abc", FontId::UI, 16.0);
+    let spaced = fonts.shape_spaced("abc", FontId::UI, 16.0, 2.0);
+    assert_eq!(spaced.width, plain.width + 6.0);
+    assert_eq!(spaced.glyphs[2].x, plain.glyphs[2].x + 4.0);
+}

@@ -71,7 +71,7 @@ impl Tab {
         &mut self,
         mutations: &[dom_arena::DomMutation],
         node: dom_arena::NodeId,
-        fonts: &mut TextFonts,
+        fonts: &mut Fonts,
         width: u32,
         height: u32,
         parsing_complete: bool,
@@ -133,7 +133,7 @@ impl Tab {
         runtime: &mut js::Tier2JsBridge,
         source: &str,
         node: dom_arena::NodeId,
-        fonts: &mut TextFonts,
+        fonts: &mut Fonts,
         width: u32,
         height: u32,
     ) -> Result<String, dom_arena::JsError> {
@@ -146,7 +146,7 @@ impl Tab {
         &mut self,
         runtime: &mut js::Tier2JsBridge,
         event: &dom_arena::DomEvent,
-        fonts: &mut TextFonts,
+        fonts: &mut Fonts,
         width: u32,
         height: u32,
     ) -> Result<(), dom_arena::JsError> {
@@ -160,7 +160,7 @@ impl Tab {
     pub(crate) fn drain_browser_output(
         &mut self,
         runtime: &mut js::Tier2JsBridge,
-        fonts: &mut TextFonts,
+        fonts: &mut Fonts,
         width: u32,
         height: u32,
     ) -> Result<bool, String> {
@@ -226,7 +226,7 @@ impl Tab {
     pub(crate) fn pump_browser_frame(
         &mut self,
         runtime: &mut js::Tier2JsBridge,
-        fonts: &mut TextFonts,
+        fonts: &mut Fonts,
         width: u32,
         height: u32,
         parsing_complete: bool,
@@ -270,7 +270,7 @@ impl Tab {
     fn install_browser_resource(
         &mut self,
         completion: &mut browser::BrowserCompletion,
-        fonts: &mut TextFonts,
+        fonts: &mut Fonts,
         width: u32,
         height: u32,
         memory_limit: usize,
@@ -589,7 +589,7 @@ impl OcelViewer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn tab(html: &str, fonts: &mut TextFonts) -> Tab {
+    fn tab(html: &str, fonts: &mut Fonts) -> Tab {
         let parsed = parser::html::parse_html(html);
         let mut doc = Document::new();
         doc.nodes = parsed.nodes;
@@ -652,7 +652,7 @@ mod tests {
     }
     #[test]
     fn dynamic_css_changes_native_geometry_and_stale_or_excess_css_cannot_replace_it() {
-        let mut fonts = TextFonts::new();
+        let mut fonts = Fonts::new();
         let mut tab = tab("<style>#target{width:100px;height:20px}</style><link id='theme' rel='stylesheet' href='/live.css'><div id='target'>Content</div>", &mut fonts);
         let target = id(&tab, "target");
         let link = id(&tab, "theme");
@@ -698,7 +698,7 @@ mod tests {
 
     #[test]
     fn detached_image_preload_is_available_when_the_node_is_attached() {
-        let mut fonts = TextFonts::new();
+        let mut fonts = Fonts::new();
         let mut tab = tab("<body><div id='parent'></div></body>", &mut fonts);
         let parent = id(&tab, "parent");
         let arena = tab.doc.arena.as_mut().unwrap();
@@ -758,7 +758,7 @@ mod tests {
     }
     #[test]
     fn native_cssom_preserves_inline_ancestor_geometry_and_content_box_dimensions() {
-        let mut fonts = TextFonts::new();
+        let mut fonts = Fonts::new();
         let tab = tab("<div id='container' style='position:relative;width:100px;padding:10px'><a id='outer'><b id='inner'>Buy</b></a></div>", &mut fonts);
         let arena = tab.doc.arena.as_ref().unwrap();
         let web = tab.doc.web_layout.as_ref().unwrap();

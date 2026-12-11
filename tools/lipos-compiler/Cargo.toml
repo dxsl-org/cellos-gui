@@ -1,5 +1,5 @@
 # Host (std) crate, its own workspace: the gui workspace builds no_std targets.
-# Build: cargo run --manifest-path gui/tools/lipos-compiler/Cargo.toml -- <file.lps>
+# Build: cargo run --manifest-path gui/tools/lipos-compiler/Cargo.toml -- <file.lipos>
 [workspace]
 
 [package]
@@ -8,7 +8,7 @@ version     = "0.3.0"
 edition     = "2021"
 rust-version = "1.88"
 license     = "MIT OR Apache-2.0"
-description = "Compiler for the Lipos .lps UI language: .lps source to Rust builder code"
+description = "Compiler for the Lipos .lipos UI language: .lipos source to Rust builder code"
 repository  = "https://github.com/dxsl-org/lipos"
 readme      = "README.md"
 keywords    = ["ui", "dsl", "compiler", "codegen", "lipos"]

@@ -25,9 +25,9 @@ extern crate alloc;
 use alloc::{boxed::Box, vec::Vec};
 use core::cell::Cell;
 
-use crate::build::IntoNode;
 use crate::event::{Event, EventCx};
 use crate::layout::{Constraints, Length, Rect, Size};
+use crate::node::IntoNode;
 use crate::node::Node;
 use crate::render_ctx::RenderCtx;
 
@@ -161,7 +161,7 @@ impl FlexItem {
     }
 
     /// Set minimum main-axis size floor (builder).
-    pub fn with_min(mut self, size: f32) -> Self {
+    pub fn min_size(mut self, size: f32) -> Self {
         self.min_size = size;
         self
     }
@@ -199,7 +199,7 @@ pub struct FlexBox {
     width: Length,
     height: Length,
     /// Items are sized in order with the room left (`column!`/`row!`).
-    pub(crate) stack: bool,
+    stack: bool,
     /// How free main-axis space is distributed within a line.
     justify: Justify,
     /// Default cross-axis alignment for items within a line.
@@ -212,6 +212,15 @@ pub struct FlexBox {
     bounds_cache: Cell<Rect>,
     /// Child measurements of the current layout pass (see `flex_layout`).
     measured: Vec<flex_layout::MeasureCache>,
+    /// Runs of children kept in step with a model (`repeat`).
+    repeats: Vec<Segment>,
+}
+
+/// A run of `len` children from `start`, owned by one model.
+struct Segment {
+    rows: Box<dyn super::repeat::RowSource>,
+    start: usize,
+    len: usize,
 }
 
 // ─── Builder ─────────────────────────────────────────────────────────────────
@@ -247,6 +256,7 @@ impl FlexBox {
             align_content: AlignContent::Start,
             bounds_cache: Cell::new(Rect::ZERO),
             measured: Vec::new(),
+            repeats: Vec::new(),
         }
     }
 
@@ -259,6 +269,18 @@ impl FlexBox {
     /// Height of the box (`Fill`, `Shrink` to the content, or `Fixed`).
     pub fn height(mut self, height: impl Into<Length>) -> Self {
         self.height = height.into();
+        self
+    }
+
+    /// Hug the content along the main axis and give each child, in order, the
+    /// room the earlier ones left: what [`column!`](crate::column) and
+    /// [`row!`](crate::row) build. Children that fill share what is left.
+    pub fn hug(mut self) -> Self {
+        match self.direction {
+            FlexDirection::Row => self.width = Length::Shrink,
+            FlexDirection::Column => self.height = Length::Shrink,
+        }
+        self.stack = true;
         self
     }
 
@@ -294,14 +316,8 @@ impl FlexBox {
         self
     }
 
-    /// Enable wrap (items flow to next line on overflow) (builder).
-    pub fn wrap(mut self) -> Self {
-        self.wrap = FlexWrap::Wrap;
-        self
-    }
-
-    /// Set wrap mode explicitly (builder).
-    pub fn wrap_mode(mut self, mode: FlexWrap) -> Self {
+    /// How items flow onto further lines when a line is full (builder).
+    pub fn wrap(mut self, mode: FlexWrap) -> Self {
         self.wrap = mode;
         self
     }
@@ -364,17 +380,78 @@ impl FlexBox {
         });
         self
     }
+
+    /// One child per row of the model `models` holds, after the children
+    /// added so far, built by `row(data, index)` and kept in step with the
+    /// model: a changed row updates its signals, inserted and removed rows
+    /// are added or dropped at the next layout, a replaced model rebuilds.
+    pub fn repeat<T: Clone + 'static, N: IntoNode>(
+        mut self,
+        models: &crate::signal::Signal<crate::model::ModelRc<T>>,
+        row: impl Fn(crate::signal::Signal<T>, crate::signal::Signal<i32>) -> N + 'static,
+    ) -> Self {
+        use super::repeat::RowSource;
+        let mut rows = super::repeat::Rows::new(
+            models,
+            Box::new(move |data, index| row(data, index).into_node()),
+        );
+        let start = self.children.len();
+        let nodes = rows.build_all();
+        let len = nodes.len();
+        self = self.with_children(nodes);
+        self.repeats.push(Segment {
+            rows: Box::new(rows),
+            start,
+            len,
+        });
+        self
+    }
+
+    /// Apply the models' changes to the repeated children.
+    fn sync(&mut self) {
+        use super::repeat::Splice;
+        for k in 0..self.repeats.len() {
+            let splices = self.repeats[k].rows.take_splices();
+            for splice in splices {
+                let seg = &mut self.repeats[k];
+                let (at, removed, nodes) = match splice {
+                    Splice::Insert(at, nodes) => (seg.start + at, 0, nodes),
+                    Splice::Remove(at, n) => (seg.start + at, n, Vec::new()),
+                    Splice::Replace(nodes) => (seg.start, seg.len, nodes),
+                };
+                let added = nodes.len();
+                let items = nodes.into_iter().map(FlexItem::fixed);
+                self.children.splice(at..at + removed, items);
+                seg.len = seg.len + added - removed;
+                for later in &mut self.repeats[k + 1..] {
+                    later.start = later.start + added - removed;
+                }
+            }
+        }
+    }
 }
 
 // ─── Node ───────────────────────────────────────────────────────────────────
 
 impl Node for FlexBox {
     fn layout(&mut self, constraints: Constraints, cx: &mut crate::layout::LayoutCx<'_>) -> Size {
+        self.sync();
         self.arrange(constraints, cx, true)
     }
 
     fn measure(&mut self, constraints: Constraints, cx: &mut crate::layout::LayoutCx<'_>) -> Size {
+        self.sync();
         self.arrange(constraints, cx, false)
+    }
+
+    fn collect_dirty_handles(
+        &mut self,
+        region: crate::dirty::DirtyRegion,
+    ) -> Vec<crate::signal::SubscriptionHandle> {
+        for seg in &mut self.repeats {
+            seg.rows.watch(alloc::rc::Rc::clone(&region));
+        }
+        Vec::new()
     }
 
     fn bounds(&self) -> Rect {
@@ -449,6 +526,25 @@ mod tests {
 
     fn root(w: f32, h: f32) -> Constraints {
         Constraints::new(Point::ZERO, Size::new(w, h))
+    }
+
+    #[test]
+    fn a_set_width_is_the_line_children_align_in() {
+        // A column 200 wide in a 400 wide window: `End` puts a 50 wide
+        // child against the column's right edge, not the widest child's.
+        let mut fb = FlexBox::column()
+            .padding(0.0)
+            .width(Length::Fixed(200.0))
+            .align_items(AlignItems::End)
+            .child(FixedLeaf::new(50.0, 20.0))
+            .child(FixedLeaf::new(80.0, 20.0));
+        let size = fb.layout(
+            root(400.0, 100.0),
+            &mut crate::layout::LayoutCx::new(&mut crate::font_context::FontContext::default()),
+        );
+        assert_eq!(size.w, 200.0);
+        assert_eq!(fb.children[0].node.bounds().x, 150.0);
+        assert_eq!(fb.children[1].node.bounds().x, 120.0);
     }
 
     // ── Row tests ─────────────────────────────────────────────────────────────
@@ -735,7 +831,7 @@ mod tests {
         let mut fb = FlexBox::row()
             .gap(0.0)
             .padding(0.0)
-            .wrap()
+            .wrap(FlexWrap::Wrap)
             .child(FixedLeaf::new(80.0, 20.0))
             .child(FixedLeaf::new(80.0, 20.0))
             .child(FixedLeaf::new(80.0, 20.0));
@@ -791,7 +887,7 @@ mod tests {
         // Verify new builder methods compile and produce a valid FlexBox.
         let mut fb = FlexBox::row()
             .gap_axes(8.0, 4.0)
-            .wrap()
+            .wrap(FlexWrap::Wrap)
             .align_items(AlignItems::Center)
             .justify(Justify::SpaceBetween)
             .align_content(AlignContent::Start)

@@ -32,17 +32,24 @@ pub struct RenderCtx<'a> {
 }
 
 impl<'a> RenderCtx<'a> {
-    /// Draw using the same font and size as layout.
+    /// Draw `text` in the layout font and size, its line top-left at `pos`.
     pub fn draw_text(&mut self, pos: Point, text: &str, color: Color) {
-        let px = self.font.size_px();
+        let run = self.font.shape(text);
         self.canvas
-            .draw_text(pos, text, px, color, self.font.font());
+            .draw_text_run(pos, &run, color, self.font.fonts());
     }
 
-    /// Draw text at `size_px` instead of the layout font size.
+    /// [`draw_text`](Self::draw_text) at `size_px` instead of the layout size.
     pub fn draw_text_at_size(&mut self, pos: Point, text: &str, color: Color, size_px: f32) {
+        let run = self.font.shape_at(text, size_px);
         self.canvas
-            .draw_text(pos, text, size_px, color, self.font.font());
+            .draw_text_run(pos, &run, color, self.font.fonts());
+    }
+
+    /// Draw an already shaped `run`, its line top-left at `pos`.
+    pub fn draw_run(&mut self, pos: Point, run: &crate::text::TextRun, color: Color) {
+        self.canvas
+            .draw_text_run(pos, run, color, self.font.fonts());
     }
 
     /// Advance width of `text` in pixels at the layout font size.

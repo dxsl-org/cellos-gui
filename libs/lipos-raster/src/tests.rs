@@ -183,3 +183,64 @@ fn a_line_inside_the_canvas_is_unchanged_by_clipping() {
         Some(((3, 5), (40, 31)))
     );
 }
+
+#[test]
+fn a_wide_outline_is_the_fill_minus_the_inset_fill() {
+    let shapes = [
+        RoundRect::new(3, 2, 30, 20, Radii::all(6)),
+        RoundRect::new(
+            1,
+            1,
+            40,
+            30,
+            Radii {
+                top_left: 0,
+                top_right: 9,
+                bottom_right: 3,
+                bottom_left: 14,
+            },
+        ),
+        RoundRect::new(5, 5, 7, 6, Radii::all(2)),
+    ];
+    for shape in shapes {
+        for width in 2..5 {
+            let mut ring = buffer();
+            Canvas::new(&mut ring, W, H, (W * 4) as usize).stroke_round_with(
+                &shape,
+                width,
+                |_, _| INK,
+            );
+            let mut outer = buffer();
+            Canvas::new(&mut outer, W, H, (W * 4) as usize).fill_round(&shape, INK);
+            let mut inner = buffer();
+            if let Some(i) = shape.inset(width) {
+                Canvas::new(&mut inner, W, H, (W * 4) as usize).fill_round(&i, INK);
+            }
+            for y in 0..i64::from(H) {
+                for x in 0..i64::from(W) {
+                    let want = inked(&outer, x, y) && !inked(&inner, x, y);
+                    assert_eq!(
+                        inked(&ring, x, y),
+                        want,
+                        "{shape:?} width {width} at {x},{y}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_one_pixel_paint_outline_matches_the_solid_outline() {
+    let shape = RoundRect::new(2, 3, 25, 17, Radii::all(5));
+    let mut solid = buffer();
+    Canvas::new(&mut solid, W, H, (W * 4) as usize).stroke_round(&shape, INK);
+    let mut painted = buffer();
+    Canvas::new(&mut painted, W, H, (W * 4) as usize).stroke_round_with(&shape, 1, |_, _| INK);
+    assert_eq!(solid, painted);
+    let mut filled = buffer();
+    Canvas::new(&mut filled, W, H, (W * 4) as usize).fill_round_with(&shape, |_, _| INK);
+    let mut reference = buffer();
+    Canvas::new(&mut reference, W, H, (W * 4) as usize).fill_round(&shape, INK);
+    assert_eq!(filled, reference);
+}

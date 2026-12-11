@@ -123,3 +123,19 @@ fn modifier_state_maps_shift_ctrl_alt_logo() {
     let m = modifiers(ModifiersState::SHIFT | ModifiersState::ALT | ModifiersState::SUPER);
     assert!(m.shift && m.alt && m.logo && !m.ctrl);
 }
+
+#[test]
+fn input_method_events_become_compositions_and_commits() {
+    use winit::event::Ime;
+    let preedit = ime(Ime::Preedit(String::from("ni"), Some((2, 2))));
+    assert!(
+        matches!(&preedit[..], [Event::ImePreedit { text, cursor: Some((2, 2)) }] if text == "ni")
+    );
+    assert!(
+        matches!(&ime(Ime::Commit(String::from("你")))[..], [Event::ImeCommit(t)] if t == "你")
+    );
+    assert!(
+        matches!(&ime(Ime::Disabled)[..], [Event::ImePreedit { text, cursor: None }] if text.is_empty())
+    );
+    assert!(ime(Ime::Enabled).is_empty());
+}

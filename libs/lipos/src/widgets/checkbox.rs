@@ -2,6 +2,7 @@
 //! Checkbox — toggleable boolean widget with optional text label.
 
 extern crate alloc;
+use crate::canvas::{Paint, Radii};
 use alloc::{boxed::Box, string::String, vec::Vec};
 use core::cell::Cell;
 
@@ -24,8 +25,9 @@ const LABEL_GAP: f32 = 6.0;
 /// Boolean toggle with a checkmark glyph and an optional text label.
 ///
 /// Clicking anywhere in the widget bounds inverts `checked`.
-/// `on_toggle` fires after the state change with the new value.
+/// `on_toggled` fires after the state change with the new value.
 pub struct Checkbox {
+    focus: Option<crate::FocusHandle>,
     /// Current checked state.
     pub(crate) checked: Value<bool>,
     /// Label shown to the right of the box. Empty string hides the label.
@@ -38,6 +40,7 @@ impl Checkbox {
     /// An unlabelled checkbox bound to `checked`, with no toggle callback.
     pub fn new(checked: impl Into<Value<bool>>) -> Self {
         Self {
+            focus: None,
             checked: checked.into(),
             label: Value::constant(String::new()),
             on_toggle: None,
@@ -52,16 +55,32 @@ impl Checkbox {
     }
 
     /// Callback fired with the new `bool` value after every toggle.
-    pub fn on_toggle(mut self, f: impl Fn(bool) + 'static) -> Self {
+    pub fn on_toggled(mut self, f: impl Fn(bool) + 'static) -> Self {
         self.on_toggle = Some(Box::new(f));
+        self
+    }
+}
+
+impl Checkbox {
+    /// Let `handle.focus()` give this widget the keyboard focus.
+    pub fn focus_handle(mut self, handle: &crate::FocusHandle) -> Self {
+        self.focus = Some(handle.clone());
         self
     }
 }
 
 impl Node for Checkbox {
     fn layout(&mut self, constraints: Constraints, cx: &mut crate::layout::LayoutCx<'_>) -> Size {
+        // As wide as the box and its label, like a button: in a row it leaves
+        // the rest of the line to its siblings.
+        let label = self.label.get();
+        let text_w = if label.is_empty() {
+            0.0
+        } else {
+            LABEL_GAP + cx.font.measure(&label)
+        };
         let size = constraints.constrain(Size {
-            w: constraints.fill_w(BOX_SIZE + 4.0),
+            w: 2.0 + BOX_SIZE + text_w + 2.0,
             h: HEIGHT.max(cx.font.line_height() + 4.0),
         });
         self.bounds_cache
@@ -85,10 +104,17 @@ impl Node for Checkbox {
             h: BOX_SIZE,
         };
 
-        cx.canvas
-            .fill_round_rect(box_rect, CONTROL_RADIUS, cx.theme.input_bg());
-        cx.canvas
-            .stroke_round_rect(box_rect, CONTROL_RADIUS, cx.theme.border());
+        cx.canvas.fill_round_rect(
+            box_rect,
+            Radii::all(CONTROL_RADIUS as f32),
+            &Paint::from(cx.theme.input_bg()),
+        );
+        cx.canvas.stroke_round_rect(
+            box_rect,
+            Radii::all(CONTROL_RADIUS as f32),
+            1.0,
+            &Paint::from(cx.theme.border()),
+        );
 
         // Checkmark: two-segment ✓ path when checked
         if *self.checked.get() {
@@ -116,6 +142,10 @@ impl Node for Checkbox {
 
     fn is_focusable(&self) -> bool {
         true
+    }
+
+    fn take_focus_request(&mut self) -> bool {
+        self.focus.as_ref().is_some_and(crate::FocusHandle::take)
     }
 
     fn activate(&mut self) -> bool {
@@ -151,15 +181,21 @@ impl Node for Checkbox {
     }
 
     fn collect_dirty_handles(&mut self, region: DirtyRegion) -> Vec<SubscriptionHandle> {
+        let mut handles = self
+            .focus
+            .as_ref()
+            .map_or_else(Vec::new, |f| f.watch(&region));
         let bounds = self.bounds_cache.get();
         let region2 = region.clone();
         let h1 = self.checked.subscribe(move || {
             region.borrow_mut().mark(bounds);
         });
-        let h2 = self.label.subscribe(move || {
-            region2.borrow_mut().mark(bounds);
-        });
-        alloc::vec![h1, h2]
+        // A new label may need another width.
+        let h2 = self
+            .label
+            .subscribe(move || region2.borrow_mut().request_layout());
+        handles.extend([h1, h2]);
+        handles
     }
 }
 
@@ -169,6 +205,33 @@ mod tests {
 
     use crate::theme::{Theme, DARK_THEME, LIGHT_THEME};
     use crate::widgets::style::test_support::{fills, lines, paint_node, strokes, text_color};
+
+    #[test]
+    fn a_checkbox_leaves_the_rest_of_a_row_to_a_growing_field() {
+        use crate::layout::{Constraints, Point, Size};
+        use crate::node::Node;
+        use crate::prelude::*;
+        let mut row = FlexBox::row()
+            .item(FlexItem::grow(
+                TextEdit::new(Signal::new(alloc::string::String::new())),
+                1.0,
+            ))
+            .child(Checkbox::new(true).label("On"));
+        let mut fonts = crate::font_context::FontContext::default();
+        let mut cx = crate::layout::LayoutCx::new(&mut fonts);
+        row.layout(
+            Constraints::new(Point::ZERO, Size::new(400.0, 100.0)),
+            &mut cx,
+        );
+        let field = Node::child(&row, 0).unwrap().bounds();
+        let check = Node::child(&row, 1).unwrap().bounds();
+        assert!(check.w < 80.0, "the checkbox hugs its label: {}", check.w);
+        assert!(
+            field.w > 300.0,
+            "the field grows into the rest: {}",
+            field.w
+        );
+    }
 
     #[test]
     fn box_check_and_label_use_theme_tokens() {

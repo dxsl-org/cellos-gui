@@ -1,95 +1,57 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Shared scalable typography for layout and paint. GUI defaults to bundled Inter 16px.
+//! The fonts layout and paint share, with the default face and size.
 
-use crate::canvas::Color;
-use crate::layout::Rect;
-use lipos_text::font_atlas::GlyphAtlas;
+use crate::text::{FontId, Fonts, LayoutOptions, TextRun, TextStyle};
 
-/// A loaded font face with its glyph cache. Canvases rasterize text with it
-/// ([`Font::draw`]); its internals are not part of the API.
-pub struct Font(GlyphAtlas);
-
-impl Font {
-    /// The bundled Inter Regular.
-    pub fn inter() -> Self {
-        Self(
-            GlyphAtlas::from_static(lipos_fonts::INTER_REGULAR)
-                .expect("bundled Inter must be a valid static TrueType font"),
-        )
-    }
-
-    /// Parse a TrueType/OpenType font; `None` if it cannot be used.
-    pub fn from_bytes(bytes: &[u8]) -> Option<Self> {
-        GlyphAtlas::new(bytes).map(Self)
-    }
-
-    /// Advance width of `text` at `px` pixels.
-    pub fn measure(&self, text: &str, px: f32) -> f32 {
-        self.0.measure(text, px)
-    }
-
-    /// Line height at `px` pixels.
-    pub fn line_height(&self, px: f32) -> f32 {
-        self.0.line_height(px)
-    }
-
-    /// Rasterize `text` at `px` pixels, its top-left at `pos`, into a BGRA
-    /// buffer of `width` × `height` pixels and `stride` bytes per row,
-    /// blending `color` over it and staying inside `clip`.
-    #[allow(clippy::too_many_arguments)]
-    pub fn draw(
-        &mut self,
-        pixels: &mut [u8],
-        (width, height, stride): (u32, u32, usize),
-        pos: crate::layout::Point,
-        text: &str,
-        px: f32,
-        color: Color,
-        clip: Rect,
-    ) {
-        self.0.draw_text(
-            pixels,
-            width,
-            height,
-            stride,
-            pos.x,
-            pos.y,
-            text,
-            px,
-            [color.b(), color.g(), color.r(), color.a()],
-            (
-                clip.x as i32,
-                clip.y as i32,
-                (clip.x + clip.w) as i32,
-                (clip.y + clip.h) as i32,
-            ),
-        );
-    }
-}
-
-/// The default font and text size shared by layout and paint.
+/// The app's [`Fonts`] with the default font and text size. Layout measures
+/// with it and paint draws the same shaped runs, so widths agree exactly.
 pub struct FontContext {
-    pub(crate) font: Font,
+    fonts: Fonts,
+    font: FontId,
     size_px: f32,
 }
 
 impl Default for FontContext {
     fn default() -> Self {
         Self {
-            font: Font::inter(),
+            fonts: Fonts::new(),
+            font: FontId::UI,
             size_px: 16.0,
         }
     }
 }
 
 impl FontContext {
-    /// Load a custom font used by both layout and paint; `None` if the font
-    /// cannot be used or `size_px` is outside (0, 128].
+    /// Use a custom default font (registered as `"app"`) for layout and paint;
+    /// `None` if the font cannot be used or `size_px` is outside (0, 128].
     pub fn with_font(font_bytes: &[u8], size_px: f32) -> Option<Self> {
+        let mut ctx = Self::default();
+        ctx.set_default_font(font_bytes, size_px).then_some(ctx)
+    }
+
+    /// Make `font_bytes` (registered as `"app"`) at `size_px` the default;
+    /// `false`, changing nothing, if either cannot be used.
+    pub fn set_default_font(&mut self, font_bytes: &[u8], size_px: f32) -> bool {
         if !lipos_text::font_atlas::supported_size(size_px) {
-            return None;
+            return false;
         }
-        Font::from_bytes(font_bytes).map(|font| Self { font, size_px })
+        match self.fonts.register("app", font_bytes) {
+            Some(font) => {
+                (self.font, self.size_px) = (font, size_px);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Keep the default font, draw it at `size_px`; `false`, changing
+    /// nothing, if the size is outside (0, 128].
+    pub fn set_size_px(&mut self, size_px: f32) -> bool {
+        let ok = lipos_text::font_atlas::supported_size(size_px);
+        if ok {
+            self.size_px = size_px;
+        }
+        ok
     }
 
     /// The default text size in pixels.
@@ -97,52 +59,64 @@ impl FontContext {
         self.size_px
     }
 
-    /// The font, for drawing at other sizes.
-    pub fn font(&mut self) -> &mut Font {
-        &mut self.font
+    /// The default font.
+    pub fn font_id(&self) -> FontId {
+        self.font
+    }
+
+    /// The font registry.
+    pub fn fonts(&self) -> &Fonts {
+        &self.fonts
+    }
+
+    /// The font registry, to register fonts and fallbacks.
+    pub fn fonts_mut(&mut self) -> &mut Fonts {
+        &mut self.fonts
+    }
+
+    /// Line layout options for text in `style` (no width limit yet).
+    pub fn options(&self, style: &TextStyle) -> LayoutOptions {
+        LayoutOptions {
+            letter_spacing: style.letter_spacing,
+            ..LayoutOptions::new(style.font(&self.fonts), style.size.unwrap_or(self.size_px))
+        }
+    }
+
+    /// `text` shaped in the default font at the default size.
+    pub fn shape(&self, text: &str) -> TextRun {
+        self.fonts.shape(text, self.font, self.size_px)
+    }
+
+    /// `text` shaped in the default font at `px` pixels.
+    pub fn shape_at(&self, text: &str, px: f32) -> TextRun {
+        self.fonts.shape(text, self.font, px)
     }
 
     /// Advance width of `text` at the default size.
-    pub fn measure(&mut self, text: &str) -> f32 {
-        self.font.measure(text, self.size_px)
+    pub fn measure(&self, text: &str) -> f32 {
+        self.fonts.measure(text, self.font, self.size_px)
+    }
+
+    /// Advance width of `text` at `px` pixels.
+    pub fn measure_at(&self, text: &str, px: f32) -> f32 {
+        self.fonts.measure(text, self.font, px)
     }
 
     /// Line height at the default size.
     pub fn line_height(&self) -> f32 {
-        self.font.line_height(self.size_px)
+        self.fonts.line_height(self.font, self.size_px)
     }
 
-    /// Populate original UTF-8 cluster boundaries with normalized, kerned pen advances.
-    /// Storage is reused across layouts. Vietnamese combining sequences are indivisible.
-    pub fn cursor_positions(&mut self, text: &str, positions: &mut alloc::vec::Vec<(usize, f32)>) {
-        positions.clear();
-        positions.push((0, 0.0));
-        let mut start = 0;
-        let mut pen = 0.0;
-        let mut previous = None;
-        for end in text
-            .char_indices()
-            .filter_map(|(i, ch)| {
-                if i > 0 && !lipos_text::typography::is_combining_mark(ch) {
-                    Some(i)
-                } else {
-                    None
-                }
-            })
-            .chain(core::iter::once(text.len()))
-        {
-            for ch in lipos_text::typography::normalized_chars(&text[start..end]) {
-                if let Some(left) = previous {
-                    pen += self.font.0.kerning(left, ch, self.size_px);
-                }
-                pen += self.font.0.advance(ch, self.size_px);
-                previous = Some(ch);
-            }
-            if end > 0 {
-                positions.push((end, pen));
-            }
-            start = end;
-        }
+    /// Line height at `px` pixels.
+    pub fn line_height_at(&self, px: f32) -> f32 {
+        self.fonts.line_height(self.font, px)
+    }
+
+    /// Fill `positions` with each cluster boundary of `text` (UTF-8 byte
+    /// offset) and its pen position. Storage is reused across layouts;
+    /// combining sequences (Vietnamese marks) are not split.
+    pub fn cursor_positions(&self, text: &str, positions: &mut alloc::vec::Vec<(usize, f32)>) {
+        self.shape(text).boundaries(text.len(), positions);
     }
 
     /// The cursor byte offset nearest to `x` among `positions`
@@ -169,7 +143,7 @@ mod tests {
     fn proportional_layout_updates_for_equal_byte_length_text() {
         let mut font = FontContext::default();
         let text = Signal::new(alloc::string::String::from("iii"));
-        let mut label = crate::widgets::label::Label::new(text.clone());
+        let mut label = crate::widgets::Text::new(text.clone());
         let constraints = Constraints::root(Size::new(300.0, 100.0));
         let narrow = label.layout(constraints, &mut crate::layout::LayoutCx::new(&mut font));
         text.set(alloc::string::String::from("WWW"));
@@ -183,7 +157,7 @@ mod tests {
     fn custom_size_layout_uses_that_fonts_metrics() {
         let mut font = FontContext::with_font(lipos_fonts::INTER_REGULAR, 24.0).unwrap();
         let text = Signal::new(alloc::string::String::from("Tiếng Việt"));
-        let mut label = crate::widgets::label::Label::new(text);
+        let mut label = crate::widgets::Text::new(text);
         let size = label.layout(
             Constraints::root(Size::new(500.0, 100.0)),
             &mut crate::layout::LayoutCx::new(&mut font),
@@ -194,7 +168,7 @@ mod tests {
 
     #[test]
     fn cursor_boundaries_match_nfc_advances_without_splitting_vietnamese_marks() {
-        let mut font = FontContext::default();
+        let font = FontContext::default();
         let mut positions = alloc::vec::Vec::new();
         let text = "e\u{0302}\u{0301} Wi";
         font.cursor_positions(text, &mut positions);
@@ -208,7 +182,7 @@ mod tests {
 
     #[test]
     fn canvas_text_is_normalized_antialiased_clipped_and_bgra() {
-        let mut font = FontContext::default();
+        let font = FontContext::default();
         let mut red = alloc::vec![0; 100 * 40 * 4];
         let mut blue = red.clone();
         for (pixels, text, color) in [
@@ -216,8 +190,9 @@ mod tests {
             (&mut blue, "e\u{0302}\u{0301}", Color::rgb(0, 0, 255)),
         ] {
             let mut canvas = FramebufferCanvas::new(pixels, 400, 100, 40);
-            canvas.clip_push(Rect::new(4.0, 0.0, 10.0, 40.0));
-            canvas.draw_text(Point::new(2.0, 2.0), text, 16.0, color, &mut font.font);
+            let run = font.shape(text);
+            canvas.push_clip(Rect::new(4.0, 0.0, 10.0, 40.0), crate::canvas::Radii::ZERO);
+            canvas.draw_text_run(Point::new(2.0, 2.0), &run, color, font.fonts());
         }
         let mut partial_coverage = false;
         let mut painted = false;

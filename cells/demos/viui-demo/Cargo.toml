@@ -19,7 +19,7 @@ wire = { path = "../../../../libs/wire", version = "0.1.0" }
 display-proto = { path = "../../../../libs/display-proto", version = "0.1.0" }
 
 # lipos-build compiles for HOST (build-dependencies always use host target).
-# It finds counter.lps, generates counter.rs into $OUT_DIR.
+# It finds counter.lipos, generates counter.rs into $OUT_DIR.
 [build-dependencies]
 lipos-build = { path = "../../../tools/lipos-build", version = "0.3.0" }
 cell-build = { path = "../../../../libs/cell-build", version = "0.2.0" }

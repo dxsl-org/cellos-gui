@@ -18,6 +18,7 @@
 //! A 6 px-wide thumb scrollbar is drawn on the right edge when content overflows.
 
 extern crate alloc;
+use crate::canvas::Radii;
 use alloc::boxed::Box;
 use core::cell::Cell;
 
@@ -49,7 +50,7 @@ pub struct ScrollArea {
 
 impl ScrollArea {
     /// A scroll area around `child`, scrolled to the top.
-    pub fn new(child: impl crate::build::IntoNode) -> Self {
+    pub fn new(child: impl crate::node::IntoNode) -> Self {
         Self {
             child: child.into_node(),
             scroll_y: Cell::new(0.0),
@@ -131,13 +132,13 @@ impl Node for ScrollArea {
         let scroll = self.scroll_y.get();
 
         // Clip to viewport — hides child content that scrolled out of view
-        cx.canvas.clip_push(b);
+        cx.canvas.push_clip(b, Radii::ZERO);
 
         // Child's bounds are already shifted by -scroll_y (set during layout).
         // Paint proceeds normally; clipping hides anything outside the viewport.
         self.child.paint(cx);
 
-        cx.canvas.clip_pop();
+        cx.canvas.pop_clip();
 
         // Scrollbar — only rendered when content overflows
         let content_h = self.content_height.get();

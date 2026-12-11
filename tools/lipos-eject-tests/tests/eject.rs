@@ -1,80 +1,95 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! `.lps` output is plain builder code: lipos-compiler's snapshots compile here as
-//! ejected Rust and render exactly what the hand-written builder renders.
-
-use std::cell::RefCell;
-use std::rc::Rc;
+//! `.lipos` output is plain Rust: lipos-compiler's snapshots compile here as
+//! ejected code, and each fixture renders and behaves exactly like its
+//! hand-written Rust twin (`twins`).
 
 use lipos::prelude::widget::*;
-use lipos::{BufferTarget, TargetRenderer};
+use lipos::testing;
 
-/// Renders `root` once and returns the frame's bytes.
+mod twins;
+
+/// The first frame `root` draws on a 160 × 120 buffer.
 fn frame(root: impl IntoNode) -> Vec<u8> {
-    let target = Rc::new(RefCell::new(BufferTarget::new(160, 120)));
-    let renderer = TargetRenderer::from_shared(Rc::clone(&target));
-    let mut app = App::new(root, Box::new(renderer));
-    app.tick(&[]);
-    let pixels = target.borrow().pixels().to_vec();
-    pixels
+    testing::render(root, (160, 120))
 }
 
 mod counter {
     include!("../../lipos-compiler/tests/snapshots/counter.rs");
 }
 
+mod project {
+    /// The Rust type `rows.lipos` declares `extern`.
+    #[derive(Clone, Debug, Default, PartialEq)]
+    pub struct Point {
+        pub x: f32,
+        pub y: f32,
+    }
+
+    include!("../../lipos-compiler/tests/snapshots/project_rows.rs");
+    include!("../../lipos-compiler/tests/snapshots/project_app.rs");
+}
+
+mod components {
+    include!("../../lipos-compiler/tests/snapshots/components.rs");
+}
+
+mod todo {
+    include!("../../lipos-compiler/tests/snapshots/todo.rs");
+}
+
+mod visuals {
+    include!("../../lipos-compiler/tests/snapshots/visuals.rs");
+}
+
+mod typography {
+    include!("../../lipos-compiler/tests/snapshots/typography.rs");
+}
+
+mod input {
+    include!("../../lipos-compiler/tests/snapshots/input.rs");
+}
+
+mod motion {
+    include!("../../lipos-compiler/tests/snapshots/motion.rs");
+}
+
+mod tabs {
+    include!("../../lipos-compiler/tests/snapshots/tabs.rs");
+}
+
 mod widgets {
     use lipos::prelude::widget::*;
-    use std::sync::Arc;
 
-    // The Rust functions `widgets.lps` names.
-    pub(super) fn draw(_: &mut RenderCtx<'_>, _: Rect) {}
-    pub(super) fn on_input(_: &Event, _: Rect, _: &EventCx<'_>) -> bool {
+    // The Rust functions `widgets.lipos` names.
+    pub(crate) fn draw(_: &mut RenderCtx<'_>, _: Rect) {}
+    pub(crate) fn on_input(_: &Event, _: Rect, _: &EventCx<'_>) -> bool {
         false
     }
-    pub(super) fn intro_spans() -> Vec<TextSpan> {
+    pub(crate) fn intro_spans() -> Vec<TextSpan> {
         vec![
             TextSpan::bold("Lipos"),
             TextSpan::plain(" builds UI three ways"),
         ]
     }
-    pub(super) fn rows() -> Vec<String> {
+    pub(crate) fn rows() -> Vec<String> {
         vec![String::from("one"), String::from("two")]
     }
-    pub(super) fn heights() -> Signal<Vec<f32>> {
+    pub(crate) fn heights() -> Signal<Vec<f32>> {
         Signal::new(vec![20.0, 30.0, 20.0])
     }
-    pub(super) fn selection() -> Signal<Option<usize>> {
-        Signal::new(Some(1))
-    }
-    pub(super) fn pixels() -> Signal<Option<Arc<[u8]>>> {
-        Signal::new(None)
+    pub(crate) fn pixels() -> Signal<Option<Bitmap>> {
+        // 4 × 2 checks, scaled to 16 × 8.
+        let bytes = (0..8).flat_map(|i| {
+            if i % 3 == 0 {
+                [40, 80, 200, 255]
+            } else {
+                [220, 220, 220, 255]
+            }
+        });
+        Signal::new(Bitmap::from_bgra(4, 2, bytes.collect()))
     }
 
     include!("../../lipos-compiler/tests/snapshots/widgets.rs");
-}
-
-fn hand_written_counter(count: &Signal<i32>) -> impl IntoNode {
-    let c = count.clone();
-    lipos::column![
-        text(count.map(|n| format!("Count: {n}"))).color(Color::rgb(255, 255, 255)),
-        button("Increment").on_click(move || c.update(|n| *n += 1)),
-    ]
-    .padding(16.0)
-    .gap(8.0)
-}
-
-#[test]
-fn ejected_counter_renders_like_the_hand_written_builder() {
-    let ejected = counter::Counter::new();
-    let count = Signal::new(0);
-    assert_eq!(
-        frame(counter::Counter::new()),
-        frame(hand_written_counter(&count))
-    );
-
-    ejected.count.set(7);
-    count.set(7);
-    assert_eq!(frame(ejected), frame(hand_written_counter(&count)));
 }
 
 #[test]

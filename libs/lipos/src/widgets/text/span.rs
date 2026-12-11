@@ -10,8 +10,8 @@ use crate::canvas::Color;
 ///
 /// `None` colours resolve against the theme at paint time: text uses the
 /// widget's default (theme `text_primary`), links `reader_link`, and code
-/// spans get a `button_normal` chip. Bold and italic are kept for callers and
-/// future faces; the bundled font has one weight, so they draw like plain text.
+/// spans get a `button_normal` chip. Bold draws the semi-bold face, italic the
+/// italic face, code the monospace face (bold code: its bold face).
 #[derive(Clone, Debug, PartialEq)]
 pub struct TextSpan {
     /// Text of the run.
@@ -20,9 +20,9 @@ pub struct TextSpan {
     pub color: Option<Color>,
     /// Background fill behind the run; `None` draws none.
     pub bg_color: Option<Color>,
-    /// Bold style; drawn like plain text with the bundled font.
+    /// Bold: the semi-bold face.
     pub bold: bool,
-    /// Italic style; drawn like plain text with the bundled font.
+    /// Italic: the italic face (code stays upright).
     pub italic: bool,
     /// Inline code: drawn on a `button_normal` chip.
     pub code: bool,
@@ -96,5 +96,20 @@ impl TextSpan {
     pub fn size(mut self, size_px: f32) -> Self {
         self.size_px = Some(size_px);
         self
+    }
+}
+
+impl TextSpan {
+    /// The bundled face this span draws with.
+    pub(crate) fn font(&self) -> crate::text::FontId {
+        use crate::text::FontId;
+        match (self.code, self.bold, self.italic) {
+            (true, true, _) => FontId::MONO_BOLD,
+            (true, false, _) => FontId::MONO,
+            (false, false, false) => FontId::UI,
+            (false, true, false) => FontId::UI_SEMIBOLD,
+            (false, false, true) => FontId::UI_ITALIC,
+            (false, true, true) => FontId::UI_SEMIBOLD_ITALIC,
+        }
     }
 }

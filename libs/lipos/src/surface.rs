@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! First-class PixelTarget painting helpers and reusable UI primitives for Lipos.
+//!
+//! These draw straight into a `PixelTarget` in physical pixels (shell surfaces
+//! that are not widget trees); `App::set_scale` does not apply to them.
 
 use crate::canvas::Color;
 use crate::target::PixelTarget;
+use crate::text::{FontId, Fonts};
 use crate::theme::Theme;
 use lipos_raster::{Bgra, Canvas, Radii, RoundRect};
-use lipos_text::typography::{FontFace, TextFonts};
 pub mod icons;
 pub use icons::{draw_icon, draw_icon_centered, paint_icon, LineIcon, ICON_SIZE};
 
@@ -68,22 +71,22 @@ pub fn stroke_round_rect(
 /// label whole is this inset plus the label's measured width.
 pub const LABEL_TEXT_INSET: u32 = 8;
 
-/// Draw a text label on a PixelTarget with clipping and FontFace (left-aligned by default).
+/// Draw a text label on a PixelTarget with clipping and a font (left-aligned by default).
 // reason: public drawing primitive used across app crates; its parameter list is its API.
 #[allow(clippy::too_many_arguments)]
 pub fn draw_label(
     surf: &mut dyn PixelTarget,
-    fonts: &mut TextFonts,
+    fonts: &Fonts,
     x: i32,
     y: i32,
     w: u32,
     h: u32,
     text: &str,
-    face: FontFace,
+    font: FontId,
     size: f32,
     color: Color,
 ) {
-    draw_label_aligned(surf, fonts, x, y, w, h, text, face, size, color, false);
+    draw_label_aligned(surf, fonts, x, y, w, h, text, font, size, color, false);
 }
 
 /// Draw raw text at `(x, y)` with clipping.
@@ -91,70 +94,53 @@ pub fn draw_label(
 #[allow(clippy::too_many_arguments)]
 pub fn draw_text(
     surf: &mut dyn PixelTarget,
-    fonts: &mut TextFonts,
+    fonts: &Fonts,
     x: f32,
     y: f32,
     text: &str,
-    face: FontFace,
+    font: FontId,
     px: f32,
     color: Color,
     clip: (i32, i32, i32, i32),
 ) {
-    let (width, height) = surf.size();
-    let stride = surf.stride();
-    fonts.draw_text(
-        surf.pixels_mut(),
-        width,
-        height,
-        stride,
-        x,
-        y,
-        text,
-        face,
-        px,
-        [color.b(), color.g(), color.r(), color.a()],
-        clip,
-    );
+    let run = fonts.shape(text, font, px);
+    let size = (surf.size().0, surf.size().1, surf.stride());
+    fonts.draw_run(surf.pixels_mut(), size, (x, y), &run, bgra(color), clip);
 }
 /// Draw a text label on a PixelTarget with optional horizontal centering.
 // reason: public drawing primitive used across app crates; its parameter list is its API.
 #[allow(clippy::too_many_arguments)]
 pub fn draw_label_aligned(
     surf: &mut dyn PixelTarget,
-    fonts: &mut TextFonts,
+    fonts: &Fonts,
     x: i32,
     y: i32,
     w: u32,
     h: u32,
     text: &str,
-    face: FontFace,
+    font: FontId,
     size: f32,
     color: Color,
     center: bool,
 ) {
-    let line_h = fonts.line_height(face, size);
+    let line_h = fonts.line_height(font, size);
     let text_y = y as f32 + (h as f32 - line_h) * 0.5;
     let text_x = if center {
-        let text_w = fonts.measure(face, text, size);
+        let text_w = fonts.measure(text, font, size);
         x as f32 + (w as f32 - text_w) * 0.5
     } else {
         x as f32 + LABEL_TEXT_INSET as f32
     };
 
     let clip = (x, y, x + w as i32, y + h as i32);
-    let (width, height) = surf.size();
-    let stride = surf.stride();
-    fonts.draw_text(
+    let run = fonts.shape(text, font, size);
+    let size = (surf.size().0, surf.size().1, surf.stride());
+    fonts.draw_run(
         surf.pixels_mut(),
-        width,
-        height,
-        stride,
-        text_x,
-        text_y,
-        text,
-        face,
         size,
-        [color.b(), color.g(), color.r(), color.a()],
+        (text_x, text_y),
+        &run,
+        bgra(color),
         clip,
     );
 }
@@ -164,7 +150,7 @@ pub fn draw_label_aligned(
 #[allow(clippy::too_many_arguments)]
 pub fn draw_button(
     surf: &mut dyn PixelTarget,
-    fonts: &mut TextFonts,
+    fonts: &Fonts,
     x: i32,
     y: i32,
     w: u32,
@@ -184,7 +170,7 @@ pub fn draw_button(
         w,
         h,
         text,
-        FontFace::UiSemibold,
+        FontId::UI_SEMIBOLD,
         13.0,
         fg,
         true,
@@ -196,7 +182,7 @@ pub fn draw_button(
 #[allow(clippy::too_many_arguments)]
 pub fn draw_badge(
     surf: &mut dyn PixelTarget,
-    fonts: &mut TextFonts,
+    fonts: &Fonts,
     x: i32,
     y: i32,
     w: u32,
@@ -214,7 +200,7 @@ pub fn draw_badge(
         w,
         h,
         text,
-        FontFace::UiSemibold,
+        FontId::UI_SEMIBOLD,
         11.0,
         fg,
         true,
@@ -241,7 +227,7 @@ pub fn draw_themed_panel(
 #[allow(clippy::too_many_arguments)]
 pub fn draw_themed_button(
     surf: &mut dyn PixelTarget,
-    fonts: &mut TextFonts,
+    fonts: &Fonts,
     theme: &dyn Theme,
     x: i32,
     y: i32,

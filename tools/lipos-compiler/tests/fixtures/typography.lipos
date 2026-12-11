@@ -1,0 +1,30 @@
+// Text styling (spec §6.2): size, weight, slant, family, spacing, alignment
+// in the element's box, wrapping and elision. The generated Rust is
+// snapshotted, compiled in lipos-eject-tests and run against a hand-written
+// Rust twin.
+component Typography {
+    pub property <string> note: "Lipos draws wrapped text that fits its width";
+
+    Column {
+        padding: 8px;
+        gap: 4px;
+
+        Text { text: "Title"; font_size: 24px; font_weight: semibold; }
+        Text { text: "Italic aside"; font_italic: true; color: #556677; }
+        Text { text: "let x = 1;"; font_family: "mono"; font_weight: bold; }
+        Text { text: "S P A C E D"; letter_spacing: 2px; }
+        Text {
+            text: "centered";
+            width: 180px;
+            height: 40px;
+            horizontal_alignment: center;
+            vertical_alignment: bottom;
+            background: #eeeeff;
+        }
+        Text { text: "right"; width: 180px; horizontal_alignment: right; }
+        Text { text: note; width: 140px; wrap: word_wrap; }
+        Text { text: note; width: 140px; overflow: elide; }
+        Text { text: "first\nsecond"; }
+        Button { text: "Bigger"; font_size: 20px; font_weight: bold; clicked => { note = "clicked"; } }
+    }
+}

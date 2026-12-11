@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Invalid `.lps` is an error at the offending text, never wrong output.
+//! Invalid `.lipos` is an error at the offending text, never wrong output.
 
 use lipos_compiler::{compile, Diagnostic, Options};
 
 fn errors(src: &str) -> Vec<Diagnostic> {
-    match compile(src, &Options::file("t.lps")) {
+    match compile(src, &Options::file("t.lipos")) {
         Ok(out) => panic!("expected errors, got:\n{}", out.rust),
         Err(diags) => diags,
     }
@@ -52,11 +52,7 @@ fn unsupported_values_are_errors_at_the_value() {
         "yes",
     );
     assert_error("Text { text: \"a\" + 1; }", "join text with", "\"a\" + 1");
-    assert_error(
-        "Column { padding: n; }",
-        "property `n` cannot be read here",
-        "n",
-    );
+    assert_error("Column { padding: n; }", "`n` cannot be read here", "n");
     assert_error("Text { text: \"\\q\"; }", "unknown escape `\\q`", "\\q");
 }
 
@@ -75,11 +71,11 @@ fn malformed_expressions_are_syntax_errors() {
 #[test]
 fn reserved_and_removed_syntax_is_rejected_by_name() {
     let one = |src: &str| errors(src).remove(0).message;
-    assert!(one("import \"x.lps\";").contains("expected `component`"));
-    assert!(one("component T { callback done; }").contains("`callback` is a reserved word"));
+    assert!(one("export component T { Text { } }").contains("drop `export`"));
+    assert!(one("component T { states x { } }").contains("`states` is a reserved word"));
     assert!(one("component T { animate x { } }").contains("`animate` is a reserved word"));
     assert!(one("component T { in-out property <int> n; }")
-        .contains("`in` is not a property visibility"));
+        .contains("`in-out` is not a property visibility"));
     assert!(one("component T { Text { text #= \"a\"; } }").contains("`#=` was removed"));
     assert!(one("component T { Text { @ } }").contains("found `@`"));
 }
@@ -108,7 +104,7 @@ fn widgets_properties_and_handlers_are_checked_against_the_table() {
     assert_error("Button { clicked => { s += 1; } }", "take numbers", "s");
     assert_error(
         "Button { clicked => { x = 1; } }",
-        "only properties can be assigned",
+        "only properties, members of named elements, list rows and their fields can be assigned",
         "x",
     );
 }
@@ -125,7 +121,7 @@ fn names_that_would_break_the_generated_rust_are_errors() {
     );
     assert!(
         msgs("component T { property <int> n; Column { for n in [1] { Text {} } } }")[0]
-            .contains("already a property")
+            .contains("already a name here")
     );
     assert!(msgs("component T { T { } }")[0].contains("cannot contain itself"));
 }
@@ -137,7 +133,7 @@ fn every_problem_is_reported_with_file_line_and_snippet() {
     assert_eq!((diags[1].line, diags[1].column), (3, 12));
     assert_eq!(
         diags[0].to_string(),
-        "t.lps:2:5: unknown widget `VBox`; did you mean `Column`?\n  |\n2 |     VBox { }\n  |     ^^^^"
+        "t.lipos:2:5: unknown widget `VBox`; did you mean `Column`?\n  |\n2 |     VBox { }\n  |     ^^^^"
     );
     let non_ascii = errors("component T { Text { text: 1 × 2; } }").remove(0);
     assert!(non_ascii.message.contains("unexpected character `×`"));

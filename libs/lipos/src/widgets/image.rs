@@ -1,61 +1,84 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Image — renders a raw BGRA8888 pixel buffer into a fixed-size slot.
+//! Image — shows a [`Bitmap`], at its own size or scaled to a set one.
 
 extern crate alloc;
-use alloc::{sync::Arc, vec::Vec};
+use alloc::vec::Vec;
 use core::cell::Cell;
 
+use crate::canvas::Bitmap;
 use crate::dirty::DirtyRegion;
 use crate::event::{Event, EventCx};
 use crate::layout::{Constraints, Rect, Size};
 use crate::node::Node;
 use crate::render_ctx::RenderCtx;
-use crate::signal::{Signal, SubscriptionHandle};
+use crate::signal::SubscriptionHandle;
+use crate::value::Value;
 
-/// Renders a static or dynamic BGRA8888 image.
+/// Shows a bitmap that may change (`None` shows nothing). Without a set
+/// `width`/`height` the widget takes the bitmap's size, and a bitmap of a
+/// new size lays the window out again; with them, the bitmap is scaled
+/// (nearest neighbour).
 ///
-/// `data` is a `Signal<Option<Arc<[u8]>>>` — `None` renders nothing (widget
-/// occupies space but remains transparent). `width` × `height` are fixed at
-/// construction time and determine layout size; `src_stride = width * 4` is
-/// assumed (tightly-packed BGRA rows).
+/// ```
+/// use lipos::prelude::*;
 ///
-/// # Invariant
-///
-/// `data` must contain at least `height * width * 4` bytes when `Some`.
-/// Out-of-bounds reads are silently skipped by `FramebufferCanvas::draw_image`.
+/// let dot = Bitmap::from_bgra(1, 1, vec![0, 0, 255, 255]).unwrap();
+/// let image = Image::new(dot).width(16.0).height(16.0);
+/// # let _ = image;
+/// ```
 pub struct Image {
-    pub(crate) data: Signal<Option<Arc<[u8]>>>,
-    width: u32,
-    height: u32,
+    pub(crate) source: Value<Option<Bitmap>>,
+    width: Option<f32>,
+    height: Option<f32>,
     bounds_cache: Cell<Rect>,
 }
 
 impl Image {
-    /// Create an image widget with a mutable data signal.
-    pub fn new(data: Signal<Option<Arc<[u8]>>>, width: u32, height: u32) -> Self {
+    /// Show `source`: a `Bitmap`, or a `Signal<Option<Bitmap>>` to change it.
+    pub fn new(source: impl Into<Value<Option<Bitmap>>>) -> Self {
         Self {
-            data,
-            width,
-            height,
+            source: source.into(),
+            width: None,
+            height: None,
             bounds_cache: Cell::new(Rect::ZERO),
         }
     }
 
-    /// Convenience: wrap a static BGRA slice (no dynamic updates needed).
-    pub fn static_bgra(data: Arc<[u8]>, width: u32, height: u32) -> Self {
-        Self::new(Signal::new(Some(data)), width, height)
+    /// Width in pixels; the bitmap is scaled to it.
+    pub fn width(mut self, width: f32) -> Self {
+        self.width = Some(width);
+        self
+    }
+
+    /// Height in pixels; the bitmap is scaled to it.
+    pub fn height(mut self, height: f32) -> Self {
+        self.height = Some(height);
+        self
+    }
+
+    fn size(&self, constraints: Constraints) -> Size {
+        let own = self
+            .source
+            .get()
+            .as_ref()
+            .map_or((0.0, 0.0), |b| (b.width() as f32, b.height() as f32));
+        constraints.constrain(Size::new(
+            self.width.unwrap_or(own.0),
+            self.height.unwrap_or(own.1),
+        ))
     }
 }
 
 impl Node for Image {
     fn layout(&mut self, constraints: Constraints, _cx: &mut crate::layout::LayoutCx<'_>) -> Size {
-        let size = constraints.constrain(Size {
-            w: self.width as f32,
-            h: self.height as f32,
-        });
+        let size = self.size(constraints);
         self.bounds_cache
             .set(Rect::from_origin_size(constraints.origin, size));
         size
+    }
+
+    fn measure(&mut self, constraints: Constraints, _cx: &mut crate::layout::LayoutCx<'_>) -> Size {
+        self.size(constraints)
     }
 
     fn bounds(&self) -> Rect {
@@ -63,11 +86,8 @@ impl Node for Image {
     }
 
     fn paint(&self, cx: &mut RenderCtx<'_>) {
-        // canvas.draw_image(dest: Rect, pixels: &[u8], src_stride: u32)
-        // src_stride = width * 4 for tightly-packed BGRA rows.
-        if let Some(pixels) = &*self.data.get() {
-            let dest = self.bounds_cache.get();
-            cx.canvas.draw_image(dest, pixels, self.width * 4);
+        if let Some(bitmap) = &*self.source.get() {
+            cx.canvas.draw_bitmap(self.bounds_cache.get(), bitmap);
         }
     }
 
@@ -78,8 +98,17 @@ impl Node for Image {
 
     fn collect_dirty_handles(&mut self, region: DirtyRegion) -> Vec<SubscriptionHandle> {
         let bounds = self.bounds_cache.get();
-        let h = self.data.subscribe(move || {
-            region.borrow_mut().mark(bounds);
+        let sized = self.width.is_some() && self.height.is_some();
+        let source = self.source.clone();
+        let shown = Cell::new(source.get().as_ref().map(|b| (b.width(), b.height())));
+        let h = self.source.subscribe(move || {
+            let now = source.get().as_ref().map(|b| (b.width(), b.height()));
+            let mut region = region.borrow_mut();
+            if sized || shown.replace(now) == now {
+                region.mark(bounds);
+            } else {
+                region.request_layout();
+            }
         });
         alloc::vec![h]
     }

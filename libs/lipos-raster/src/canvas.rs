@@ -125,6 +125,54 @@ impl<'a> Canvas<'a> {
         }
     }
 
+    /// [`Self::fill_round`] with each pixel's color from `paint(x, y)`.
+    pub fn fill_round_with(&mut self, shape: &RoundRect, mut paint: impl FnMut(i64, i64) -> Bgra) {
+        for row in self.rows(shape) {
+            let (li, ri) = shape.insets(row);
+            let x = i64::from(shape.x);
+            let y = i64::from(shape.y) + i64::from(row);
+            let (x0, x1) = (x + i64::from(li), x + i64::from(shape.w) - i64::from(ri));
+            self.span_with(y, x0, x1, &mut paint);
+        }
+    }
+
+    /// An outline `width` pixels wide inside `shape`, each pixel's color from
+    /// `paint(x, y)`. Width 1 is exactly [`Self::stroke_round`]; wider rings
+    /// end at an inner shape inset by `width` with radii reduced by `width`.
+    pub fn stroke_round_with(
+        &mut self,
+        shape: &RoundRect,
+        width: u32,
+        mut paint: impl FnMut(i64, i64) -> Bgra,
+    ) {
+        let x = i64::from(shape.x);
+        if width <= 1 {
+            for row in self.rows(shape) {
+                let ((l0, l1), (r0, r1)) = shape.outline(row);
+                let y = i64::from(shape.y) + i64::from(row);
+                self.span_with(y, x + i64::from(l0), x + i64::from(l1), &mut paint);
+                self.span_with(y, x + i64::from(r0), x + i64::from(r1), &mut paint);
+            }
+            return;
+        }
+        let inner = shape.inset(width);
+        for row in self.rows(shape) {
+            let (li, ri) = shape.insets(row);
+            let y = i64::from(shape.y) + i64::from(row);
+            let (start, end) = (x + i64::from(li), x + i64::from(shape.w) - i64::from(ri));
+            match inner.filter(|i| row >= width && row - width < i.h) {
+                Some(i) => {
+                    let (il, ir) = i.insets(row - width);
+                    let hole0 = i64::from(i.x) + i64::from(il);
+                    let hole1 = i64::from(i.x) + i64::from(i.w) - i64::from(ir);
+                    self.span_with(y, start, hole0.max(start), &mut paint);
+                    self.span_with(y, hole1.min(end), end, &mut paint);
+                }
+                None => self.span_with(y, start, end, &mut paint),
+            }
+        }
+    }
+
     /// Shape rows that intersect the clip, as row indices relative to `shape.y`.
     fn rows(&self, shape: &RoundRect) -> core::ops::Range<u32> {
         let top = i64::from(shape.y);
@@ -135,6 +183,16 @@ impl<'a> Canvas<'a> {
 
     pub(super) fn pixel(&mut self, x: i64, y: i64, color: Bgra) {
         self.span(y, x, x + 1, color);
+    }
+
+    fn span_with(&mut self, y: i64, x0: i64, x1: i64, paint: &mut impl FnMut(i64, i64) -> Bgra) {
+        let (x0, x1) = (x0.max(self.x0), x1.min(self.x1));
+        if y < self.y0 || y >= self.y1 || x0 >= x1 {
+            return;
+        }
+        for x in x0..x1 {
+            self.span(y, x, x + 1, paint(x, y));
+        }
     }
 
     pub(super) fn span(&mut self, y: i64, x0: i64, x1: i64, color: Bgra) {

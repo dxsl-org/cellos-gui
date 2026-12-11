@@ -1,0 +1,25 @@
+// A TabWidget: pages under titles, a bound current tab, a change handler,
+// and a title that follows a property.
+component Tabs {
+    pub property <int> tab;
+    pub property <string> name: "Ann";
+    pub property <int> switches;
+
+    TabWidget {
+        current @= tab;
+        changed(index) => { switches += 1; }
+        Tab {
+            title: "General";
+            Column {
+                padding: 8px;
+                gap: 4px;
+                TextEdit { text @= name; }
+                Button { text: "About"; clicked => { tab = 1; } }
+            }
+        }
+        Tab {
+            title: "About \{switches}";
+            Text { text: "Hello, \{name}"; }
+        }
+    }
+}

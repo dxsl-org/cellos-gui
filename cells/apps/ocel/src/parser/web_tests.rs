@@ -29,7 +29,7 @@ fn laid_out(
     width: u32,
     height: u32,
 ) -> WebLayout {
-    layout(&mut TextFonts::new(), arena, external, width, height).unwrap()
+    layout(&mut Fonts::new(), arena, external, width, height).unwrap()
 }
 #[test]
 fn taffy_flex_geometry_responds_to_viewport_and_media_queries() {
@@ -84,7 +84,7 @@ fn relayout_observes_dom_text_style_and_class_changes_without_losing_css() {
     text(&mut arena, target, "initial");
     let mut doc = crate::doc::Document::new();
     doc.arena = Some(arena);
-    assert!(doc.relayout_from_arena(&mut TextFonts::new(), 400, 300));
+    assert!(doc.relayout_from_arena(&mut Fonts::new(), 400, 300));
     assert_eq!(box_for(doc.web_layout.as_ref().unwrap(), target).width, 200);
     let arena = doc.arena.as_mut().unwrap();
     if let NodeData::Element { attributes, .. } = &mut arena.get_mut(target).unwrap().data {
@@ -92,7 +92,7 @@ fn relayout_observes_dom_text_style_and_class_changes_without_losing_css() {
     }
     let text_id = arena.get(target).unwrap().first_child.unwrap();
     arena.get_mut(text_id).unwrap().data = NodeData::Text(String::from("changed"));
-    assert!(doc.relayout_from_arena(&mut TextFonts::new(), 400, 300));
+    assert!(doc.relayout_from_arena(&mut Fonts::new(), 400, 300));
     let target_box = box_for(doc.web_layout.as_ref().unwrap(), target);
     assert_eq!(target_box.width, 40);
     assert_eq!(target_box.background, Some(Color::rgb(0, 0, 255)));
@@ -116,11 +116,11 @@ fn inline_links_keep_node_ids_and_unicode_uses_glyph_not_utf8_width() {
         .map(|r| r.span.text.as_str())
         .collect();
     assert_eq!(painted, "ééééé");
-    let mut fonts = TextFonts::new();
+    let mut fonts = Fonts::new();
     for line in &text_box.lines {
         assert!(line.width <= 32.0);
         for run in &line.runs {
-            assert!((run.width - fonts.measure(run.face(), &run.span.text, run.px)).abs() < 0.01);
+            assert!((run.width - fonts.measure(&run.span.text, run.face(), run.px)).abs() < 0.01);
         }
     }
     assert_eq!(
@@ -218,7 +218,7 @@ fn pre_wrap_preserves_spaces_while_wrapping_at_viewport_width() {
 
 #[test]
 fn vietnamese_canonical_forms_share_wrapping_and_advances() {
-    let mut fonts = TextFonts::new();
+    let mut fonts = Fonts::new();
     let nfc = TextRun::new(StyledSpan::plain("Tiếng Việt ở Huế"), 16.0, None, 20.0);
     let nfd = TextRun::new(
         StyledSpan::plain(
@@ -264,13 +264,13 @@ fn css_sizes_faces_baselines_alignment_and_link_rectangles_are_measured() {
     let b = laid.boxes.iter().find(|b| !b.lines.is_empty()).unwrap();
     let line = &b.lines[0];
     let run = &line.runs[0];
-    let mut fonts = TextFonts::new();
+    let mut fonts = Fonts::new();
     assert_eq!(run.px, 23.0);
-    assert_eq!(run.face(), FontFace::UiSemiboldItalic);
-    assert_eq!(line.runs[1].face(), FontFace::MonoRegular);
-    assert!((run.width - fonts.measure(run.face(), &run.span.text, 23.0)).abs() < 0.01);
+    assert_eq!(run.face(), FontId::UI_SEMIBOLD_ITALIC);
+    assert_eq!(line.runs[1].face(), FontId::MONO);
+    assert!((run.width - fonts.measure(&run.span.text, run.face(), 23.0)).abs() < 0.01);
     assert!((run.x + line.width - b.width as f32).abs() < 0.01);
-    assert!(line.baseline >= fonts.ascender(run.face(), 23.0));
+    assert!(line.baseline >= fonts.ascent(run.face(), 23.0));
     let left = b.x + run.x as i32 + 1;
     assert_eq!(laid.hit_link(left, b.y + 1, 0), Some(String::from("/type")));
     assert_eq!(laid.hit_node(left, b.y + 1, 0), Some(a));
@@ -280,7 +280,7 @@ fn css_sizes_faces_baselines_alignment_and_link_rectangles_are_measured() {
 #[test]
 fn markdown_and_plain_text_wrap_using_pixel_width_and_real_faces() {
     use crate::doc::{DocNode, Document};
-    let mut fonts = TextFonts::new();
+    let mut fonts = Fonts::new();
     let mut doc = Document::new();
     let mut styled = StyledSpan::plain("AV Tiếng Việt long words");
     styled.bold = true;
@@ -304,14 +304,14 @@ fn markdown_and_plain_text_wrap_using_pixel_width_and_real_faces() {
             assert!(line.width <= 72.0);
             for run in &line.runs {
                 assert!(
-                    (run.width - fonts.measure(run.face(), &run.span.text, run.px)).abs() < 0.01
+                    (run.width - fonts.measure(&run.span.text, run.face(), run.px)).abs() < 0.01
                 );
             }
         }
     }
     assert_eq!(
         doc.layout_boxes[0].lines[0].runs[0].face(),
-        FontFace::UiSemiboldItalic
+        FontId::UI_SEMIBOLD_ITALIC
     );
     let rows = doc.layout_boxes[2].table_rows.as_ref().unwrap();
     assert!(rows[1].cells[0].lines.len() > 1);
@@ -357,7 +357,7 @@ fn oversized_css_font_sizes_are_bounded_before_layout_and_paint() {
         128.0
     );
     let laid = laid_out(&arena, &[], 500, 300);
-    let mut fonts = TextFonts::new();
+    let mut fonts = Fonts::new();
     for b in &laid.boxes {
         for line in &b.lines {
             for run in &line.runs {
@@ -365,7 +365,7 @@ fn oversized_css_font_sizes_are_bounded_before_layout_and_paint() {
                 assert!(run.line_height <= 192.0);
                 assert!(line.height <= 192);
                 assert!(
-                    (run.width - fonts.measure(run.face(), &run.span.text, run.px)).abs() < 0.01
+                    (run.width - fonts.measure(&run.span.text, run.face(), run.px)).abs() < 0.01
                 );
             }
         }
@@ -374,7 +374,7 @@ fn oversized_css_font_sizes_are_bounded_before_layout_and_paint() {
 
 #[test]
 fn collapsed_spaces_keep_their_source_link_node_style_and_hit_rectangle() {
-    let mut fonts = TextFonts::new();
+    let mut fonts = Fonts::new();
     for inside_anchor in [false, true] {
         let mut arena = DocumentArena::new();
         let root = arena.root;
@@ -403,9 +403,9 @@ fn collapsed_spaces_keep_their_source_link_node_style_and_hit_rectangle() {
         assert_eq!(first.span.text, "foo ");
         assert_eq!(first.node_id, Some(if inside_anchor { a } else { p }));
         assert_eq!(first.px, if inside_anchor { 23.0 } else { 11.0 });
-        assert!((first.width - fonts.measure(first.face(), "foo ", first.px)).abs() < 0.01);
+        assert!((first.width - fonts.measure("foo ", first.face(), first.px)).abs() < 0.01);
         let gap = b.x
-            + (fonts.measure(first.face(), "foo", first.px)
+            + (fonts.measure("foo", first.face(), first.px)
                 + fonts.advance(first.face(), ' ', first.px) * 0.5) as i32;
         assert_eq!(
             laid.hit_node(gap, b.y + 1, 0),
@@ -430,9 +430,9 @@ fn parsed_html_preserves_whitespace_between_styled_inline_elements() {
     let runs = &b.lines[0].runs;
     let painted: String = runs.iter().map(|r| r.span.text.as_str()).collect();
     assert_eq!(painted, "đậm nghiêng");
-    assert_eq!(runs[0].face(), FontFace::UiSemibold);
+    assert_eq!(runs[0].face(), FontId::UI_SEMIBOLD);
     assert_eq!(runs[1].span.text, " ");
-    assert_eq!(runs[2].face(), FontFace::UiItalic);
+    assert_eq!(runs[2].face(), FontId::UI_ITALIC);
 }
 
 #[test]
@@ -576,7 +576,7 @@ fn document_reader_restores_dom_and_uses_cached_images_without_title_duplication
         pixels: pixels.clone(),
     });
     let original = doc.arena.as_ref().unwrap().clone();
-    let mut fonts = TextFonts::new();
+    let mut fonts = Fonts::new();
     assert!(doc.relayout_from_arena(&mut fonts, 600, 400));
     assert!(doc
         .web_layout
@@ -642,7 +642,7 @@ fn active_html_controls_are_hit_editable_stable_and_owner_correct() {
         .find(|node| node.get_attribute("type") == Some("submit"))
         .unwrap()
         .id;
-    let mut fonts = TextFonts::new();
+    let mut fonts = Fonts::new();
     assert!(doc.relayout_from_arena(&mut fonts, 600, 400));
     let b = box_for(doc.web_layout.as_ref().unwrap(), input);
     assert_eq!(
@@ -674,7 +674,7 @@ fn unicode_search_highlights_toc_anchors_and_zoom_share_active_geometry() {
     let mut doc = crate::doc::Document::new();
     doc.nodes = output.nodes;
     doc.arena = Some(output.arena);
-    let mut fonts = TextFonts::new();
+    let mut fonts = Fonts::new();
     assert!(doc.relayout_from_arena(&mut fonts, 600, 400));
     let query = "tie\u{302}\u{301}ng vie\u{323}\u{302}t";
     assert_eq!(doc.search(query).len(), 3);
@@ -722,7 +722,7 @@ fn zoom_large_css_font_stays_inside_glyph_atlas_limit() {
     let mut doc = crate::doc::Document::new();
     doc.nodes = output.nodes;
     doc.arena = Some(output.arena);
-    doc.set_zoom(200, &mut TextFonts::new(), 600, 400);
+    doc.set_zoom(200, &mut Fonts::new(), 600, 400);
     assert!(doc.last_error.is_none());
     assert!(doc
         .web_layout
@@ -750,7 +750,7 @@ fn checked_parsing_rejects_bogus_close_depth_and_css_growth_before_layout() {
         level: 1,
         text: String::from("Budget")
     }];
-    let mut fonts = TextFonts::new();
+    let mut fonts = Fonts::new();
     doc.compute_layout(&mut fonts, 600);
     let original = doc.total_height;
     doc.set_memory_budget(1);
@@ -819,7 +819,7 @@ fn markdown_preserves_ordered_labels_unmatched_delimiters_and_unicode_search() {
         .all(|span| !span.bold && !span.code && span.link.is_none()));
     let mut doc = crate::doc::Document::new();
     doc.nodes = nodes;
-    doc.compute_layout(&mut TextFonts::new(), 600);
+    doc.compute_layout(&mut Fonts::new(), 600);
     assert_eq!(doc.search("TIẾNG VIỆT").len(), 1);
     assert_eq!(doc.anchor_y("tiếng-việt"), Some(doc.toc()[0].y));
     assert_eq!(
@@ -1285,8 +1285,8 @@ fn image_percentage_calc_survives_replaced_element_sizing_and_preserves_ratio() 
         height: 200,
         pixels: Rc::new(alloc::vec![0;400*200*4]),
     }];
-    let laid = layout_with_nodes_zoom(&mut TextFonts::new(), &arena, &[], 1000, 600, &assets, 1.0)
-        .unwrap();
+    let laid =
+        layout_with_nodes_zoom(&mut Fonts::new(), &arena, &[], 1000, 600, &assets, 1.0).unwrap();
     assert_eq!(
         (box_for(&laid, image).width, box_for(&laid, image).height),
         (280, 140)
@@ -1451,8 +1451,8 @@ fn inline_blocks_are_atomic_painted_boxes_in_mixed_text_line_flow() {
     text(&mut arena, parent, "B");
     let laid = laid_out(&arena, &[], 1000, 600);
     let b = box_for(&laid, atomic);
-    let mut fonts = TextFonts::new();
-    let a_width = fonts.measure(FontFace::UiRegular, "A", 16.0);
+    let mut fonts = Fonts::new();
+    let a_width = fonts.measure("A", FontId::UI, 16.0);
     assert!((b.x as f32 - a_width).abs() <= 1.0);
     assert_eq!((b.width, b.height), (110, 50));
     assert_eq!(b.padding, [3; 4]);
@@ -1632,8 +1632,8 @@ fn images_honor_two_explicit_css_or_attribute_axes_without_ratio_expansion() {
         height: 200,
         pixels: Rc::new(alloc::vec![0;400*200*4]),
     });
-    let laid = layout_with_nodes_zoom(&mut TextFonts::new(), &arena, &[], 1000, 600, &assets, 1.0)
-        .unwrap();
+    let laid =
+        layout_with_nodes_zoom(&mut Fonts::new(), &arena, &[], 1000, 600, &assets, 1.0).unwrap();
     assert_eq!(
         (box_for(&laid, css).width, box_for(&laid, css).height),
         (300, 10)

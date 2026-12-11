@@ -6,6 +6,7 @@
 //! work as for any other widget.
 
 extern crate alloc;
+use crate::canvas::Radii;
 use alloc::{boxed::Box, vec::Vec};
 
 use crate::dirty::DirtyRegion;
@@ -64,7 +65,7 @@ impl Drawing {
     }
 
     /// Repaint the canvas whenever `signal` changes.
-    pub fn redraw_on<T: 'static>(mut self, signal: &Signal<T>) -> Self {
+    pub fn redraw<T: 'static>(mut self, signal: &Signal<T>) -> Self {
         let signal = signal.clone();
         self.triggers
             .push(Box::new(move |repaint| signal.subscribe(repaint)));
@@ -89,9 +90,9 @@ impl Node for Drawing {
 
     fn paint(&self, cx: &mut RenderCtx<'_>) {
         // Containers cull by bounds, so the drawing must stay inside them.
-        cx.canvas.clip_push(self.bounds);
+        cx.canvas.push_clip(self.bounds, Radii::ZERO);
         (self.paint)(cx, self.bounds);
-        cx.canvas.clip_pop();
+        cx.canvas.pop_clip();
     }
 
     fn event(&mut self, event: &Event, cx: &EventCx<'_>) -> bool {
@@ -134,7 +135,7 @@ mod tests {
     fn a_redraw_signal_repaints_only_its_canvas() {
         let data = Signal::new(0u8);
         let (watched, other) = (Rc::new(Cell::new(0)), Rc::new(Cell::new(0)));
-        let root = crate::column![counting(&watched).redraw_on(&data), counting(&other)];
+        let root = crate::column![counting(&watched).redraw(&data), counting(&other)];
         let mut app = App::new(
             root,
             Box::new(TargetRenderer::new(BufferTarget::new(40, 40))),

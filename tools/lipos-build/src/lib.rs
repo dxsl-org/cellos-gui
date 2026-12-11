@@ -1,21 +1,25 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Compile `.lps` files from `build.rs`.
+//! Compile `.lipos` files from `build.rs`.
 //!
 //! ```no_run
 //! // In build.rs's `main`:
-//! lipos_build::compile("ui/*.lps");
+//! lipos_build::compile("ui/*.lipos");
 //! ```
 //!
-//! `ui/counter.lps` becomes `$OUT_DIR/counter.rs`; the crate includes it with
-//! `include!(concat!(env!("OUT_DIR"), "/counter.rs"));`.
+//! `ui/counter.lipos` becomes `$OUT_DIR/counter.rs`, and `$OUT_DIR/lipos.rs`
+//! includes every generated file; the crate includes it with
+//! `include!(concat!(env!("OUT_DIR"), "/lipos.rs"));`.
 //!
-//! Each `dir/*.lps` file becomes `$OUT_DIR/<file stem>.rs`. Cargo re-runs the
-//! build script when a matched file changes and when files are added to or
-//! removed from `dir`.
+//! Each `dir/*.lipos` file becomes `$OUT_DIR/<file stem>.rs`. Files they import
+//! are compiled too, named after their path from the manifest directory
+//! (`ui/parts/row.lipos` → `ui_parts_row.rs`). Generated files find imported
+//! items through the scope that includes them, so include `lipos.rs` (or all
+//! of them) in one module. Cargo re-runs the build script when a compiled
+//! file changes and when files are added to or removed from `dir`.
 
 #![deny(missing_docs)]
 
-use lipos_compiler::{Diagnostic, Options};
+use lipos_compiler::Diagnostic;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
@@ -23,25 +27,34 @@ use std::path::{Path, PathBuf};
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum Error {
-    /// The pattern is not `dir/*.lps` (or `*.lps`).
+    /// The pattern is not `dir/*.lipos` (or `*.lipos`).
     Pattern(String),
-    /// Reading a `.lps` file or writing its output failed.
+    /// Reading a `.lipos` file or writing its output failed.
     Io(PathBuf, std::io::Error),
-    /// `.lps` files with errors; each diagnostic names its file.
-    Lps(Vec<Diagnostic>),
+    /// `.lipos` files with errors; each diagnostic names its file.
+    Lipos(Vec<Diagnostic>),
+    /// A file whose output would be `lipos.rs`, the file that includes all
+    /// the others (`lipos.lipos`).
+    ReservedName(PathBuf),
 }
 
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Error::Pattern(p) => write!(f, "lipos-build: pattern `{p}` is not `dir/*.lps`"),
+            Error::Pattern(p) => write!(f, "lipos-build: pattern `{p}` is not `dir/*.lipos`"),
             Error::Io(path, e) => write!(f, "lipos-build: {}: {e}", path.display()),
-            Error::Lps(diags) => {
+            Error::Lipos(diags) => {
                 for d in diags {
                     writeln!(f, "{d}\n")?;
                 }
-                write!(f, "lipos-build: {} error(s) in .lps files", diags.len())
+                write!(f, "lipos-build: {} error(s) in .lipos files", diags.len())
             }
+            Error::ReservedName(path) => write!(
+                f,
+                "lipos-build: {}: its output would overwrite `lipos.rs`, which includes every \
+                 compiled file; rename it",
+                path.display()
+            ),
         }
     }
 }
@@ -56,8 +69,9 @@ pub fn compile(pattern: &str) {
     }
 }
 
-/// Compile every `.lps` file matching `pattern` (`dir/*.lps`, relative to
-/// `CARGO_MANIFEST_DIR`) into `$OUT_DIR`; returns the files written, sorted.
+/// Compile every `.lipos` file matching `pattern` (`dir/*.lipos`, relative to
+/// `CARGO_MANIFEST_DIR`), and every file they import, into `$OUT_DIR`;
+/// returns the files written, sorted, `lipos.rs` last.
 ///
 /// Must run inside a build script (it reads `CARGO_MANIFEST_DIR` and
 /// `OUT_DIR`, and prints `cargo:rerun-if-changed` lines).
@@ -71,43 +85,82 @@ pub fn try_compile(pattern: &str) -> Result<Vec<PathBuf>, Error> {
     let (Some(manifest), Some(out)) = (manifest, out) else {
         panic!("lipos_build::try_compile runs in a build script (CARGO_MANIFEST_DIR, OUT_DIR)");
     };
-    let dir = manifest.join(source_dir(pattern)?);
-    // The directory itself, so adding or removing a file re-runs the build.
-    println!("cargo:rerun-if-changed={}", dir.display());
-    let mut written = Vec::new();
-    let mut diags = Vec::new();
-    for path in lps_files(&dir)? {
+    let (watched, result) = compile_into(&manifest, &out, pattern);
+    for path in watched {
         println!("cargo:rerun-if-changed={}", path.display());
-        let src = std::fs::read_to_string(&path).map_err(|e| Error::Io(path.clone(), e))?;
-        let options = Options::file(path.display().to_string());
-        match lipos_compiler::compile(&src, &options) {
-            Ok(output) => {
-                let stem = path.file_stem().unwrap_or_default().to_string_lossy();
-                let target = out.join(format!("{stem}.rs"));
-                std::fs::write(&target, output.rust).map_err(|e| Error::Io(target.clone(), e))?;
-                written.push(target);
-            }
-            Err(errors) => diags.extend(errors),
-        }
     }
-    if diags.is_empty() {
-        Ok(written)
-    } else {
-        Err(Error::Lps(diags))
-    }
+    result
 }
 
-/// The directory part of `dir/*.lps` (`.` for `*.lps`).
+/// [`try_compile`] without the environment: the files to watch, and the
+/// files written.
+fn compile_into(
+    manifest: &Path,
+    out: &Path,
+    pattern: &str,
+) -> (Vec<PathBuf>, Result<Vec<PathBuf>, Error>) {
+    let dir = match source_dir(pattern) {
+        Ok(dir) => manifest.join(dir),
+        Err(e) => return (Vec::new(), Err(e)),
+    };
+    // The directory itself, so adding or removing a file re-runs the build.
+    let mut watched = vec![dir.clone()];
+    let entries = match lipos_files(&dir) {
+        Ok(files) => files,
+        Err(e) => return (watched, Err(e)),
+    };
+    watched.extend(entries.iter().cloned());
+    let compiled = match lipos_compiler::compile_files(manifest, &entries) {
+        Ok(compiled) => compiled,
+        Err(diags) => return (watched, Err(Error::Lipos(diags))),
+    };
+    let mut written = Vec::new();
+    let mut includes = String::from("// Generated by lipos-build: every compiled .lipos file.\n");
+    for c in &compiled {
+        if !watched.contains(&c.path) {
+            watched.push(c.path.clone());
+        }
+        let name = if entries.contains(&c.path) {
+            c.path
+                .file_stem()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned()
+        } else {
+            c.relative.trim_end_matches(".lipos").replace('/', "_")
+        };
+        if name == "lipos" {
+            return (watched, Err(Error::ReservedName(c.path.clone())));
+        }
+        let target = out.join(format!("{name}.rs"));
+        if let Err(e) = std::fs::write(&target, &c.rust) {
+            return (watched, Err(Error::Io(target, e)));
+        }
+        includes.push_str(&format!(
+            "include!(concat!(env!(\"OUT_DIR\"), \"/{name}.rs\"));\n"
+        ));
+        written.push(target);
+    }
+    written.sort();
+    let all = out.join("lipos.rs");
+    if let Err(e) = std::fs::write(&all, includes) {
+        return (watched, Err(Error::Io(all, e)));
+    }
+    written.push(all);
+    (watched, Ok(written))
+}
+
+/// The directory part of `dir/*.lipos` (`.` for `*.lipos`).
 fn source_dir(pattern: &str) -> Result<&str, Error> {
     let (dir, files) = pattern.rsplit_once('/').unwrap_or((".", pattern));
-    if files != "*.lps" || dir.contains('*') {
+    if files != "*.lipos" || dir.contains('*') {
         return Err(Error::Pattern(pattern.to_string()));
     }
     Ok(dir)
 }
 
-/// The `.lps` files directly in `dir`, sorted; none if it does not exist.
-fn lps_files(dir: &Path) -> Result<Vec<PathBuf>, Error> {
+/// The `.lipos` files directly in `dir`, sorted; none if it does not exist.
+fn lipos_files(dir: &Path) -> Result<Vec<PathBuf>, Error> {
     let entries = match std::fs::read_dir(dir) {
         Ok(entries) => entries,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -115,7 +168,7 @@ fn lps_files(dir: &Path) -> Result<Vec<PathBuf>, Error> {
     };
     let mut files: Vec<PathBuf> = entries
         .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| p.extension().is_some_and(|ext| ext == "lps"))
+        .filter(|p| p.extension().is_some_and(|ext| ext == "lipos"))
         .collect();
     files.sort();
     Ok(files)
@@ -126,17 +179,92 @@ mod tests {
     use super::*;
 
     #[test]
-    fn patterns_name_one_directory_of_lps_files() {
-        assert_eq!(source_dir("*.lps").unwrap(), ".");
-        assert_eq!(source_dir("ui/*.lps").unwrap(), "ui");
-        assert!(matches!(source_dir("**/*.lps"), Err(Error::Pattern(_))));
+    fn patterns_name_one_directory_of_lipos_files() {
+        assert_eq!(source_dir("*.lipos").unwrap(), ".");
+        assert_eq!(source_dir("ui/*.lipos").unwrap(), "ui");
+        assert!(matches!(source_dir("**/*.lipos"), Err(Error::Pattern(_))));
         assert!(matches!(source_dir("ui/*.vi"), Err(Error::Pattern(_))));
     }
 
     #[test]
     fn a_missing_directory_has_no_files() {
-        assert!(lps_files(Path::new("/nonexistent-lipos-build-dir"))
+        assert!(lipos_files(Path::new("/nonexistent-lipos-build-dir"))
             .unwrap()
             .is_empty());
+    }
+}
+
+#[cfg(test)]
+mod project_tests {
+    use super::*;
+
+    /// A fresh directory under the system temp dir, emptied first.
+    fn scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("lipos-build-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn imported_files_are_compiled_watched_and_included() {
+        let manifest = scratch("manifest");
+        let out = scratch("out");
+        std::fs::create_dir_all(manifest.join("ui/parts")).unwrap();
+        std::fs::write(
+            manifest.join("ui/parts/row.lipos"),
+            "struct Item { name: string }\ncomponent Line { pub property <Item> item; Text { text: item.name; } }\n",
+        )
+        .unwrap();
+        std::fs::write(
+            manifest.join("ui/app.lipos"),
+            "import { Line, Item } from \"parts/row.lipos\";\ncomponent App { Line { item: Item { name: \"a\" }; } }\n",
+        )
+        .unwrap();
+        let (watched, written) = compile_into(&manifest, &out, "ui/*.lipos");
+        let written = written.unwrap();
+        let names: Vec<_> = written
+            .iter()
+            .map(|p| p.file_name().unwrap().to_owned())
+            .collect();
+        assert_eq!(names, ["app.rs", "ui_parts_row.rs", "lipos.rs"]);
+        // Editing the imported file re-runs the build script.
+        assert!(watched.contains(&manifest.join("ui/parts/row.lipos")));
+        let all = std::fs::read_to_string(out.join("lipos.rs")).unwrap();
+        assert!(all.contains("\"/app.rs\"") && all.contains("\"/ui_parts_row.rs\""));
+    }
+
+    #[test]
+    fn import_errors_name_the_importing_file() {
+        let manifest = scratch("errors");
+        let out = scratch("errors-out");
+        std::fs::create_dir_all(manifest.join("ui")).unwrap();
+        std::fs::write(
+            manifest.join("ui/app.lipos"),
+            "import { Row } from \"../../outside.lipos\";\ncomponent App { Text { } }\n",
+        )
+        .unwrap();
+        let (_, result) = compile_into(&manifest, &out, "ui/*.lipos");
+        let Err(Error::Lipos(diags)) = result else {
+            panic!("expected an import error")
+        };
+        assert_eq!(diags[0].file.as_deref(), Some("ui/app.lipos"));
+        assert!(
+            diags[0].message.contains("leaves the crate") || diags[0].message.contains("outside")
+        );
+    }
+
+    #[test]
+    fn a_file_named_lipos_lipos_is_refused_before_it_overwrites_the_include_file() {
+        let manifest = scratch("reserved");
+        let out = scratch("reserved-out");
+        std::fs::create_dir_all(manifest.join("ui")).unwrap();
+        std::fs::write(
+            manifest.join("ui/lipos.lipos"),
+            "component App { Text { } }\n",
+        )
+        .unwrap();
+        let (_, result) = compile_into(&manifest, &out, "ui/*.lipos");
+        assert!(matches!(result, Err(Error::ReservedName(p)) if p.ends_with("lipos.lipos")));
     }
 }

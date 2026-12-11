@@ -92,6 +92,21 @@ impl RoundRect {
         r.min(self.w / 2).min(self.h / 2)
     }
 
+    /// The shape `by` pixels in from every side, radii reduced by `by`;
+    /// `None` when nothing is left.
+    pub fn inset(&self, by: u32) -> Option<Self> {
+        let (w, h) = (self.w.checked_sub(2 * by)?, self.h.checked_sub(2 * by)?);
+        let r = |r: u32| r.saturating_sub(by);
+        let radii = Radii {
+            top_left: r(self.radii.top_left),
+            top_right: r(self.radii.top_right),
+            bottom_right: r(self.radii.bottom_right),
+            bottom_left: r(self.radii.bottom_left),
+        };
+        let at = i32::try_from(by).ok()?;
+        (w > 0 && h > 0).then(|| Self::new(self.x + at, self.y + at, w, h, radii))
+    }
+
     /// Pixels left uncovered at the start and at the end of `row` (0 = top).
     pub fn insets(&self, row: u32) -> (u32, u32) {
         if row >= self.h {

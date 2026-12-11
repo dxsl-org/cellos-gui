@@ -1,4 +1,4 @@
 fn main() {
-    lipos_build::compile("*.lps");
+    lipos_build::compile("*.lipos");
     cell_build::emit_linker_script();
 }

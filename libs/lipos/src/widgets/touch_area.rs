@@ -2,7 +2,7 @@
 //! TouchArea — transparent hit-zone for raw gesture capture.
 //!
 //! Wraps a child widget and intercepts pointer/touch events before they
-//! reach the child. Fires `on_tap` on short press-release, `on_drag` on moves.
+//! reach the child. Fires `on_tapped` on short press-release, `on_dragged` on moves.
 
 extern crate alloc;
 use alloc::boxed::Box;
@@ -30,7 +30,7 @@ pub struct TouchArea {
 
 impl TouchArea {
     /// A gesture layer around `child` with no tap or drag handler.
-    pub fn new(child: impl crate::build::IntoNode) -> Self {
+    pub fn new(child: impl crate::node::IntoNode) -> Self {
         Self {
             child: child.into_node(),
             on_tap: None,
@@ -41,14 +41,14 @@ impl TouchArea {
     }
 
     /// Fire `f` when a tap is recognized (short press-release, no drag).
-    pub fn on_tap(mut self, f: impl Fn() + 'static) -> Self {
+    pub fn on_tapped(mut self, f: impl Fn() + 'static) -> Self {
         self.on_tap = Some(Box::new(f));
         self
     }
 
     /// Fire `f(delta)` continuously while dragging, where `delta` is movement
     /// from the initial press position.
-    pub fn on_drag(mut self, f: impl Fn(Point) + 'static) -> Self {
+    pub fn on_dragged(mut self, f: impl Fn(Point) + 'static) -> Self {
         self.on_drag = Some(Box::new(f));
         self
     }

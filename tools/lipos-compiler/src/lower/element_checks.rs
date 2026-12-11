@@ -5,7 +5,7 @@
 use super::emit::{call, chain};
 use super::widgets::{self, Call, Widget, FLEX_CHILD};
 use super::Lower;
-use crate::syntax::ast::{Element, Node};
+use crate::syntax::ast::Element;
 
 /// A node with the flex child properties it was given.
 pub(super) struct Item {
@@ -23,6 +23,7 @@ impl Lower<'_> {
                 continue;
             }
             let known = widget.props.iter().any(|p| p.name == name)
+                || super::brush::is_decoration(name, &super::brush::own_props(widget))
                 || (in_flex && FLEX_CHILD.iter().any(|p| p.name == name));
             if known {
                 continue;
@@ -48,41 +49,6 @@ impl Lower<'_> {
                 format!("{} has no property `{name}`{hint}", widget.name),
             );
         }
-    }
-    /// Another component of the file, or an error for an unknown name.
-    pub(super) fn component_use(&mut self, el: &Element) -> String {
-        let name = &el.name.text;
-        if *name == self.current {
-            self.error(
-                el.name.span.clone(),
-                format!("component `{name}` cannot contain itself"),
-            );
-            return "ui::column![]".into();
-        }
-        if !self.components.contains(name) {
-            let message = match widgets::rename_hint(name) {
-                Some(new) => format!("unknown widget `{name}`; did you mean `{new}`?"),
-                None if widgets::rust_only(name) => {
-                    format!("{name} is not available in .lps; build it in Rust (lipos::widgets)")
-                }
-                None => format!("unknown widget `{name}`"),
-            };
-            self.error(el.name.span.clone(), message);
-            return "ui::column![]".into();
-        }
-        if let Some(span) = el
-            .bindings
-            .first()
-            .map(|b| b.name.span.clone())
-            .or_else(|| el.handlers.first().map(|h| h.name.span.clone()))
-            .or_else(|| el.children.first().map(Node::span))
-        {
-            self.error(
-                span,
-                format!("`{name}` is a component: it takes no bindings, handlers or children here; set its fields from Rust"),
-            );
-        }
-        format!("{name}::new()")
     }
 }
 

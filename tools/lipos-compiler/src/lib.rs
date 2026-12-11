@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The Lipos `.lps` compiler: `.lps` source → Rust builder code.
+//! The Lipos `.lipos` compiler: `.lipos` source → Rust builder code.
 //!
 //! The language is specified in
-//! [`docs/lps-language.md`](https://github.com/dxsl-org/lipos/blob/main/docs/lps-language.md).
+//! [`docs/lipos-language.md`](https://github.com/dxsl-org/lipos/blob/main/docs/lipos-language.md).
 //! Each component becomes a `pub struct` whose `pub` properties
 //! are `Signal` fields, built with `Name::new()` and handed to a parent as a
-//! widget (`IntoNode`). The output names only `::lipos::__lps` items and
+//! widget (`IntoNode`). The output names only `::lipos::__lipos` items and
 //! checks `ABI_V1`, so it compiles against a `lipos` that accepts it or not
 //! at all.
 //!
@@ -27,9 +27,11 @@
 
 mod diagnostic;
 mod lower;
+mod project;
 mod syntax;
 
 pub use diagnostic::Diagnostic;
+pub use project::{compile_files, Compiled};
 
 /// How to compile.
 #[derive(Debug, Clone, Default)]
@@ -48,7 +50,7 @@ impl Options {
     }
 }
 
-/// A compiled `.lps` source.
+/// A compiled `.lipos` source.
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub struct Output {
@@ -69,6 +71,17 @@ pub fn compile(src: &str, options: &Options) -> Result<Output, Vec<Diagnostic>> 
         diags
     };
     let file = syntax::parse(src).map_err(|d| named(vec![d]))?;
-    let rust = lower::generate(src, &file).map_err(named)?;
+    if let Some(import) = file.imports.first() {
+        let d = Diagnostic::new(
+            src,
+            import.path_span.clone(),
+            "`import` needs the file this source is in: compile .lipos files with lipos-build \
+             (or `compile_files`)",
+        );
+        return Err(named(vec![d]));
+    }
+    let rust = lower::generate(src, &file, lower::Imported::default())
+        .0
+        .map_err(named)?;
     Ok(Output { rust })
 }

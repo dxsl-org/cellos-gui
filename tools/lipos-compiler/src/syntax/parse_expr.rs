@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Expressions: a closed grammar (see the `.lps` spec). Anything else is an
+//! Expressions: a closed grammar (see the `.lipos` spec). Anything else is an
 //! error here, not Rust pasted into the output; Rust goes in `rust { .. }`.
 
 use super::ast::*;
@@ -94,6 +94,15 @@ impl Parser<'_> {
                 let (number, unit) = text.split_at(unit_at.unwrap_or(text.len()));
                 match unit {
                     "px" => ExprKind::Px(number.parse().unwrap_or_default()),
+                    // Durations are ints of milliseconds.
+                    "ms" | "s" => {
+                        let n: f64 = number.parse().unwrap_or_default();
+                        let ms = if unit == "s" { n * 1000.0 } else { n };
+                        if ms.fract() != 0.0 || ms > f64::from(i32::MAX) {
+                            return self.error(t.span, "a duration is a whole number of milliseconds");
+                        }
+                        ExprKind::Int(ms as i64)
+                    }
                     "%" => {
                         return self.error(
                             t.span,
@@ -103,7 +112,7 @@ impl Parser<'_> {
                     _ => {
                         return self.error(
                             t.span,
-                            format!("unit `{unit}` is not supported; lengths are in px"),
+                            format!("unit `{unit}` is not supported; lengths are in px, durations in ms or s"),
                         )
                     }
                 }
@@ -122,18 +131,26 @@ impl Parser<'_> {
             }
             Tok::Punct("(") => {
                 self.bump();
-                let inner = self.expr()?;
+                let outer = std::mem::replace(&mut self.no_struct, false);
+                let inner = self.expr();
+                self.no_struct = outer;
+                let inner = inner?;
                 self.expect_punct(")")?;
                 return Ok(inner);
             }
             Tok::Punct("[") => return self.list(),
+            Tok::Punct("{") => {
+                return self.error(t.span, "a struct value names its type: `Point { x: 1 }`")
+            }
             Tok::Ident => return self.word(),
+            Tok::Punct("@") => return self.error(t.span, at_function_hint(self.peek_word_at(1))),
             _ => return self.unexpected("an expression"),
         };
         Ok(Expr { kind, span: t.span })
     }
 
-    /// `true`, `false`, `self.name`, `name`, `name(args)` or `a::b`.
+    /// `true`, `false`, `self.name`, `name`, `name(args)`, `name.member`,
+    /// `name.f(args)` or `a::b`.
     fn word(&mut self) -> PResult<Expr> {
         let start = self.peek().span.start;
         let kind = match self.text(self.peek()) {
@@ -160,13 +177,79 @@ impl Parser<'_> {
                 } else if self.eat_punct("(") {
                     let args = self.items(")")?;
                     ExprKind::Call(name, args)
+                } else if self.at_struct_value() {
+                    ExprKind::StructLit(name, self.struct_fields()?)
+                } else if self.at_punct(".") && self.peek_at(1).kind == Tok::Ident {
+                    self.bump();
+                    let member = self.name("a member name")?;
+                    if self.eat_punct("(") {
+                        ExprKind::MethodCall(name, member, self.items(")")?)
+                    } else {
+                        ExprKind::Member(name, member)
+                    }
                 } else {
                     ExprKind::Name(name.text)
                 }
             }
         };
-        let span = start..self.toks_end();
-        Ok(Expr { kind, span })
+        let mut expr = Expr {
+            kind,
+            span: start..self.toks_end(),
+        };
+        loop {
+            let kind = if self.at_punct(".") && self.peek_at(1).kind == Tok::Ident {
+                self.bump();
+                ExprKind::Field(Box::new(expr), self.name("a field name")?)
+            } else if self.at_punct("[") {
+                self.bump();
+                let outer = std::mem::replace(&mut self.no_struct, false);
+                let index = self.expr();
+                self.no_struct = outer;
+                let index = index?;
+                self.expect_punct("]")?;
+                ExprKind::Index(Box::new(expr), Box::new(index))
+            } else {
+                break;
+            };
+            expr = Expr {
+                kind,
+                span: start..self.toks_end(),
+            };
+        }
+        Ok(expr)
+    }
+
+    /// `{` starting a struct value after a type name: `{ }` or `{ name:`, and
+    /// not where `{` opens an `if` or `for` body.
+    fn at_struct_value(&self) -> bool {
+        !self.no_struct
+            && self.at_punct("{")
+            && (self.peek_at(1).kind == Tok::Punct("}")
+                || (self.peek_at(1).kind == Tok::Ident && self.peek_at(2).kind == Tok::Punct(":")))
+    }
+
+    /// `{ name: value, .. }` (the `{` is next).
+    fn struct_fields(&mut self) -> PResult<Vec<(Name, Expr)>> {
+        self.bump();
+        let mut fields = Vec::new();
+        while !self.eat_punct("}") {
+            let name = self.name("a field name")?;
+            self.expect_punct(":")?;
+            fields.push((name, self.expr()?));
+            if !self.at_punct("}") {
+                self.expect_punct(",")?;
+            }
+        }
+        Ok(fields)
+    }
+
+    /// An expression before a `{ .. }` body (`if`, `for`): `Name {` there
+    /// opens the body, so a struct value must be in parentheses.
+    pub(super) fn header_expr(&mut self) -> PResult<Expr> {
+        self.no_struct = true;
+        let expr = self.expr();
+        self.no_struct = false;
+        expr
     }
 
     fn list(&mut self) -> PResult<Expr> {
@@ -181,6 +264,14 @@ impl Parser<'_> {
     /// Comma-separated expressions up to `close` (consumed); a trailing comma
     /// is allowed.
     fn items(&mut self, close: &str) -> PResult<Vec<Expr>> {
+        // Inside brackets `Name {` is a struct value again.
+        let outer = std::mem::replace(&mut self.no_struct, false);
+        let items = self.items_until(close);
+        self.no_struct = outer;
+        items
+    }
+
+    fn items_until(&mut self, close: &str) -> PResult<Vec<Expr>> {
         let mut items = Vec::new();
         while !self.eat_punct(close) {
             items.push(self.expr()?);
@@ -265,5 +356,24 @@ impl Parser<'_> {
             return inner.unexpected("`}` closing the interpolation");
         }
         Ok(expr)
+    }
+}
+
+/// What to write instead of `@name(..)`.
+fn at_function_hint(name: Option<&str>) -> String {
+    match name {
+        Some("linear-gradient" | "linear") => {
+            "gradients are `linear_gradient(angle, c1, c2, ..)`, angle in degrees".into()
+        }
+        Some("radial-gradient" | "radial") => {
+            "only linear gradients are in this version: `linear_gradient(angle, c1, c2, ..)`".into()
+        }
+        Some("image-url" | "image") => {
+            "images come from Rust: `Image { source: my_bitmap_fn; }` with a function \
+             returning `Signal<Option<Bitmap>>`"
+                .into()
+        }
+        Some("tr") => "translations are not in this version; write the text".into(),
+        _ => "`@` starts nothing in .lipos".into(),
     }
 }

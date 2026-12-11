@@ -31,7 +31,23 @@ pub struct SubscriptionHandle {
     // Holds external strong ref to the Rc<dyn Fn()> inside SignalInner::subs.
     // Drop → strong_count on inner Rc falls to 1 → pruned on the next
     // notify() or subscribe().
-    _rc: Rc<dyn Fn()>,
+    _keep: Keep,
+}
+
+/// The subscriber a handle keeps alive (held, never read).
+#[allow(dead_code)]
+enum Keep {
+    Signal(Rc<dyn Fn()>),
+    Model(Rc<dyn Fn(&crate::model::ModelEvent)>),
+}
+
+impl SubscriptionHandle {
+    /// A handle keeping a model subscriber alive.
+    pub(crate) fn holding(f: Rc<dyn Fn(&crate::model::ModelEvent)>) -> Self {
+        Self {
+            _keep: Keep::Model(f),
+        }
+    }
 }
 
 // ─── SignalInner<T> ───────────────────────────────────────────────────────────
@@ -42,6 +58,9 @@ struct SignalInner<T: 'static> {
     notifying: Cell<bool>,
     /// The value changed during a notification pass: run another one.
     renotify: Cell<bool>,
+    /// What [`Signal::follow`] keeps alive: the subscription on each source,
+    /// and the computation that source is the output of.
+    followed: RefCell<Vec<(SubscriptionHandle, Option<Rc<Link>>)>>,
 }
 
 /// Extra notification passes after re-entrant sets (see module docs).
@@ -72,6 +91,14 @@ pub struct WeakSignal<T: 'static> {
     inner: Weak<SignalInner<T>>,
 }
 
+impl<T: 'static> Clone for WeakSignal<T> {
+    fn clone(&self) -> Self {
+        Self {
+            inner: Weak::clone(&self.inner),
+        }
+    }
+}
+
 impl<T: 'static> WeakSignal<T> {
     /// The signal, unless every `Signal` clone has been dropped.
     pub fn upgrade(&self) -> Option<Signal<T>> {
@@ -88,6 +115,7 @@ impl<T: 'static> Signal<T> {
                 subs: RefCell::new(Vec::new()),
                 notifying: Cell::new(false),
                 renotify: Cell::new(false),
+                followed: RefCell::new(Vec::new()),
             }),
         }
     }
@@ -95,6 +123,15 @@ impl<T: 'static> Signal<T> {
     /// Borrow the current value. Do not hold across a `set()` call.
     pub fn get(&self) -> Ref<'_, T> {
         self.inner.value.borrow()
+    }
+
+    /// A copy of the current value. No borrow outlives the call, so the same
+    /// expression may set this signal: `count.set(count.value() + 1)`.
+    pub fn value(&self) -> T
+    where
+        T: Clone,
+    {
+        self.inner.value.borrow().clone()
     }
 
     /// Replace the value and notify all live subscribers.
@@ -122,7 +159,65 @@ impl<T: 'static> Signal<T> {
             subs.retain(|rc| Rc::strong_count(rc) > 1);
         }
         subs.push(rc);
-        SubscriptionHandle { _rc: handle_rc }
+        SubscriptionHandle {
+            _keep: Keep::Signal(handle_rc),
+        }
+    }
+
+    /// Take `source`'s value now and each time it changes, for as long as this
+    /// signal lives. `source` is anything a widget property takes: a
+    /// `Signal`, a `Computed` or a constant.
+    ///
+    /// Each call *adds* a source; it does not replace earlier ones. A signal
+    /// may follow several (a component property bound by its parent and
+    /// shared `@=` with a child's widget follows both), and the latest change
+    /// of any of them wins, as does a direct `set`. There is no unfollow: to
+    /// switch sources, follow one signal you set yourself.
+    pub fn follow(&self, source: impl Into<crate::value::Value<T>>)
+    where
+        T: Clone + PartialEq,
+    {
+        let (source, link) = source.into().into_parts();
+        let now = source.get().clone();
+        self.set_if_changed(now);
+        // Weak both ways: two signals that follow each other (`bind`) must not
+        // keep each other alive.
+        let (from, to) = (source.downgrade(), self.downgrade());
+        let handle = source.subscribe(move || {
+            if let (Some(from), Some(to)) = (from.upgrade(), to.upgrade()) {
+                let value = from.get().clone();
+                to.set_if_changed(value);
+            }
+        });
+        self.inner.followed.borrow_mut().push((handle, link));
+    }
+
+    /// Share one value with `other` both ways: this signal takes `other`'s
+    /// value now, and a change of either sets the other.
+    pub fn bind(&self, other: &Signal<T>)
+    where
+        T: Clone + PartialEq,
+    {
+        self.follow(other);
+        other.follow(self);
+    }
+
+    /// Keep `handle` alive as long as this signal lives: a subscription that
+    /// belongs with the value (feeding a worker each time it changes) needs
+    /// no other owner.
+    pub fn keep(&self, handle: SubscriptionHandle) {
+        self.inner.followed.borrow_mut().push((handle, None));
+    }
+
+    /// `set`, unless the value is already `value` (no notification then).
+    fn set_if_changed(&self, value: T)
+    where
+        T: PartialEq,
+    {
+        let same = *self.get() == value;
+        if !same {
+            self.set(value);
+        }
     }
 
     /// A reference that does not keep this signal alive.
@@ -169,6 +264,7 @@ impl<T: 'static> Signal<T> {
             link: Rc::new(Link {
                 _handles: alloc::vec![handle],
                 _upstream: upstream,
+                _sources: alloc::vec![Rc::new(self.clone()) as Rc<dyn core::any::Any>],
             }),
         }
     }
@@ -229,7 +325,7 @@ impl<T: 'static> Signal<T> {
 
 /// Read-only derived signal that updates when its source signal changes.
 ///
-/// It keeps tracking its source while any clone of it (or a `Computed` mapped
+/// It keeps its source alive and tracking while any clone of it (or a `Computed` mapped
 /// from it, or a widget property built from it) is alive.
 pub struct Computed<T: 'static> {
     signal: Signal<T>,
@@ -240,6 +336,10 @@ pub struct Computed<T: 'static> {
 pub(crate) struct Link {
     _handles: Vec<SubscriptionHandle>,
     _upstream: Option<Rc<Link>>,
+    /// The signals it reads: a derived value keeps them alive, so a source
+    /// nothing else holds (a list's `length_of`) still drives it. No cycle:
+    /// a source holds only the subscription, never the `Link`.
+    _sources: Vec<Rc<dyn core::any::Any>>,
 }
 
 impl<T: 'static> Clone for Computed<T> {
@@ -282,8 +382,7 @@ impl<T: 'static> Computed<T> {
     }
 }
 
-/// Both values, refreshed from weak references so the pair does not keep
-/// its sources alive.
+/// Both values, kept fresh while the pair lives.
 fn zip<A: Clone + 'static, B: Clone + 'static>(
     a: &Signal<A>,
     b: &Signal<B>,
@@ -304,6 +403,10 @@ fn zip<A: Clone + 'static, B: Clone + 'static>(
         link: Rc::new(Link {
             _handles: handles,
             _upstream: upstream,
+            _sources: alloc::vec![
+                Rc::new(a.clone()) as Rc<dyn core::any::Any>,
+                Rc::new(b.clone()),
+            ],
         }),
     }
 }
@@ -433,5 +536,39 @@ mod tests {
         assert_eq!(r.x, 0.0);
         assert_eq!(r.w, 30.0);
         assert!(d.take().is_none());
+    }
+}
+
+#[cfg(test)]
+mod follow_tests {
+    use super::Signal;
+
+    #[test]
+    fn following_adds_a_source_and_the_latest_change_wins() {
+        // A component property: shared with a child's widget, then bound by
+        // the parent. Both directions must keep working.
+        let note = Signal::new(0);
+        let child_field = Signal::new(0);
+        child_field.bind(&note);
+        let parent_value = Signal::new(1);
+        note.follow(&parent_value);
+        assert_eq!((note.value(), child_field.value()), (1, 1));
+        parent_value.set(2);
+        assert_eq!((note.value(), child_field.value()), (2, 2));
+        child_field.set(3);
+        assert_eq!(
+            note.value(),
+            3,
+            "an edit in the child still reaches the property"
+        );
+
+        let a = Signal::new(10);
+        let b = Signal::new(20);
+        let dst = Signal::new(0);
+        dst.follow(&a);
+        dst.follow(&b);
+        assert_eq!(dst.value(), 20);
+        a.set(11);
+        assert_eq!(dst.value(), 11, "earlier sources stay followed");
     }
 }

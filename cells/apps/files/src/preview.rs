@@ -10,7 +10,7 @@ use alloc::vec::Vec;
 use lipos::render::Color;
 use lipos::theme::Theme;
 use lipos_cellos::Surface;
-use lipos_text::typography::{FontFace, TextFonts};
+use lipos_text::fonts::{FontId, Fonts};
 
 use crate::draw::{draw_label, fill_rect, stroke_rect};
 use crate::fs::FsResult;
@@ -159,7 +159,7 @@ pub fn handle_click(state: &mut QuickLookState, x: i32, y: i32, win_w: u32, win_
 
 pub fn render(
     surf: &mut Surface,
-    fonts: &mut TextFonts,
+    fonts: &mut Fonts,
     theme: &dyn Theme,
     state: &QuickLookState,
     win_w: u32,
@@ -198,7 +198,7 @@ pub fn render(
         ql_w.saturating_sub(28),
         20,
         &title_text,
-        FontFace::UiSemibold,
+        FontId::UI_SEMIBOLD,
         14.0,
         theme.text_primary(),
     );
@@ -206,9 +206,9 @@ pub fn render(
     let body_x = ql_x + 20;
     let body_w = ql_w.saturating_sub(40);
     let (face, size) = if state.kind.is_text() {
-        (FontFace::MonoRegular, 13.0)
+        (FontId::MONO, 13.0)
     } else {
-        (FontFace::UiRegular, 14.0)
+        (FontId::UI, 14.0)
     };
     let mut line_y = ql_y + header_h as i32 + 16;
     for line in &state.lines {
@@ -254,7 +254,7 @@ pub fn render(
         ql_w - 32,
         20,
         &footer_text,
-        FontFace::UiRegular,
+        FontId::UI,
         12.0,
         theme.text_secondary(),
     );

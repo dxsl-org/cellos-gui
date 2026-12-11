@@ -1,7 +1,7 @@
 # lipos-compiler
 
-The compiler for the [Lipos](https://crates.io/crates/lipos) `.lps` UI
-language: `.lps` source to Rust builder code. Errors come back as
+The compiler for the [Lipos](https://crates.io/crates/lipos) `.lipos` UI
+language: `.lipos` source to Rust builder code. Errors come back as
 `Diagnostic`s with file, line, column and the source line.
 
 ```rust
@@ -18,8 +18,8 @@ let out = lipos_compiler::compile(src, &lipos_compiler::Options::default()).unwr
 assert!(out.rust.contains("pub struct Counter"));
 ```
 
-Most projects use it through `lipos-build` (in `build.rs`) or `lipos::lps!`.
+Most projects use it through `lipos-build` (in `build.rs`) or `lipos::lipos!`.
 The crate also builds a `lipos-compiler` binary that prints the Rust for a
-`.lps` file.
+`.lipos` file.
 
 License: MIT OR Apache-2.0.

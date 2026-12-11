@@ -1,0 +1,11 @@
+error: lipos!:2:21: `import` needs the file this source is in: compile .lipos files with lipos-build (or `compile_files`)
+         |
+       2 | import { Row } from "row.lipos";
+         |                     ^^^^^^^^^^^
+ --> tests/ui/fail-import.rs:4:5
+  |
+4 | /     r#"
+5 | | import { Row } from "row.lipos";
+6 | | component T { Text { } }
+7 | | "#
+  | |__^

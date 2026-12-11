@@ -38,7 +38,7 @@ use parser::DocFormat;
 use display_proto::PixelFormat;
 use lipos_cellos::window_lifecycle::{ClosePolicy, WindowEvent, WindowLifecycle};
 use lipos_cellos::Surface;
-use lipos_text::typography::{FontFace, TextFonts};
+use lipos_text::fonts::{FontId, Fonts};
 use ostd::display::ViSurface;
 use ostd::input::{InputEvent, KeyState, KeySym, Modifiers, MouseButton};
 use ostd::syscall::{sys_get_resolution, sys_yield};
@@ -89,18 +89,18 @@ const STATUS_HEIGHT: u32 = 24;
 // only churn callers.
 #[allow(clippy::too_many_arguments)]
 fn ui_text(
-    fonts: &mut TextFonts,
+    fonts: &mut Fonts,
     surf: &mut Surface,
     rect: (i32, i32, u32, u32),
     value: &str,
     color: Color,
-    face: FontFace,
+    face: FontId,
     px: f32,
     center: bool,
 ) {
     let (x, y, w, h) = rect;
     let left = if center {
-        x as f32 + ((w as f32 - fonts.measure(face, value, px)) * 0.5).max(0.0)
+        x as f32 + ((w as f32 - fonts.measure(value, face, px)) * 0.5).max(0.0)
     } else {
         x as f32
     };
@@ -138,7 +138,7 @@ impl Tab {
         viewport_w: u32,
         viewport_h: u32,
         js_runtime: &mut js::Tier2JsBridge,
-        fonts: &mut TextFonts,
+        fonts: &mut Fonts,
     ) -> Self {
         let mut tab = Self {
             title: String::new(),
@@ -201,7 +201,7 @@ impl Tab {
         viewport_w: u32,
         viewport_h: u32,
         js_runtime: &mut js::Tier2JsBridge,
-        fonts: &mut TextFonts,
+        fonts: &mut Fonts,
         install: Install,
     ) -> (String, &'static str) {
         let reader = !matches!(install, Install::Web);
@@ -423,7 +423,7 @@ struct OcelViewer {
     tabs: Vec<Tab>,
     active_tab: usize,
     js_runtime: js::Tier2JsBridge,
-    fonts: TextFonts,
+    fonts: Fonts,
     cursor_x: i32,
     cursor_y: i32,
     // In-Document Search (Ctrl+F)
@@ -453,7 +453,7 @@ impl OcelViewer {
         }
 
         let mut js_runtime = js::Tier2JsBridge::new();
-        let mut fonts = TextFonts::new();
+        let mut fonts = Fonts::new();
         let viewport_w = width.saturating_sub(16);
         let first_tab = Tab::new(
             "file:///welcome.md",
@@ -1279,8 +1279,8 @@ impl OcelViewer {
         // Navigation chrome uses bounded, vertically centered Inter text.
         let fonts = &mut self.fonts;
         let surf = &mut self.surface;
-        let regular = FontFace::UiRegular;
-        let semibold = FontFace::UiSemibold;
+        let regular = FontId::UI;
+        let semibold = FontId::UI_SEMIBOLD;
         if navigation_dirty {
             fill_rect(surf, 0, 0, w, TOOLBAR_HEIGHT, chrome.surface());
             fill_rect(surf, 0, TOOLBAR_HEIGHT as i32 - 1, w, 1, chrome.border());
@@ -1466,8 +1466,8 @@ impl OcelViewer {
             } else {
                 format!("{}/{}", self.search_idx + 1, self.search_matches.len())
             };
-            let count_w = fonts.measure(regular, &count, 14.0) as u32 + 12;
-            let label_w = fonts.measure(semibold, "Find:", 14.0) as u32 + 8;
+            let count_w = fonts.measure(&count, regular, 14.0) as u32 + 12;
+            let label_w = fonts.measure("Find:", semibold, 14.0) as u32 + 8;
             ui_text(
                 fonts,
                 surf,
@@ -1644,7 +1644,7 @@ impl OcelViewer {
                 (0, 16, w, 24),
                 "Image Zoom · Click or Escape to close",
                 lightbox.text_primary(),
-                FontFace::UiSemibold,
+                FontId::UI_SEMIBOLD,
                 15.0,
                 true,
             );

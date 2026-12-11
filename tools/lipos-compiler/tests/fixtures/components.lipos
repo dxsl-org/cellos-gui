@@ -1,0 +1,62 @@
+// Element names, callbacks and functions (spec §3): the generated Rust is
+// snapshotted, compiled in lipos-eject-tests and run against a hand-written
+// Rust twin.
+component Search {
+    callback submitted(query: string) -> bool;
+    callback cleared();
+    pub property <string> status;
+
+    fn can_submit(text: string) -> bool { text != "" }
+    pub fn ready() -> bool { can_submit(input.text) }
+    pub fn clear() { input.text = ""; status = ""; cleared(); }
+
+    Row {
+        TextEdit as input { placeholder: "Search"; width: 120px; }
+        Button {
+            text: "Go";
+            clicked => {
+                status = submitted(input.text) ? "found" : "no match";
+            }
+        }
+        Button { text: "Clear"; clicked => { clear(); } }
+        Text { text: can_submit(input.text) ? status : "type something"; }
+    }
+}
+
+component App {
+    pub property <int> searches;
+    pub property <float> level: 0.25;
+    property <string> note: "note";
+
+    fn summary(n: int, last: string) -> string { "\{n} searches, last: \{last}" }
+    fn reset() { search.clear(); rows.selected = -1; volume.value = 0.5; }
+
+    Column {
+        Search as search {
+            submitted(q) => {
+                searches += 1;
+                return q == "lipos";
+            }
+            cleared => { note = "cleared"; }
+        }
+        Text { text: summary(searches, search.status); }
+        Search { status @= note; }
+        Search { status: "fixed"; }
+        Slider as volume { value @= level; }
+        Text { text: "volume \{volume.value}"; }
+        ListView as rows { items: ["a", "b", "c"]; selected: 1; height: 60px; }
+        Text { text: "row \{rows.selected}"; }
+        Checkbox as wifi { checked: level > 0.5; label: "Wi-Fi"; }
+        Text { text: wifi.checked ? "online" : "offline"; }
+        Dropdown as size { selected: "M"; items: ["S", "M"]; }
+        Text { text: size.selected; }
+        Button { text: "Reset"; clicked => { reset(); } }
+        for word in ["x", "y"] {
+            TextEdit as edit { text: word; }
+            Text { text: "\{edit.text}!"; }
+        }
+        if searches > 0 {
+            Text { text: "searched \{note}"; }
+        }
+    }
+}

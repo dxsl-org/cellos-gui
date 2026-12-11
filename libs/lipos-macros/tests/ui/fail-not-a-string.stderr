@@ -1,5 +1,5 @@
-error: lps! takes one string literal of .lps source, e.g. lps!(r#"…"#)
- --> tests/ui/fail-not-a-string.rs:2:13
+error: lipos! takes one string literal of .lipos source, e.g. lipos!(r#"…"#)
+ --> tests/ui/fail-not-a-string.rs:2:15
   |
-2 | lipos::lps!(component Counter {});
-  |             ^^^^^^^^^
+2 | lipos::lipos!(component Counter {});
+  |               ^^^^^^^^^

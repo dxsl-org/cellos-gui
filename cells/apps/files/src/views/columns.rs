@@ -3,7 +3,7 @@
 
 use lipos::theme::Theme;
 use lipos_cellos::Surface;
-use lipos_text::typography::{FontFace, TextFonts};
+use lipos_text::fonts::{FontId, Fonts};
 
 use crate::draw::{draw_icon_centered, draw_label, fill_rect, fill_round_rect, PANEL_RADIUS};
 use crate::model::FileItem;
@@ -14,7 +14,7 @@ pub const ROW_H: u32 = 28;
 
 pub fn render(
     surf: &mut Surface,
-    fonts: &mut TextFonts,
+    fonts: &mut Fonts,
     items: &[FileItem],
     selected_idx: usize,
     rect: ContentRect,
@@ -80,7 +80,7 @@ pub fn render(
             col0_w - 50,
             20,
             &item.name,
-            FontFace::UiRegular,
+            FontId::UI,
             13.0,
             theme_fg,
         );
@@ -95,7 +95,7 @@ pub fn render(
                 12,
                 20,
                 ">",
-                FontFace::UiRegular,
+                FontId::UI,
                 12.0,
                 theme_secondary,
             );
@@ -139,7 +139,7 @@ pub fn render(
             col1_w.saturating_sub(32),
             22,
             &selected_item.name,
-            FontFace::UiSemibold,
+            FontId::UI_SEMIBOLD,
             16.0,
             theme_fg,
         );
@@ -158,7 +158,7 @@ pub fn render(
             col1_w.saturating_sub(32),
             20,
             &alloc::format!("Kind: {}", kind_info),
-            FontFace::UiRegular,
+            FontId::UI,
             13.0,
             theme_secondary,
         );
@@ -173,7 +173,7 @@ pub fn render(
             col1_w.saturating_sub(32),
             20,
             &alloc::format!("Size: {}", size_info),
-            FontFace::UiRegular,
+            FontId::UI,
             13.0,
             theme_secondary,
         );
@@ -187,7 +187,7 @@ pub fn render(
             col1_w.saturating_sub(32),
             20,
             &alloc::format!("Location: {}", selected_item.path),
-            FontFace::UiRegular,
+            FontId::UI,
             13.0,
             theme_secondary,
         );
@@ -201,7 +201,7 @@ pub fn render(
             col1_w.saturating_sub(32),
             20,
             "Space Quick Look · Enter Open",
-            FontFace::UiSemibold,
+            FontId::UI_SEMIBOLD,
             13.0,
             theme_accent,
         );

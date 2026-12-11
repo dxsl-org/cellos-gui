@@ -5,27 +5,47 @@
 
 use super::element_checks::{flex_child, Item};
 use super::emit::{block, call, chain, stack};
-use super::expr::Mode;
-use super::ty::Ty;
 use super::widgets::{self, Call, Children, Kind, Slot, FLEX_CHILD};
 use super::Lower;
-use crate::syntax::ast::{Binding, Element, ExprKind, For, If, Node};
+use crate::syntax::ast::{Binding, Element, ExprKind, If, Node};
+
+/// What `ui::column![..]` / `ui::row![..]` expand to, spelled out for children
+/// built in steps.
+const COLUMN: &str = "ui::FlexBox::column().hug()";
+const ROW: &str = "ui::FlexBox::row().hug()";
+
+fn with_children(hug: &str, children: String) -> String {
+    chain(hug.to_string(), &[call(".with_children", &[children])])
+}
 
 impl Lower<'_> {
     /// One node for a list of them: several are stacked in a column.
     pub fn single(&mut self, nodes: &[Node]) -> String {
+        self.single_item(nodes, false).code
+    }
+
+    pub(super) fn single_item(&mut self, nodes: &[Node], in_flex: bool) -> Item {
         match nodes {
-            [Node::For(f)] => self.collected(f, "ui::column_of"),
-            [only] => self.node(only, false).code,
-            many => self.stack("ui::column![", "ui::column_of", many),
+            [only] => self.node(only, in_flex),
+            many => Item {
+                code: self.stack("ui::column![", COLUMN, many),
+                flex: Vec::new(),
+            },
         }
     }
 
     fn node(&mut self, node: &Node, in_flex: bool) -> Item {
         let code = match node {
             Node::Element(el) => return self.element(el, in_flex),
-            Node::If(i) => self.if_node(i),
-            Node::For(f) => self.collected(f, "ui::column_of"),
+            Node::If(i) => return self.if_node(i, in_flex),
+            Node::For(f) if self.is_dynamic(f) => {
+                let repeat = self.repeat_call(f);
+                chain(COLUMN.to_string(), &[repeat])
+            }
+            Node::For(_) | Node::Slot(_) => {
+                let items = self.spread(node).unwrap_or_default();
+                with_children(COLUMN, items)
+            }
         };
         Item {
             code,
@@ -33,76 +53,121 @@ impl Lower<'_> {
         }
     }
 
-    /// `macro![children]`; with a `for` among them, `ctor(vec)` built in steps.
-    fn stack(&mut self, open: &str, ctor: &str, nodes: &[Node]) -> String {
-        if !nodes.iter().any(|n| matches!(n, Node::For(_))) {
+    /// The children a `for` or `slot;` stands for, as an iterator of nodes;
+    /// `None` for a node that is one child.
+    pub(super) fn spread(&mut self, node: &Node) -> Option<String> {
+        match node {
+            Node::For(f) => Some(self.for_iter(f)),
+            Node::Slot(span) => {
+                if !self.slotted {
+                    self.error(span.clone(), "`slot;` belongs in a component's own tree");
+                }
+                Some("__lipos_slot".into())
+            }
+            _ => None,
+        }
+    }
+
+    /// `macro![children]`; with a `for` or `slot;` among them,
+    /// `hug.with_children(vec)` built in steps, or, with a `for` over a list
+    /// property, `hug.child(..).repeat(..)`.
+    fn stack(&mut self, open: &str, hug: &str, nodes: &[Node]) -> String {
+        if nodes
+            .iter()
+            .any(|n| matches!(n, Node::For(f) if self.is_dynamic(f)))
+        {
+            let mut calls = Vec::new();
+            for node in nodes {
+                calls.push(match node {
+                    Node::For(f) if self.is_dynamic(f) => self.repeat_call(f),
+                    Node::For(_) | Node::Slot(_) => {
+                        let items = self.spread(node).unwrap_or_default();
+                        call(".with_children", &[items])
+                    }
+                    other => call(".child", &[self.node(other, false).code]),
+                });
+            }
+            return chain(hug.to_string(), &calls);
+        }
+        if !nodes
+            .iter()
+            .any(|n| matches!(n, Node::For(_) | Node::Slot(_)))
+        {
             let items: Vec<String> = nodes.iter().map(|n| self.node(n, false).code).collect();
             return stack(open, &items);
         }
+        with_children(hug, self.children_vec(nodes))
+    }
+
+    /// A block building `Vec<Box<dyn Node>>` of `nodes`, `for` and `slot;`
+    /// spread in place (a `for` over a list property is one column of rows).
+    pub(super) fn children_vec(&mut self, nodes: &[Node]) -> String {
         let mut lines = vec!["let mut children: Vec<Box<dyn Node>> = Vec::new();".to_string()];
         for node in nodes {
-            match node {
-                Node::For(f) => lines.push(format!("children.extend({});", self.for_iter(f))),
-                other => lines.push(format!(
+            let dynamic = matches!(node, Node::For(f) if self.is_dynamic(f));
+            match self.spread(node).filter(|_| !dynamic) {
+                Some(items) => lines.push(format!("children.extend({items});")),
+                None => lines.push(format!(
                     "children.push({}.into_node());",
-                    self.node(other, false).code
+                    self.node(node, false).code
                 )),
             }
         }
         lines.push("children".into());
-        call(ctor, &[block(&lines)])
+        block(&lines)
     }
 
-    /// `ctor(iter.collect())` for a `for` that stands alone.
-    fn collected(&mut self, f: &For, ctor: &str) -> String {
-        call(ctor, &[format!("{}.collect()", self.for_iter(f))])
-    }
-
-    /// An iterator of the loop's nodes: `[..].into_iter().map(|v| node)`.
-    fn for_iter(&mut self, f: &For) -> String {
-        let Some(iter) = self.expr(&f.iter, Mode::Fixed) else {
-            return "core::iter::empty()".into();
-        };
-        let item = match &iter.ty {
-            Ty::List(item) => (**item).clone(),
-            Ty::Rust => Ty::Rust,
-            other => {
-                self.error(
-                    f.iter.span.clone(),
-                    format!("`for` goes over a list, not {other}"),
-                );
-                return "core::iter::empty()".into();
-            }
-        };
-        self.push_local(&f.var, item, true);
-        let body = self.single(&f.body);
-        self.locals.pop();
-        chain(
-            format!("{}.into_iter()", iter.operand()),
-            &[call(
-                ".map",
-                &[format!("|{}| {body}.into_node()", f.var.text)],
-            )],
-        )
-    }
-
-    fn if_node(&mut self, i: &If) -> String {
+    /// `When::new(cond, then).otherwise(..)`. In a flex box, the branches'
+    /// flex child properties (`grow`…) become the `When`'s: they must agree,
+    /// since the box sizes one item whichever branch shows.
+    fn if_node(&mut self, i: &If, in_flex: bool) -> Item {
         let cond = self
             .reactive(&i.cond, Kind::Bool, false)
             .unwrap_or_else(|| "false".into());
-        let then = self.single(&i.then);
+        let then = self.scoped_item(&i.then, in_flex);
         let mut calls = Vec::new();
         if let Some(otherwise) = &i.otherwise {
-            calls.push(call(".otherwise", &[self.single(otherwise)]));
+            let other = self.scoped_item(otherwise, in_flex);
+            let key = |it: &Item| -> Vec<(&str, String)> {
+                it.flex.iter().map(|(s, c)| (s.name, c.clone())).collect()
+            };
+            if key(&then) != key(&other) {
+                self.error(
+                    i.span.clone(),
+                    "the branches of this `if` set different flex child properties (`grow`, \
+                     `align_self`…); the box sizes one item whichever branch shows, so give \
+                     every branch the same ones",
+                );
+            }
+            calls.push(call(".otherwise", &[other.code]));
         }
-        chain(call("ui::when", &[cond, then]), &calls)
+        Item {
+            code: chain(call("ui::When::new", &[cond, then.code]), &calls),
+            flex: then.flex,
+        }
     }
 
     fn element(&mut self, el: &Element, in_flex: bool) -> Item {
+        let el = &*self.with_states(el);
+        let name = el.name.text.as_str();
+        let anims = self.animations(el, widgets::find(name));
+        let mut item = self.element_body(el, in_flex);
+        item.code = self.animated(anims, item.code);
+        item
+    }
+
+    fn element_body(&mut self, el: &Element, in_flex: bool) -> Item {
         let name = el.name.text.as_str();
         let Some(widget) = widgets::find(name) else {
+            let code = self.component_use(el);
+            let own: Vec<String> = self
+                .ifaces
+                .get(name)
+                .map(|i| i.props.iter().map(|(n, _)| n.clone()).collect())
+                .unwrap_or_default();
+            let own: Vec<&str> = own.iter().map(String::as_str).collect();
             return Item {
-                code: self.component_use(el),
+                code: self.decorate(el, &own, code),
                 flex: Vec::new(),
             };
         };
@@ -110,8 +175,30 @@ impl Lower<'_> {
         let mut calls = Vec::new();
         let mut flex = Vec::new();
         self.check_bindings(el, widget, in_flex);
+        // `ListView { for x in xs { .. } }`: rows built from the body.
+        let rows = widget.name == "ListView" && !el.children.is_empty();
         for spec in widget.props {
             let binding = el.bindings.iter().find(|b| b.name.text == spec.name);
+            if rows && matches!(spec.name, "items" | "item_heights") {
+                if let Some(b) = binding {
+                    self.error(
+                        b.name.span.clone(),
+                        format!(
+                            "`{}` does not go with rows from a `for`: rows share one height \
+                             (`item_height`) and come from the list",
+                            spec.name
+                        ),
+                    );
+                }
+                continue;
+            }
+            if let Some(code) = self.member_slot(el, spec.name, spec.slot, binding) {
+                match spec.call {
+                    Call::Arg(_) => args.push(Some(code)),
+                    Call::Method(m) => calls.push(call(&format!(".{m}"), &[code])),
+                }
+                continue;
+            }
             match spec.call {
                 Call::Arg(default) => args.push(match binding {
                     Some(b) => self.slot(b, spec.slot),
@@ -141,8 +228,12 @@ impl Lower<'_> {
             }
         }
         calls.extend(self.handlers(el, widget));
+        if let Some(var) = el.id.as_ref().and_then(|id| self.focus_var(&id.text)) {
+            calls.push(call(".focus_handle", &[format!("&{var}")]));
+        }
         let args: Vec<String> = args.into_iter().map(|a| a.unwrap_or_default()).collect();
         let base = match widget.children {
+            Children::None if rows => self.list_rows(el),
             Children::None => {
                 if let Some(child) = el.children.first() {
                     self.error(child.span(), format!("{name} holds no children"));
@@ -157,27 +248,33 @@ impl Lower<'_> {
                 call(widget.builder, &[args, vec![child]].concat())
             }
             Children::Stack(open) => {
-                let ctor = if open == "ui::row![" {
-                    "ui::row_of"
-                } else {
-                    "ui::column_of"
-                };
-                self.stack(open, ctor, &el.children)
+                let hug = if open == "ui::row![" { ROW } else { COLUMN };
+                self.stack(open, hug, &el.children)
             }
             Children::Flex => {
                 let mut children = Vec::new();
                 for node in &el.children {
                     children.push(match node {
-                        Node::For(f) => call(".with_children", &[self.for_iter(f)]),
+                        Node::For(f) if self.is_dynamic(f) => self.repeat_call(f),
+                        Node::For(_) | Node::Slot(_) => {
+                            let items = self.spread(node).unwrap_or_default();
+                            call(".with_children", &[items])
+                        }
                         other => flex_child(self.node(other, true)),
                     });
                 }
                 calls.splice(0..0, children);
                 widget.builder.to_string()
             }
+            Children::Tabs => {
+                let tabs = self.tabs(el);
+                calls.splice(0..0, tabs);
+                call(widget.builder, &args)
+            }
         };
+        let code = chain(base, &calls);
         Item {
-            code: chain(base, &calls),
+            code: self.decorate(el, &super::brush::own_props(widget), code),
             flex,
         }
     }
@@ -201,6 +298,15 @@ impl Lower<'_> {
                 let mut calls = Vec::new();
                 for item in items {
                     match self.prop_name(item) {
+                        // A list repaints on row edits too, not only a new model.
+                        Some(p)
+                            if matches!(
+                                self.prop(&p).map(|q| &q.ty),
+                                Some(super::Ty::Model(_))
+                            ) =>
+                        {
+                            calls.push(format!(".{method}(&ModelRc::revision_of(&{p}))"))
+                        }
                         Some(p) => calls.push(format!(".{method}(&{p})")),
                         None => self.error(item.span.clone(), "`redraw` lists properties"),
                     }

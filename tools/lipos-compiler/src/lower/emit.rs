@@ -59,7 +59,7 @@ pub(crate) fn chain(base: String, calls: &[String]) -> String {
     let flat_len = base.len() + calls.iter().map(String::len).sum::<usize>();
     let limit = if calls.len() == 1 { WIDTH } else { SHORT };
     let fits = flat_len <= limit && !multiline_call;
-    // One call taking a block (`.on_click({ .. })`) hugs its receiver.
+    // One call taking a block (`.on_clicked({ .. })`) hugs its receiver.
     let block_arg = calls.len() == 1 && multiline_call;
     if !multiline_base && (fits || block_arg) {
         return format!("{base}{}", calls.concat());
@@ -93,7 +93,7 @@ pub(crate) fn call(name: &str, args: &[String]) -> String {
 }
 
 /// A Rust string literal for `s`; every character is escaped as needed, so
-/// `.lps` text can never close the literal or inject code.
+/// `.lipos` text can never close the literal or inject code.
 pub(crate) fn rust_str(s: &str) -> String {
     format!("{s:?}")
 }

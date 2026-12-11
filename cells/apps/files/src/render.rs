@@ -16,7 +16,7 @@ use lipos_cellos::chrome::{
     SegmentedControl, StatusBar, Toolbar,
 };
 use lipos_cellos::Surface;
-use lipos_text::typography::{FontFace, TextFonts};
+use lipos_text::fonts::{FontId, Fonts};
 
 use crate::app::FilesApp;
 use crate::draw::{draw_label, fill_rect, stroke_rect};
@@ -29,7 +29,7 @@ use crate::views::{self, places::PLACES_WIDTH, ContentRect};
 
 impl<F: FileSystem> FilesApp<F> {
     /// Draw the whole window and mark it damaged.
-    pub fn render(&self, surf: &mut Surface, fonts: &mut TextFonts) {
+    pub fn render(&self, surf: &mut Surface, fonts: &mut Fonts) {
         let sw = self.width;
         let sh = self.height;
         let theme = theme::system();
@@ -135,7 +135,7 @@ impl<F: FileSystem> FilesApp<F> {
 
 fn segments(
     surf: &mut Surface,
-    fonts: &mut TextFonts,
+    fonts: &mut Fonts,
     theme: &dyn Theme,
     at: Segments,
     labels: &[&str],
@@ -150,7 +150,7 @@ fn segments(
 /// listing below, and an accent outline around the focused pane.
 fn render_pane(
     surf: &mut Surface,
-    fonts: &mut TextFonts,
+    fonts: &mut Fonts,
     theme: &dyn Theme,
     mode: ViewMode,
     pane: &PaneView<'_>,
@@ -177,7 +177,7 @@ fn render_pane(
         frame.w.saturating_sub(20),
         18,
         pane.path,
-        FontFace::UiSemibold,
+        FontId::UI_SEMIBOLD,
         13.0,
         header_fg,
     );
@@ -199,7 +199,7 @@ fn render_pane(
 /// The entries of one folder in the current view mode.
 fn render_listing(
     surf: &mut Surface,
-    fonts: &mut TextFonts,
+    fonts: &mut Fonts,
     theme: &dyn Theme,
     mode: ViewMode,
     items: &[FileItem],

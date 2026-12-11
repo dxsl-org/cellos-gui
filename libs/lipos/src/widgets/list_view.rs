@@ -17,6 +17,7 @@
 //! When the signal is absent the fixed-height code path is unchanged.
 
 extern crate alloc;
+use crate::canvas::Radii;
 use alloc::{boxed::Box, vec::Vec};
 use core::cell::Cell;
 
@@ -140,7 +141,7 @@ impl ListView {
     }
 
     /// Register a callback fired with the selected item index on each selection change.
-    pub fn on_select(mut self, f: impl Fn(usize) + 'static) -> Self {
+    pub fn on_selected(mut self, f: impl Fn(usize) + 'static) -> Self {
         self.on_select = Some(Box::new(f));
         self
     }
@@ -224,7 +225,7 @@ impl Node for ListView {
         // Background
         cx.canvas.fill_rect(b, cx.theme.bg());
 
-        cx.canvas.clip_push(b);
+        cx.canvas.push_clip(b, Radii::ZERO);
 
         {
             let items = self.items.get();
@@ -319,7 +320,7 @@ impl Node for ListView {
             }
         }
 
-        cx.canvas.clip_pop();
+        cx.canvas.pop_clip();
 
         // Draw scrollbar when content overflows.  Use total content height from
         // whichever mode is active.
@@ -487,6 +488,19 @@ pub trait ListDataProvider: 'static {
     /// Called when a slot is (re)bound to a new data index.
     /// Precondition: `index < item_count()`.
     fn build_item(&self, index: usize) -> Box<dyn crate::node::Node>;
+
+    /// Use `height` for every row (a provider whose `item_height` is `0.0` is
+    /// given the height its first row asks for).
+    fn set_item_height(&self, _height: f32) {}
+
+    /// Whether rows changed in number or order since the last call, so the
+    /// rows in view must be rebuilt.
+    fn take_reset(&self) -> bool {
+        false
+    }
+
+    /// Where to ask for a layout when rows change.
+    fn watch(&self, _region: DirtyRegion) {}
 }
 
 /// Row constructor: (item, index) → widget subtree.
@@ -611,7 +625,7 @@ impl VirtualListView {
     }
 
     /// Register a selection callback fired with the clicked item index.
-    pub fn on_select(mut self, f: impl Fn(usize) + 'static) -> Self {
+    pub fn on_selected(mut self, f: impl Fn(usize) + 'static) -> Self {
         self.on_select = Some(Box::new(f));
         self
     }
@@ -619,6 +633,36 @@ impl VirtualListView {
     /// Clone of the internal `selected` signal — subscribe externally to react.
     pub fn selected_signal(&self) -> Signal<Option<usize>> {
         self.selected.clone()
+    }
+
+    /// Share the selected row with `selected` (`None`: no row).
+    pub fn selected(mut self, selected: Signal<Option<usize>>) -> Self {
+        self.selected = selected;
+        self
+    }
+
+    /// Every row `height` pixels tall.
+    pub fn item_height(self, height: f32) -> Self {
+        self.provider.set_item_height(height);
+        self
+    }
+
+    /// Without a row height, the height the first row asks for at `width`.
+    fn measure_row_height(
+        &mut self,
+        origin: Point,
+        width: f32,
+        cx: &mut crate::layout::LayoutCx<'_>,
+    ) {
+        if self.provider.item_height() > 0.0 || self.provider.item_count() == 0 {
+            return;
+        }
+        let mut first = self.provider.build_item(0);
+        let wanted = first.measure(
+            Constraints::new(origin, Size::new(width, f32::INFINITY)),
+            cx,
+        );
+        self.provider.set_item_height(wanted.h.max(1.0));
     }
 
     // ── Internal helpers ────────────────────────────────────────────────────
@@ -701,10 +745,17 @@ impl crate::node::Node for VirtualListView {
     fn layout(&mut self, constraints: Constraints, cx: &mut crate::layout::LayoutCx<'_>) -> Size {
         self.last.set(Some(constraints));
         self.scrolled = false;
+        if self.provider.take_reset() {
+            // Rows were added, removed or replaced: rebuild those in view.
+            self.slot_count = 0;
+            self.slots.clear();
+        }
+        let width = self.width.resolve(constraints.max.w, 200.0);
+        self.measure_row_height(constraints.origin, width, cx);
         let size = self.size_for(constraints);
         let b = Rect::from_origin_size(constraints.origin, size);
         self.bounds_cache.set(b);
-
+        self.clamp_scroll();
         self.ensure_slots(b.h);
         self.rebind_slots();
 
@@ -724,7 +775,9 @@ impl crate::node::Node for VirtualListView {
         size
     }
 
-    fn measure(&mut self, constraints: Constraints, _cx: &mut crate::layout::LayoutCx<'_>) -> Size {
+    fn measure(&mut self, constraints: Constraints, cx: &mut crate::layout::LayoutCx<'_>) -> Size {
+        let width = self.width.resolve(constraints.max.w, 200.0);
+        self.measure_row_height(constraints.origin, width, cx);
         self.size_for(constraints)
     }
 
@@ -748,7 +801,7 @@ impl crate::node::Node for VirtualListView {
         // Background fill.
         cx.canvas.fill_rect(b, cx.theme.bg());
 
-        cx.canvas.clip_push(b);
+        cx.canvas.push_clip(b, Radii::ZERO);
 
         let sel = *self.selected.get();
         for slot in &self.slots {
@@ -768,7 +821,7 @@ impl crate::node::Node for VirtualListView {
             widget.paint(cx);
         }
 
-        cx.canvas.clip_pop();
+        cx.canvas.pop_clip();
 
         // Scrollbar — drawn outside clip so it appears on top of content.
         let total_h = self.total_content_height();
@@ -892,6 +945,7 @@ impl crate::node::Node for VirtualListView {
     }
 
     fn collect_dirty_handles(&mut self, region: DirtyRegion) -> Vec<SubscriptionHandle> {
+        self.provider.watch(region.clone());
         let bounds = self.bounds_cache.get();
         let r = region.clone();
         let sub = self.selected.subscribe(move || {
@@ -929,7 +983,7 @@ mod tests {
     fn list(items: usize, item_h: f32) -> VirtualListView {
         let rows = Signal::new((0..items).collect::<alloc::vec::Vec<usize>>());
         VirtualListView::new(VecProvider::new(rows, item_h, |_, _| {
-            alloc::boxed::Box::new(crate::build::text("row"))
+            alloc::boxed::Box::new(crate::widgets::Text::new("row"))
         }))
     }
 

@@ -12,6 +12,7 @@
 //! consumes all events; clicks outside the dialog bounds also pop it.
 
 extern crate alloc;
+use crate::canvas::{Paint, Radii};
 use alloc::{boxed::Box, string::String, vec::Vec};
 use core::cell::Cell;
 
@@ -186,8 +187,17 @@ impl Node for Dialog {
         let theme = cx.theme;
 
         // Card panel with a 1 px outline.
-        cx.canvas.fill_round_rect(b, PANEL_RADIUS, theme.surface());
-        cx.canvas.stroke_round_rect(b, PANEL_RADIUS, theme.border());
+        cx.canvas.fill_round_rect(
+            b,
+            Radii::all(PANEL_RADIUS as f32),
+            &Paint::from(theme.surface()),
+        );
+        cx.canvas.stroke_round_rect(
+            b,
+            Radii::all(PANEL_RADIUS as f32),
+            1.0,
+            &Paint::from(theme.border()),
+        );
 
         cx.draw_text(
             Point::new(b.x + 16.0, b.y + 16.0),
@@ -222,10 +232,15 @@ impl Node for Dialog {
                 };
                 (bg, theme.text_primary())
             };
-            cx.canvas.fill_round_rect(bb, CONTROL_RADIUS, bg);
+            cx.canvas
+                .fill_round_rect(bb, Radii::all(CONTROL_RADIUS as f32), &Paint::from(bg));
             if !btn.is_primary {
-                cx.canvas
-                    .stroke_round_rect(bb, CONTROL_RADIUS, theme.border());
+                cx.canvas.stroke_round_rect(
+                    bb,
+                    Radii::all(CONTROL_RADIUS as f32),
+                    1.0,
+                    &Paint::from(theme.border()),
+                );
             }
 
             let text_x = bb.x + (bb.w - cx.measure(&btn.label)) / 2.0;

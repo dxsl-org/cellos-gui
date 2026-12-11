@@ -20,25 +20,27 @@ use lipos::render::{Renderer, TargetRenderer};
 use lipos::theme::SystemPalette;
 use lipos::App;
 use winit::application::ApplicationHandler;
-use winit::event::WindowEvent;
-use winit::event_loop::{ActiveEventLoop, ControlFlow};
+use winit::event::{Ime, WindowEvent};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoopProxy};
 use winit::window::{Theme, Window, WindowAttributes, WindowId};
 
 use crate::input;
+use crate::platform::WinitPlatform;
 use crate::present::Presenter;
 use crate::Error;
 
 /// Tick period while the app has running timers.
 const FRAME: Duration = Duration::from_millis(16);
 
-pub type MakeApp = dyn FnOnce(Box<dyn Renderer>, f32) -> App;
-/// Applied to the app when the window's DPI scale changes.
-pub type Rescale = dyn Fn(&mut App, f32);
+pub type MakeApp = dyn FnOnce(Box<dyn Renderer>) -> App;
 
 pub struct Handler {
     attributes: WindowAttributes,
+    /// Centre the window once its first frame is up.
+    centered: bool,
     make: Option<Box<MakeApp>>,
-    rescale: Option<Box<Rescale>>,
+    /// Wakes the loop when another thread sends the app a value.
+    proxy: EventLoopProxy<()>,
     running: Option<Running>,
     pub error: Option<Error>,
 }
@@ -50,22 +52,28 @@ struct Running {
     pending: Vec<Event>,
     cursor: Point,
     mods: Modifiers,
+    /// An input method is composing for us: typed text arrives as its commits.
+    ime: bool,
     last_frame: Instant,
     theme_serial: u32,
     /// We asked for the next `RedrawRequested` (input, resize, timers).
     requested: bool,
+    /// Centre the window after the next presented frame.
+    centre_pending: bool,
 }
 
 impl Handler {
     pub fn new(
         attributes: WindowAttributes,
+        centered: bool,
         make: Box<MakeApp>,
-        rescale: Option<Box<Rescale>>,
+        proxy: EventLoopProxy<()>,
     ) -> Self {
         Self {
             attributes,
+            centered,
             make: Some(make),
-            rescale,
+            proxy,
             running: None,
             error: None,
         }
@@ -86,16 +94,27 @@ impl Handler {
         presenter.resize(size.width, size.height);
         let renderer = Box::new(TargetRenderer::from_shared(back));
         let mut running = Running {
-            app: make(renderer, window.scale_factor() as f32),
+            app: make(renderer),
             window,
             presenter,
             pending: Vec::new(),
             cursor: Point::new(0.0, 0.0),
             mods: Modifiers::default(),
+            ime: false,
             last_frame: Instant::now(),
             theme_serial: 0,
             requested: false,
+            centre_pending: self.centered,
         };
+        let scale = running.window.scale_factor() as f32;
+        running.app.set_scale(scale);
+        running
+            .app
+            .set_platform(Box::new(WinitPlatform::new(running.window.clone())));
+        let proxy = self.proxy.clone();
+        running.app.set_waker(move || {
+            let _ = proxy.send_event(());
+        });
         running.set_theme(running.window.theme());
         running.redraw();
         self.running = Some(running);
@@ -165,10 +184,8 @@ impl ApplicationHandler for Handler {
                 }
             }
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
-                if let Some(rescale) = &self.rescale {
-                    rescale(&mut run.app, scale_factor as f32);
-                    run.redraw();
-                }
+                run.app.set_scale(scale_factor as f32);
+                run.redraw();
             }
             WindowEvent::ThemeChanged(theme) => {
                 run.set_theme(Some(theme));
@@ -191,17 +208,36 @@ impl ApplicationHandler for Handler {
                 run.pending.push(input::scroll(delta, run.cursor));
             }
             WindowEvent::KeyboardInput { event, .. } => {
-                let text = event.text.as_deref();
+                // With an input method on, text comes as `Ime::Commit`, not here.
+                let text = event.text.as_deref().filter(|_| !run.ime);
                 let mods = run.mods;
                 run.pending
                     .extend(input::key(&event.logical_key, event.state, text, mods));
             }
+            WindowEvent::Ime(ime) => {
+                run.ime = !matches!(ime, Ime::Disabled);
+                run.pending.extend(input::ime(ime));
+            }
             WindowEvent::RedrawRequested => {
                 if let Err(e) = run.frame() {
                     self.fail(event_loop, Error::Present(e.to_string()));
+                    return;
+                }
+                if std::mem::take(&mut run.centre_pending) {
+                    centre_on_monitor(&run.window);
+                }
+                if run.app.take_close_request() {
+                    event_loop.exit();
                 }
             }
             _ => {}
+        }
+    }
+
+    fn user_event(&mut self, _: &ActiveEventLoop, (): ()) {
+        // A value arrived from another thread: tick to run its receiver.
+        if let Some(run) = self.running.as_mut() {
+            run.redraw();
         }
     }
 
@@ -212,14 +248,34 @@ impl ApplicationHandler for Handler {
         if !run.pending.is_empty() {
             run.redraw();
         }
-        if run.app.has_timers() {
-            let next = run.last_frame + FRAME;
-            if Instant::now() >= next {
-                run.redraw();
+        match run.app.next_deadline() {
+            Some(ms) => {
+                // Animations tick every frame; timers sleep until they are due.
+                let wait = Duration::from_millis(u64::from(ms)).max(FRAME);
+                let next = run.last_frame + wait;
+                if Instant::now() >= next {
+                    run.redraw();
+                }
+                event_loop.set_control_flow(ControlFlow::WaitUntil(next));
             }
-            event_loop.set_control_flow(ControlFlow::WaitUntil(next));
-        } else {
-            event_loop.set_control_flow(ControlFlow::Wait);
+            None => event_loop.set_control_flow(ControlFlow::Wait),
         }
     }
+}
+
+/// Centre `window` on the monitor it opened on, in winit's own physical
+/// coordinates (mixing in OS metrics breaks under DPI virtualisation). No-op
+/// where the monitor or size is unknown, or positioning is not allowed
+/// (Wayland).
+fn centre_on_monitor(window: &Window) {
+    let Some(monitor) = window.current_monitor() else {
+        return;
+    };
+    let (screen, origin, size) = (monitor.size(), monitor.position(), window.outer_size());
+    if screen.width == 0 || size.width == 0 {
+        return;
+    }
+    let x = origin.x + ((screen.width as i32 - size.width as i32) / 2).max(0);
+    let y = origin.y + ((screen.height as i32 - size.height as i32) / 2).max(0);
+    window.set_outer_position(winit::dpi::PhysicalPosition::new(x, y));
 }

@@ -1,76 +1,102 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! TextEdit — single-line text input with cursor and keyboard editing.
+//! TextEdit — a text field: one line or several, with a caret, selection,
+//! clipboard, undo and the system input method.
 
 extern crate alloc;
 use alloc::{boxed::Box, rc::Rc, string::String, vec::Vec};
 use core::cell::{Cell, RefCell};
 
+use super::editor::Editor;
+use super::text_edit_view::{Look, View};
+use crate::canvas::{Paint, Radii};
 use crate::dirty::{DirtyRegion, Measure};
-use crate::event::{Event, EventCx, KeyCode};
 use crate::font_context::FontContext;
 use crate::layout::{Constraints, Length, Point, Rect, Size};
 use crate::node::Node;
 use crate::render_ctx::RenderCtx;
 use crate::signal::{SubscriptionHandle, WeakSignal};
+use crate::text::FontFamily;
 use crate::value::Value;
+use crate::FocusHandle;
 use lipos_raster::CONTROL_RADIUS;
 
-const PADDING: f32 = 4.0;
+pub(super) const PADDING: f32 = 4.0;
 
-/// Callback invoked with the submitted line on Enter.
-type SubmitHandler = Box<dyn Fn(&str)>;
+/// Called with the field's text.
+type TextHandler = Box<dyn Fn(&str)>;
 
-/// Single-line text input field.
+/// A text field.
 ///
-/// Focus is owned by `App`: it sends `Focus`/`Blur`, and keys and
-/// characters reach the field only while it is focused. A click focuses it
-/// (through `App`) and moves the caret.
+/// Focus is owned by `App`: it sends `Focus`/`Blur`, and keys, characters and
+/// input-method text reach the field only while it is focused. A click
+/// focuses it (through `App`) and moves the caret; a drag selects, a double
+/// click selects a word.
 ///
-/// # Cursor
+/// Keys: arrows move by character (`Ctrl`: by word), `Home`/`End` to the line
+/// ends (`Ctrl`: the text ends), `Up`/`Down` between lines; `Shift` with any
+/// of them selects. `Ctrl+A` selects all, `Ctrl+C`/`X`/`V` copy, cut and
+/// paste, `Ctrl+Z` undoes and `Ctrl+Shift+Z` or `Ctrl+Y` redoes. `Ctrl` is
+/// also the logo (Command) key. `Enter` submits a single line; in a multiline
+/// field it starts a line and `Ctrl+Enter` submits.
 ///
-/// Cursor position is a byte offset into the UTF-8 string. Navigation
-/// (`Left`/`Right`/`Home`/`End`) advances by full Unicode scalar values.
+/// ```
+/// use lipos::prelude::*;
+///
+/// let notes = Signal::new(String::new());
+/// let field = TextEdit::new(&notes)
+///     .multiline(true)
+///     .height(120.0)
+///     .placeholder("Notes")
+///     .on_edited(|text| println!("{} characters", text.chars().count()));
+/// # let _ = field;
+/// ```
 pub struct TextEdit {
-    /// Current text content.
     pub(crate) text: Value<String>,
-    /// Hint shown when the field is empty and unfocused.
     pub(crate) placeholder: Value<String>,
-    on_submit: Option<SubmitHandler>,
-    /// Byte offset of the cursor in `text`.
-    cursor_pos: Rc<Cell<usize>>,
-    /// Mirrors `App`'s focus (`Focus`/`Blur`), for painting.
-    focused: Cell<bool>,
-    bounds_cache: Cell<Rect>,
-    /// Cursor boundaries and their x offsets, for click hit-testing.
-    cursor_positions: Rc<RefCell<Vec<(usize, f32)>>>,
-    /// Width (natural: 200 px).
+    pub(super) on_submit: Option<TextHandler>,
+    pub(super) on_edit: Option<TextHandler>,
+    pub(super) editor: Rc<RefCell<Editor>>,
+    pub(super) view: Rc<RefCell<View>>,
+    pub(super) look: Rc<Look>,
+    pub(super) read_only: bool,
     width: Length,
+    height: Option<Length>,
+    pub(super) focused: Cell<bool>,
+    pub(super) dragging: bool,
+    /// The input method's composition and its cursor.
+    pub(super) preedit: Option<(String, Option<(usize, usize)>)>,
+    pub(super) focus: Option<FocusHandle>,
+    pub(super) bounds: Cell<Rect>,
+    /// The caret on screen at the last paint, for the input method.
+    caret_area: Cell<Option<Rect>>,
 }
 
 impl TextEdit {
-    /// Width of the widget (default: Fill).
-    pub fn width(mut self, width: impl Into<Length>) -> Self {
-        self.width = width.into();
-        self
-    }
-
-    /// The cursor, valid for the current text.
-    fn snapped_cursor(&self) -> usize {
-        char_floor(&self.text.get(), self.cursor_pos.get())
-    }
-
-    /// An empty-placeholder field filling its width, editing `text`, cursor at the start.
+    /// A one-line field editing `text`, as wide as its parent allows.
     pub fn new(text: impl Into<Value<String>>) -> Self {
         Self {
             text: text.into(),
             placeholder: Value::constant(String::new()),
             on_submit: None,
-            cursor_pos: Rc::new(Cell::new(0)),
-            focused: Cell::new(false),
-            bounds_cache: Cell::new(Rect::ZERO),
+            on_edit: None,
+            editor: Rc::default(),
+            view: Rc::default(),
+            look: Rc::default(),
+            read_only: false,
             width: Length::Fill,
-            cursor_positions: Rc::new(RefCell::new(Vec::new())),
+            height: None,
+            focused: Cell::new(false),
+            dragging: false,
+            preedit: None,
+            focus: None,
+            bounds: Cell::new(Rect::ZERO),
+            caret_area: Cell::new(None),
         }
+    }
+
+    fn look(mut self, f: impl FnOnce(&mut Look)) -> Self {
+        f(Rc::get_mut(&mut self.look).expect("set while building"));
+        self
     }
 
     /// Hint shown while the field is empty and unfocused.
@@ -79,383 +105,305 @@ impl TextEdit {
         self
     }
 
-    /// Callback fired with the current text when the user presses Enter.
-    pub fn on_submit(mut self, f: impl Fn(&str) + 'static) -> Self {
+    /// Called with the text on `Enter` (`Ctrl+Enter` when multiline).
+    pub fn on_submitted(mut self, f: impl Fn(&str) + 'static) -> Self {
         self.on_submit = Some(Box::new(f));
         self
     }
 
-    /// Advance by a base scalar and all its following combining marks.
-    fn advance_cursor(text: &str, pos: usize) -> usize {
-        text[pos..]
-            .char_indices()
-            .skip(1)
-            .find(|(_, ch)| !lipos_text::typography::is_combining_mark(*ch))
-            .map_or(text.len(), |(i, _)| pos + i)
+    /// Called with the new text after every edit the user makes.
+    pub fn on_edited(mut self, f: impl Fn(&str) + 'static) -> Self {
+        self.on_edit = Some(Box::new(f));
+        self
     }
 
-    fn retreat_cursor(text: &str, pos: usize) -> usize {
-        text[..pos]
-            .char_indices()
-            .rev()
-            .find(|(_, ch)| !lipos_text::typography::is_combining_mark(*ch))
-            .map_or(0, |(i, _)| i)
+    /// Several lines: `Enter` starts a line, long lines wrap at words.
+    pub fn multiline(self, multiline: bool) -> Self {
+        self.look(|l| l.multiline = multiline)
+    }
+
+    /// Show `•` for every character; copying and cutting are off.
+    pub fn password(self, password: bool) -> Self {
+        self.look(|l| l.password = password)
+    }
+
+    /// The text can be selected and copied, not changed.
+    pub fn read_only(mut self, read_only: bool) -> Self {
+        self.read_only = read_only;
+        self
+    }
+
+    /// Most characters the user can enter.
+    pub fn max_length(self, chars: usize) -> Self {
+        self.editor.borrow_mut().max_chars = Some(chars);
+        self
+    }
+
+    /// Text size in pixels.
+    pub fn font_size(self, px: f32) -> Self {
+        self.look(|l| l.style.size = Some(px))
+    }
+
+    /// Text family: `"ui"`, `"mono"` or a registered font name.
+    pub fn font_family(self, family: impl Into<FontFamily>) -> Self {
+        let family = family.into();
+        self.look(|l| l.style.family = family)
+    }
+
+    /// Width of the field (default: fill).
+    pub fn width(mut self, width: impl Into<Length>) -> Self {
+        self.width = width.into();
+        self
+    }
+
+    /// Height of the field (default: its lines); a multiline field scrolls
+    /// inside it.
+    pub fn height(mut self, height: impl Into<Length>) -> Self {
+        self.height = Some(height.into());
+        self
+    }
+
+    /// Let `handle.focus()` give this field the keyboard focus.
+    pub fn focus_handle(mut self, handle: &FocusHandle) -> Self {
+        self.focus = Some(handle.clone());
+        self
+    }
+
+    /// Where the text starts on screen (scroll applied).
+    pub(super) fn origin(&self) -> Point {
+        let b = self.bounds.get();
+        let scroll = self.view.borrow().scroll;
+        Point::new(b.x + PADDING - scroll.x, b.y + PADDING - scroll.y)
+    }
+
+    /// The field's size for `width` pixels across.
+    fn size(&self, text: &str, font: &FontContext, constraints: Constraints) -> Size {
+        let w = self.width.resolve(constraints.max.w, 200.0);
+        let line = font.fonts().line_height(
+            self.look.style.font(font.fonts()),
+            self.look.style.size.unwrap_or(font.size_px()),
+        );
+        let lines = if self.look.multiline {
+            View::build(text, None, &self.look, font, inner(w))
+                .layout
+                .lines
+                .len()
+                .max(1)
+        } else {
+            1
+        };
+        let natural = lines as f32 * line + PADDING * 2.0;
+        let h = self
+            .height
+            .map_or(natural, |h| h.resolve(constraints.max.h, natural));
+        constraints.constrain(Size::new(w, h))
     }
 }
 
-/// Recompute cursor boundaries for `text` and snap the cursor onto one.
-fn refresh_caret(
-    text: &str,
-    font: &mut FontContext,
-    positions: &mut Vec<(usize, f32)>,
-    cursor: &Cell<usize>,
-) {
-    font.cursor_positions(text, positions);
-    let wanted = cursor.get().min(text.len());
-    cursor.set(
-        positions
-            .iter()
-            .rev()
-            .find(|p| p.0 <= wanted)
-            .map_or(0, |p| p.0),
-    );
+/// The text area's width inside a field `w` wide.
+pub(super) fn inner(w: f32) -> f32 {
+    (w - PADDING * 2.0).max(0.0)
 }
 
-/// Refreshes the caret after the text changed. The field's size never
-/// depends on its text, so it never asks for a layout.
-struct CaretMeasure {
+/// After the text changed: snap the caret onto it, and ask for a layout when
+/// a growing multiline field needs another height.
+struct Remeasure {
     // Weak: the probe lives in this signal's subscriptions.
     text: WeakSignal<String>,
-    positions: Rc<RefCell<Vec<(usize, f32)>>>,
-    cursor: Rc<Cell<usize>>,
+    editor: Rc<RefCell<Editor>>,
+    look: Rc<Look>,
+    grows: bool,
+    lines: Rc<Cell<usize>>,
+    width: f32,
 }
 
-impl Measure for CaretMeasure {
+impl Measure for Remeasure {
     fn changed(&self, font: &mut FontContext) -> bool {
-        if let Some(text) = self.text.upgrade() {
-            refresh_caret(
-                &text.get(),
-                font,
-                &mut self.positions.borrow_mut(),
-                &self.cursor,
-            );
+        let Some(text) = self.text.upgrade() else {
+            return false;
+        };
+        let text = text.get();
+        self.editor.borrow_mut().clamp(&text);
+        if !self.grows {
+            return false;
         }
-        false
+        let lines = View::build(&text, None, &self.look, font, self.width)
+            .layout
+            .lines
+            .len();
+        lines != self.lines.get()
     }
 }
 
 impl Node for TextEdit {
     fn layout(&mut self, constraints: Constraints, cx: &mut crate::layout::LayoutCx<'_>) -> Size {
-        refresh_caret(
-            &self.text.get(),
-            cx.font,
-            &mut self.cursor_positions.borrow_mut(),
-            &self.cursor_pos,
-        );
-        let size = constraints.constrain(Size {
-            w: self.width.resolve(constraints.max.w, 200.0),
-            h: cx.font.line_height() + PADDING * 2.0,
-        });
-        self.bounds_cache
+        let text = self.text.get().clone();
+        self.editor.borrow_mut().clamp(&text);
+        let size = self.size(&text, cx.font, constraints);
+        let view = View::build(&text, None, &self.look, cx.font, inner(size.w));
+        *self.view.borrow_mut() = view;
+        self.bounds
             .set(Rect::from_origin_size(constraints.origin, size));
         size
     }
 
+    fn measure(&mut self, constraints: Constraints, cx: &mut crate::layout::LayoutCx<'_>) -> Size {
+        self.size(&self.text.get(), cx.font, constraints)
+    }
+
     fn bounds(&self) -> Rect {
-        self.bounds_cache.get()
+        self.bounds.get()
     }
 
     fn paint(&self, cx: &mut RenderCtx<'_>) {
-        let b = self.bounds_cache.get();
-
+        let b = self.bounds.get();
         let focused = self.focused.get();
         let (bg, border) = if focused {
             (cx.theme.input_focused_bg(), cx.theme.input_focused_border())
         } else {
             (cx.theme.input_bg(), cx.theme.border())
         };
-        cx.canvas.fill_round_rect(b, CONTROL_RADIUS, bg);
-        cx.canvas.stroke_round_rect(b, CONTROL_RADIUS, border);
-
-        let ty = b.y + (b.h - cx.line_height()) * 0.5;
-
-        // Clip text content to the inner area
-        cx.canvas.clip_push(Rect {
-            x: b.x + 1.0,
-            y: b.y + 1.0,
-            w: b.w - 2.0,
-            h: b.h - 2.0,
-        });
-
-        let text = self.text.get();
-        if text.is_empty() && !self.focused.get() {
-            // Show placeholder
-            let ph = self.placeholder.get();
-            if !ph.is_empty() {
-                let color = cx.theme.text_secondary();
-                cx.draw_text(Point::new(b.x + PADDING, ty.max(b.y)), &ph, color);
-            }
-        } else {
-            // Draw the text content
-            let color = cx.theme.text_primary();
-            cx.draw_text(Point::new(b.x + PADDING, ty.max(b.y)), &text, color);
-
-            // Draw cursor bar while focused
-            if self.focused.get() {
-                let cursor_byte = char_floor(&text, self.cursor_pos.get());
-                let cursor_x = b.x + PADDING + cx.measure(&text[..cursor_byte]);
-                cx.canvas.draw_line(
-                    Point::new(cursor_x, b.y + 3.0),
-                    Point::new(cursor_x, b.y + b.h - 3.0),
-                    color,
-                );
-            }
-        }
-
-        cx.canvas.clip_pop();
+        let radii = Radii::all(CONTROL_RADIUS as f32);
+        cx.canvas.fill_round_rect(b, radii, &Paint::from(bg));
+        cx.canvas
+            .stroke_round_rect(b, radii, 1.0, &Paint::from(border));
+        let area = Rect::new(
+            b.x + 1.0,
+            b.y + 1.0,
+            (b.w - 2.0).max(0.0),
+            (b.h - 2.0).max(0.0),
+        );
+        cx.canvas.push_clip(area, Radii::ZERO);
+        self.paint_text(cx);
+        cx.canvas.pop_clip();
     }
 
     fn is_focusable(&self) -> bool {
         true
     }
 
-    fn event(&mut self, event: &Event, cx: &EventCx<'_>) -> bool {
-        let consumed = match event {
-            Event::Focus => {
-                self.focused.set(true);
-                true
-            }
-            Event::Blur => {
-                self.focused.set(false);
-                true
-            }
+    fn text_input_area(&self) -> Option<Rect> {
+        self.caret_area.get().filter(|_| !self.look.password)
+    }
 
-            // Character input — insert at cursor
-            // Guarded too: a caller may hand keys to a whole subtree.
-            Event::Char(ch) if self.focused.get() => {
-                let pos = self.snapped_cursor();
-                let byte_len = ch.len_utf8();
-                self.text.update(|s| {
-                    s.insert(pos, *ch);
-                });
-                self.cursor_pos.set(pos + byte_len);
-                true
-            }
+    fn take_focus_request(&mut self) -> bool {
+        self.focus.as_ref().is_some_and(FocusHandle::take)
+    }
 
-            // Structural keys
-            Event::KeyPress { key, .. } if self.focused.get() => {
-                match key {
-                    KeyCode::Backspace => {
-                        let pos = self.snapped_cursor();
-                        if pos > 0 {
-                            // Need a snapshot for retreat calculation before mutating
-                            let new_pos = {
-                                let text = self.text.get();
-                                Self::retreat_cursor(&text, pos)
-                            };
-                            self.text.update(|s| {
-                                s.replace_range(new_pos..pos, "");
-                            });
-                            self.cursor_pos.set(new_pos);
-                        }
-                        true
-                    }
-                    KeyCode::Delete => {
-                        let pos = self.snapped_cursor();
-                        let len = self.text.get().len();
-                        if pos < len {
-                            let end = Self::advance_cursor(&self.text.get(), pos);
-                            self.text.update(|s| {
-                                s.replace_range(pos..end, "");
-                            });
-                        }
-                        true
-                    }
-                    KeyCode::Left => {
-                        let pos = self.snapped_cursor();
-                        let new_pos = {
-                            let text = self.text.get();
-                            Self::retreat_cursor(&text, pos)
-                        };
-                        self.cursor_pos.set(new_pos);
-                        true
-                    }
-                    KeyCode::Right => {
-                        let pos = self.snapped_cursor();
-                        let new_pos = {
-                            let text = self.text.get();
-                            Self::advance_cursor(&text, pos)
-                        };
-                        self.cursor_pos.set(new_pos);
-                        true
-                    }
-                    KeyCode::Home => {
-                        self.cursor_pos.set(0);
-                        true
-                    }
-                    KeyCode::End => {
-                        let len = self.text.get().len();
-                        self.cursor_pos.set(len);
-                        true
-                    }
-                    KeyCode::Enter => {
-                        // Clone text before calling callback to release the Ref
-                        let text_snap: String = (*self.text.get()).clone();
-                        if let Some(cb) = &self.on_submit {
-                            cb(&text_snap);
-                        }
-                        true
-                    }
-                    _ => false,
-                }
-            }
-
-            // The caret follows a click; `App` has already focused the field.
-            Event::MousePress { pos, .. } if self.bounds_cache.get().contains(*pos) => {
-                self.cursor_pos
-                    .set(crate::font_context::FontContext::hit_position(
-                        &self.cursor_positions.borrow(),
-                        pos.x - self.bounds_cache.get().x - PADDING,
-                    ));
-                true
-            }
-
-            _ => false,
-        };
-        // Focus, caret and text changes all stay inside the field.
-        if consumed {
-            cx.repaint(self.bounds_cache.get());
-        }
-        consumed
+    fn event(&mut self, event: &crate::event::Event, cx: &crate::event::EventCx<'_>) -> bool {
+        self.handle(event, cx)
     }
 
     fn collect_dirty_handles(&mut self, region: DirtyRegion) -> Vec<SubscriptionHandle> {
-        let bounds = self.bounds_cache.get();
-        let probe: Rc<dyn Measure> = Rc::new(CaretMeasure {
+        let bounds = self.bounds.get();
+        let grows = self.look.multiline && self.height.is_none();
+        let probe: Rc<dyn Measure> = Rc::new(Remeasure {
             text: self.text.downgrade(),
-            positions: self.cursor_positions.clone(),
-            cursor: self.cursor_pos.clone(),
+            editor: self.editor.clone(),
+            look: self.look.clone(),
+            grows,
+            lines: Rc::new(Cell::new(self.view.borrow().layout.lines.len())),
+            width: inner(bounds.w),
         });
-        let h = self.text.subscribe(move || {
-            region.borrow_mut().mark_measure(bounds, probe.clone());
-        });
-        alloc::vec![h]
+        let mark = region.clone();
+        let mut handles = alloc::vec![self.text.subscribe(move || {
+            mark.borrow_mut().mark_measure(bounds, probe.clone());
+        })];
+        if let Some(focus) = &self.focus {
+            handles.extend(focus.watch(&region));
+        }
+        handles
     }
 }
 
-/// The last char boundary at or before `pos` in `text` (clamped to its end).
-/// The cursor can be stale: the text may have been replaced (e.g. cleared by a
-/// button) earlier in the same tick.
-fn char_floor(text: &str, pos: usize) -> usize {
-    let mut pos = pos.min(text.len());
-    while !text.is_char_boundary(pos) {
-        pos -= 1;
+impl TextEdit {
+    /// Placeholder or text, selection, composition and caret.
+    fn paint_text(&self, cx: &mut RenderCtx<'_>) {
+        let b = self.bounds.get();
+        let text = self.text.get().clone();
+        let focused = self.focused.get();
+        if text.is_empty() && !focused && self.preedit.is_none() {
+            let hint = self.placeholder.get();
+            if !hint.is_empty() {
+                let run = cx.font.shape(&hint);
+                let color = cx.theme.text_secondary();
+                cx.draw_run(Point::new(b.x + PADDING, b.y + PADDING), &run, color);
+            }
+            self.caret_area.set(None);
+            return;
+        }
+        let editor = self.editor.borrow();
+        let cursor = editor.cursor;
+        let preedit = self.preedit.as_ref().map(|(p, _)| (p.as_str(), cursor));
+        let mut view = View::build(&text, preedit, &self.look, cx.font, inner(b.w));
+        let caret_at = match &self.preedit {
+            // The caret sits in the composition, after its cursor.
+            Some((p, c)) => {
+                View::build(&text, None, &self.look, cx.font, inner(b.w))
+                    .caret(cursor)
+                    .x
+                    + {
+                        let end = c.map_or(p.len(), |c| c.1.min(p.len()));
+                        let o = cx.font.options(&self.look.style);
+                        cx.font
+                            .fonts()
+                            .shape_spaced(&p[..end], o.font, o.px, o.letter_spacing)
+                            .width
+                    }
+            }
+            None => view.caret(cursor).x,
+        };
+        let mut caret = view.caret(cursor);
+        caret.x = caret_at;
+        view.scroll = self.view.borrow().scroll;
+        let room = (inner(b.w), (b.h - PADDING * 2.0).max(0.0));
+        view.reveal(caret, room, self.look.multiline);
+        let origin = Point::new(b.x + PADDING - view.scroll.x, b.y + PADDING - view.scroll.y);
+        let lh = view.line_height();
+        if focused && editor.has_selection() {
+            let fill = cx.theme.accent().with_alpha(90);
+            for (row, x0, x1) in view.spans(editor.selection()) {
+                let r = Rect::new(origin.x + x0, origin.y + row as f32 * lh, x1 - x0, lh);
+                cx.canvas.fill_rect(r, fill);
+            }
+        }
+        let color = cx.theme.text_primary();
+        for (row, line) in view.layout.lines.iter().enumerate() {
+            let at = Point::new(origin.x, origin.y + row as f32 * lh);
+            cx.draw_run(at, &line.run, color);
+        }
+        if let Some(range) = &view.preedit {
+            // Underline the composition.
+            for (row, line) in view.layout.lines.iter().enumerate() {
+                let x: Vec<f32> = line
+                    .run
+                    .glyphs
+                    .iter()
+                    .filter(|g| range.contains(&(line.range.start + g.cluster as usize)))
+                    .map(|g| g.x)
+                    .collect();
+                if let (Some(&x0), Some(_)) = (x.first(), x.last()) {
+                    let y = origin.y + (row as f32 + 1.0) * lh - 1.0;
+                    let x1 = origin.x + caret_at.max(x0 + 1.0);
+                    cx.canvas
+                        .draw_line(Point::new(origin.x + x0, y), Point::new(x1, y), color);
+                }
+            }
+        }
+        let screen = caret.offset(origin.x, origin.y);
+        if focused {
+            cx.canvas.draw_line(
+                Point::new(screen.x, screen.y + 1.0),
+                Point::new(screen.x, screen.y + screen.h - 2.0),
+                color,
+            );
+        }
+        self.caret_area.set(focused.then_some(screen));
+        drop(editor);
+        *self.view.borrow_mut() = view;
     }
-    pos
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::font_context::FontContext;
-    use crate::node::send;
-    use crate::signal::Signal;
-    use crate::theme::{Theme, DARK_THEME, LIGHT_THEME};
-    use crate::widgets::style::test_support::{fills, lines, paint_node, strokes, text_color};
-
-    #[test]
-    fn typing_after_the_text_was_replaced_in_the_same_tick_does_not_panic() {
-        let text = Signal::new(String::from("héllo"));
-        let mut edit = TextEdit::new(text.clone());
-        send(&mut edit, &Event::Focus);
-        send(
-            &mut edit,
-            &Event::KeyPress {
-                key: KeyCode::End,
-                modifiers: Default::default(),
-            },
-        );
-        // A "Clear" button runs earlier in the same event batch.
-        text.set(String::new());
-        send(&mut edit, &Event::Char('x'));
-        assert_eq!(&*text.get(), "x");
-        // A cursor left inside a multi-byte char snaps back to its start.
-        text.set(String::from("é"));
-        edit.cursor_pos.set(1);
-        send(
-            &mut edit,
-            &Event::KeyPress {
-                key: KeyCode::Backspace,
-                modifiers: Default::default(),
-            },
-        );
-        send(
-            &mut edit,
-            &Event::KeyPress {
-                key: KeyCode::Delete,
-                modifiers: Default::default(),
-            },
-        );
-        assert_eq!(&*text.get(), "");
-    }
-
-    #[test]
-    fn field_text_placeholder_and_focus_use_theme_tokens() {
-        for theme in [&LIGHT_THEME as &dyn Theme, &DARK_THEME] {
-            let mut edit = TextEdit::new(Signal::new(String::new())).placeholder("Search");
-            let buf = paint_node(&mut edit, theme);
-            let painted = fills(&buf);
-            assert_eq!(painted[0].1, theme.input_bg());
-            assert_eq!(strokes(&buf), [theme.border()]);
-            assert_eq!(text_color(&buf, "Search"), Some(theme.text_secondary()));
-
-            let mut edit = TextEdit::new(Signal::new(String::from("cellos")));
-            send(&mut edit, &Event::Focus);
-            let buf = paint_node(&mut edit, theme);
-            let painted = fills(&buf);
-            assert_eq!(painted[0].1, theme.input_focused_bg());
-            assert_eq!(strokes(&buf), [theme.input_focused_border()]);
-            assert_eq!(text_color(&buf, "cellos"), Some(theme.text_primary()));
-            assert_eq!(lines(&buf), [theme.text_primary()]);
-        }
-    }
-
-    #[test]
-    fn clicking_proportional_text_places_cursor_at_measured_boundary() {
-        let text = Signal::new(String::from("Wiii"));
-        let mut edit = TextEdit::new(text.clone());
-        let mut font = FontContext::default();
-        edit.layout(
-            Constraints::root(Size::new(200.0, 80.0)),
-            &mut crate::layout::LayoutCx::new(&mut font),
-        );
-        send(&mut edit, &Event::Focus); // `App` focuses before the press
-        send(
-            &mut edit,
-            &Event::MousePress {
-                pos: Point::new(PADDING + font.measure("W"), 6.0),
-                button: crate::event::MouseButton::Left,
-            },
-        );
-        assert_eq!(edit.cursor_pos.get(), 1);
-        send(&mut edit, &Event::Char('x'));
-        assert_eq!(&*text.get(), "Wxiii");
-    }
-
-    #[test]
-    fn vietnamese_navigation_and_deletion_keep_combining_sequence_whole() {
-        let text = Signal::new(String::from("e\u{0302}\u{0301}W"));
-        let mut edit = TextEdit::new(text.clone());
-        edit.focused.set(true);
-        edit.cursor_pos.set("e\u{0302}\u{0301}".len());
-        send(
-            &mut edit,
-            &Event::KeyPress {
-                key: KeyCode::Backspace,
-                modifiers: crate::event::Modifiers::default(),
-            },
-        );
-        assert_eq!(&*text.get(), "W");
-        assert_eq!(edit.cursor_pos.get(), 0);
-    }
-}
+#[path = "text_edit_tests.rs"]
+mod tests;

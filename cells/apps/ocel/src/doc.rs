@@ -12,7 +12,7 @@ use crate::draw::{self, code_ink, ink, Color, CONTROL_RADIUS, PANEL_RADIUS};
 use crate::parser::web::{paint_lines, paint_lines_themed, wrap_runs, TextLine, TextRun};
 use lipos::theme::{SystemPalette, Theme};
 use lipos_cellos::Surface;
-use lipos_text::typography::{FontFace, TextFonts};
+use lipos_text::fonts::{FontId, Fonts};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StyledSpan {
@@ -51,19 +51,19 @@ impl StyledSpan {
         }
     }
 
-    pub fn face(&self) -> FontFace {
+    pub fn face(&self) -> FontId {
         if self.code || self.mono {
             if self.bold {
-                FontFace::MonoBold
+                FontId::MONO_BOLD
             } else {
-                FontFace::MonoRegular
+                FontId::MONO
             }
         } else {
             match (self.bold, self.italic) {
-                (false, false) => FontFace::UiRegular,
-                (true, false) => FontFace::UiSemibold,
-                (false, true) => FontFace::UiItalic,
-                (true, true) => FontFace::UiSemiboldItalic,
+                (false, false) => FontId::UI,
+                (true, false) => FontId::UI_SEMIBOLD,
+                (false, true) => FontId::UI_ITALIC,
+                (true, true) => FontId::UI_SEMIBOLD_ITALIC,
             }
         }
     }
@@ -336,7 +336,7 @@ fn validate_arena(
 }
 
 fn lines_for(
-    fonts: &mut TextFonts,
+    fonts: &mut Fonts,
     spans: &[StyledSpan],
     px: f32,
     width: f32,
@@ -346,10 +346,9 @@ fn lines_for(
     for span in spans {
         crate::parser::web::append_run(&mut runs, TextRun::new(span.clone(), px, None, 0.0));
     }
-    let height = crate::parser::web::ceil_pixel(fonts.line_height(
-        spans.first().map_or(FontFace::UiRegular, StyledSpan::face),
-        px,
-    ));
+    let height = crate::parser::web::ceil_pixel(
+        fonts.line_height(spans.first().map_or(FontId::UI, StyledSpan::face), px),
+    );
     wrap_runs(fonts, &runs, width, height, pre, true, 0)
 }
 fn lines_height(lines: &[TextLine]) -> i32 {
@@ -448,12 +447,12 @@ impl Document {
             reader_mono: false,
         }
     }
-    pub fn toggle_bionic(&mut self, fonts: &mut TextFonts, width: u32) -> bool {
+    pub fn toggle_bionic(&mut self, fonts: &mut Fonts, width: u32) -> bool {
         self.bionic_reading = !self.bionic_reading;
         self.compute_layout(fonts, width);
         self.bionic_reading
     }
-    pub fn toggle_mono(&mut self, fonts: &mut TextFonts, width: u32) -> bool {
+    pub fn toggle_mono(&mut self, fonts: &mut Fonts, width: u32) -> bool {
         self.reader_mono = !self.reader_mono;
         self.compute_layout(fonts, width);
         self.reader_mono
@@ -501,7 +500,7 @@ impl Document {
         }
         matches
     }
-    pub fn relayout_from_arena(&mut self, fonts: &mut TextFonts, width: u32, height: u32) -> bool {
+    pub fn relayout_from_arena(&mut self, fonts: &mut Fonts, width: u32, height: u32) -> bool {
         self.last_error = None;
         if self.is_reader_mode() {
             self.compute_layout(fonts, width);
@@ -543,7 +542,7 @@ impl Document {
             }
         }
     }
-    pub fn compute_layout(&mut self, fonts: &mut TextFonts, content_width: u32) {
+    pub fn compute_layout(&mut self, fonts: &mut Fonts, content_width: u32) {
         if self.arena.is_some() && !self.is_reader_mode() {
             self.relayout_from_arena(fonts, content_width, 600);
             return;
@@ -750,12 +749,12 @@ impl Document {
                     let mut desired = alloc::vec![12.0f32;count];
                     for (i, text) in headers.iter().enumerate() {
                         desired[i] =
-                            desired[i].max(fonts.measure(FontFace::UiSemibold, text, 16.0) + 12.0);
+                            desired[i].max(fonts.measure(text, FontId::UI_SEMIBOLD, 16.0) + 12.0);
                     }
                     for row in rows {
                         for (i, text) in row.iter().enumerate() {
-                            desired[i] = desired[i]
-                                .max(fonts.measure(FontFace::UiRegular, text, 16.0) + 12.0);
+                            desired[i] =
+                                desired[i].max(fonts.measure(text, FontId::UI, 16.0) + 12.0);
                         }
                     }
                     let sum: f32 = desired.iter().sum();
@@ -839,7 +838,7 @@ impl Document {
                             } else {
                                 value.as_str()
                             };
-                            (fonts.measure(FontFace::UiSemibold, label, 14.0) as u32 + 24).max(64)
+                            (fonts.measure(label, FontId::UI_SEMIBOLD, 14.0) as u32 + 24).max(64)
                         }
                         _ => (width - 16.0).clamp(120.0, 360.0) as u32,
                     };
@@ -879,7 +878,7 @@ impl Document {
     #[allow(clippy::too_many_arguments)]
     pub fn render_viewport(
         &self,
-        fonts: &mut TextFonts,
+        fonts: &mut Fonts,
         surf: &mut Surface,
         view_x: i32,
         view_y: i32,
@@ -1329,7 +1328,7 @@ impl Document {
     }
     pub fn toggle_reader(
         &mut self,
-        fonts: &mut TextFonts,
+        fonts: &mut Fonts,
         width: u32,
         height: u32,
         base: &str,
@@ -1364,7 +1363,7 @@ impl Document {
     pub fn zoom_percent(&self) -> u16 {
         self.zoom
     }
-    pub fn set_zoom(&mut self, percent: u16, fonts: &mut TextFonts, width: u32, height: u32) {
+    pub fn set_zoom(&mut self, percent: u16, fonts: &mut Fonts, width: u32, height: u32) {
         let previous = self.zoom;
         self.zoom = percent.clamp(50, 200);
         if self.arena.is_some() {
@@ -1379,13 +1378,7 @@ impl Document {
     pub fn reader_width(&self) -> u32 {
         self.reader_column
     }
-    pub fn set_reader_width(
-        &mut self,
-        column: u32,
-        fonts: &mut TextFonts,
-        width: u32,
-        height: u32,
-    ) {
+    pub fn set_reader_width(&mut self, column: u32, fonts: &mut Fonts, width: u32, height: u32) {
         let previous = self.reader_column;
         self.reader_column = column.clamp(320, 1200);
         if self.is_reader_mode() {
@@ -2298,7 +2291,7 @@ mod reader_mono_tests {
         doc.nodes = alloc::vec![paragraph.clone()];
         doc.reader_nodes = Some(alloc::vec![paragraph]);
         doc.reader_mono = true;
-        doc.compute_layout(&mut TextFonts::new(), 800);
+        doc.compute_layout(&mut Fonts::new(), 800);
 
         // Light reader mode under a Dark session: the reader palette wins.
         let palette = ReaderThemeMode::Light.resolved_palette(SystemPalette::Dark);
@@ -2311,7 +2304,7 @@ mod reader_mono_tests {
             .collect();
         assert!(!runs.is_empty());
         for run in runs {
-            assert_eq!(run.face(), FontFace::MonoRegular);
+            assert_eq!(run.face(), FontId::MONO);
             assert_eq!(code_backdrop(run, CodePalette::for_palette(palette)), None);
             assert_eq!(
                 run_color(run, theme.reader_text(), Some(palette)),

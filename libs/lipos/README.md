@@ -12,20 +12,23 @@ signal repaints only the widgets that read it.
 | `lipos-raster` | Pixel primitives: canvas, rounded rects, shadow, line icons, 8×8 bitmap font | MPL-2.0 |
 | `lipos-text` | Glyph atlas and typography over `ab_glyph` | MPL-2.0 |
 | `lipos-fonts` | Bundled Inter 4.1 and JetBrains Mono 2.304 | OFL-1.1 |
-| `lipos-macros` | `lps!`: `.lps` markup inline in Rust | MIT OR Apache-2.0 |
-| `lipos-compiler` | The `.lps` compiler: source to Rust builder code | MIT OR Apache-2.0 |
-| `lipos-build` | `build.rs` helper that compiles `*.lps` files | MIT OR Apache-2.0 |
+| `lipos-macros` | `lipos!`: `.lipos` markup inline in Rust | MIT OR Apache-2.0 |
+| `lipos-compiler` | The `.lipos` compiler: source to Rust builder code | MIT OR Apache-2.0 |
+| `lipos-build` | `build.rs` helper that compiles `*.lipos` files | MIT OR Apache-2.0 |
 | `lipos-winit` | Desktop adapter: winit window plus softbuffer presentation (std) | MIT OR Apache-2.0 |
 
 A platform plugs in through `lipos::render::PixelTarget` (a CPU pixel buffer
 plus damage), feeds `lipos::event::Event`s and may set the system palette with
 `lipos::theme::set_system`. `lipos` itself depends on no OS crate.
 
-## Three ways to build UI
+## One API, two ways to write it
 
-All three produce the same widget tree.
+Lipos has one widget API on one runtime. It is written either way, and both
+build the same widget tree:
 
-- **Rust builder** (`use lipos::prelude::*`):
+- **Rust** (`use lipos::prelude::*`): each widget is its type, built with a
+  constructor that takes only what it needs and chained setters;
+  `lipos::column!`/`lipos::row!` stack any widgets:
 
   ```rust
   use lipos::prelude::*;
@@ -33,16 +36,39 @@ All three produce the same widget tree.
   let count = Signal::new(0);
   let inc = count.clone();
   let ui = lipos::column![
-      text(count.map(|n| format!("Count: {n}"))),
-      button("Increment").on_click(move || inc.update(|n| *n += 1)),
+      Text::new(count.map(|n| format!("Count: {n}"))),
+      Button::new("Increment").on_clicked(move || inc.update(|n| *n += 1)),
   ];
   ```
 
-- **`.lps` files** compiled by `lipos-build` in `build.rs`
-  (`lipos_build::compile("*.lps")`), then
-  `include!(concat!(env!("OUT_DIR"), "/counter.rs"))` and `Counter::new()`.
-- **`lps!`**: the same markup inline in a Rust file (feature `macros`, on by
-  default).
+- **`.lipos`**: markup compiled to exactly that Rust, by `lipos-build` in
+  `build.rs` (`lipos_build::compile("ui/*.lipos")`, then
+  `include!(concat!(env!("OUT_DIR"), "/lipos.rs"));` and `Counter::new()`) or
+  inline with `lipos!` (feature `macros`, on by default). The language:
+  [one-page syntax](https://github.com/dxsl-org/lipos/blob/main/docs/lipos-syntax.md),
+  [reference](https://github.com/dxsl-org/lipos/blob/main/docs/lipos-language.md),
+  [porting from Slint](https://github.com/dxsl-org/lipos/blob/main/docs/slint-to-lipos.md).
+
+The names are the same in both: the `.lipos` element `Button` is the type
+`Button`, its handler `clicked` is the method `on_clicked`, and a property is
+set by the method of the same name.
+
+## What is in it
+
+- Layout: `Column`, `Row`, `FlexRow`/`FlexColumn` (grow, wrap, justify, align), `ScrollArea`.
+- Widgets: `Text` (weights, italics, wrap, elide, alignment, font fallback), `Button`, `TextEdit`
+  (single and multi line, selection, undo, clipboard, IME), `Checkbox`, `Slider`, `ProgressBar`,
+  `Dropdown`, virtualised `ListView`, `TabWidget`, `Card`, `Image`, `Drawing`, `RichText`, `Markdown`,
+  charts, dialogs and toasts.
+- Box properties on any widget (`Decoration`): background colour or linear gradient, rounded corners,
+  border, opacity, clip, padding, `enabled`, `focusable`.
+- Input: `TouchArea`, `KeyArea`, `FocusHandle`.
+- Time: `Timer`, `Animated` values with easing, `App::channel` to hand results from other threads (`std`).
+- Models: `VecModel`/`ModelRc` lists that rows follow.
+- Themes: light, dark and paper; `App::follow_palette` switches them from UI code.
+
+`lipos::testing` runs a tree without a window: send clicks and keys, compare
+frames.
 
 ## Running it
 

@@ -4,7 +4,7 @@
 use lipos::theme::SystemPalette;
 use lipos_cellos::Surface;
 use lipos_raster::{Canvas, Radii, RoundRect};
-use lipos_text::typography::{FontFace, TextFonts};
+use lipos_text::fonts::{FontId, Fonts};
 
 pub use lipos::render::Color;
 pub use lipos::surface::{
@@ -191,16 +191,16 @@ pub fn clipped_round_rect(
 }
 
 /// Paint measured, grayscale-antialiased text within a caller's viewport.
-// reason: thin wrapper over `TextFonts::draw_text` with many drawing call sites; bundling the
+// reason: thin wrapper over `Fonts::draw_text` with many drawing call sites; bundling the
 // position/style/clip args would only churn callers.
 #[allow(clippy::too_many_arguments)]
 pub fn text(
-    fonts: &mut TextFonts,
+    fonts: &mut Fonts,
     surf: &mut Surface,
     x: f32,
     y: f32,
     value: &str,
-    face: FontFace,
+    face: FontId,
     px: f32,
     color: Color,
     clip: (i32, i32, i32, i32),
@@ -208,19 +208,16 @@ pub fn text(
     let width = surf.width();
     let height = surf.height();
     let stride = surf.stride();
-    fonts.draw_text(
+    let run = fonts.shape(value, face, px);
+    fonts.draw_run(
         surf.pixels_mut(),
-        width,
-        height,
-        stride,
-        x,
-        y,
-        value,
-        face,
-        px,
+        (width, height, stride),
+        (x, y),
+        &run,
         color.as_bgra_bytes(),
         clip,
-    )
+    );
+    run.width
 }
 
 pub fn clipped_rect(

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Errors in `.lps` source: a message at a byte span, printed with the line
+//! Errors in `.lipos` source: a message at a byte span, printed with the line
 //! it points into.
 
 use std::fmt;
 use std::ops::Range;
 
-/// One error in a `.lps` source.
+/// One error in a `.lipos` source.
 ///
 /// `Display` prints `file:line:col: message`, then the source line with
 /// the span underlined.
@@ -52,7 +52,7 @@ fn floor_char_boundary(s: &str, mut i: usize) -> usize {
 
 impl fmt::Display for Diagnostic {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let file = self.file.as_deref().unwrap_or("<lps>");
+        let file = self.file.as_deref().unwrap_or("<lipos>");
         writeln!(f, "{file}:{}:{}: {}", self.line, self.column, self.message)?;
         let number = self.line.to_string();
         let pad = " ".repeat(number.len());

@@ -3,30 +3,30 @@
 use display_proto::Rect;
 use lipos_fonts::INTER_SEMIBOLD;
 use lipos_raster::Bgra;
-use lipos_text::font_atlas::GlyphAtlas;
+use lipos_text::fonts::{FontId, Fonts};
 
 const TITLE_PX: f32 = 13.0;
 const ELLIPSIS: &str = "\u{2026}";
 
 /// Inter SemiBold, loaded on first use. Only this face is linked into the
-/// compositor (`TextFonts` would pull every bundled face).
+/// compositor (`Fonts::new` would pull every bundled face).
 pub struct TitleFont {
-    atlas: Option<GlyphAtlas>,
+    fonts: Option<Fonts>,
 }
 
 impl TitleFont {
     pub const fn new() -> Self {
-        Self { atlas: None }
+        Self { fonts: None }
     }
 
-    fn atlas(&mut self) -> &mut GlyphAtlas {
-        self.atlas
-            .get_or_insert_with(|| GlyphAtlas::from_static(INTER_SEMIBOLD).expect("bundled font"))
+    fn fonts(&mut self) -> &Fonts {
+        self.fonts
+            .get_or_insert_with(|| Fonts::single("title", INTER_SEMIBOLD).expect("bundled font"))
     }
 
     /// Width `text` takes when drawn.
     pub(super) fn measure(&mut self, text: &str) -> u32 {
-        (self.atlas().measure(text, TITLE_PX) + 0.5) as u32
+        (self.fonts().measure(text, FontId::UI, TITLE_PX) + 0.5) as u32
     }
 
     /// Draw `text` left-aligned and vertically centred in `area`, clipped to
@@ -49,23 +49,25 @@ impl TitleFont {
         let Some(clip) = intersect(area, dirty) else {
             return;
         };
-        let atlas = self.atlas();
+        let fonts = self.fonts();
+        let width_of = |s: &str| fonts.measure(s, FontId::UI, TITLE_PX);
         let available = area.w as f32;
-        let fits = atlas.measure(text, TITLE_PX) <= available;
+        let fits = width_of(text) <= available;
         let shown = if fits {
             text
         } else {
-            let room = available - atlas.measure(ELLIPSIS, TITLE_PX);
+            let room = available - width_of(ELLIPSIS);
             let end = text
                 .char_indices()
                 .map(|(at, c)| at + c.len_utf8())
-                .take_while(|&end| atlas.measure(&text[..end], TITLE_PX) <= room)
+                .take_while(|&end| width_of(&text[..end]) <= room)
                 .last()
                 .unwrap_or(0);
             &text[..end]
         };
         // Whole-pixel line top keeps glyph rows identical wherever the tab sits.
-        let offset = (((area.h as f32 - atlas.line_height(TITLE_PX)) * 0.5).max(0.0) + 0.5) as i32;
+        let line_h = fonts.line_height(FontId::UI, TITLE_PX);
+        let offset = (((area.h as f32 - line_h) * 0.5).max(0.0) + 0.5) as i32;
         let y = area.y.saturating_add(offset) as f32;
         let clip = (
             clip.x,
@@ -73,24 +75,13 @@ impl TitleFont {
             clip.x + clip.w as i32,
             clip.y + clip.h as i32,
         );
-        let stride = width as usize * 4;
+        let size = (width, height, width as usize * 4);
         let pen = area.x as f32;
-        let advance = atlas.draw_text(
-            pixels, width, height, stride, pen, y, shown, TITLE_PX, color, clip,
-        );
+        let run = fonts.shape(shown, FontId::UI, TITLE_PX);
+        fonts.draw_run(pixels, size, (pen, y), &run, color, clip);
         if !fits {
-            atlas.draw_text(
-                pixels,
-                width,
-                height,
-                stride,
-                pen + advance,
-                y,
-                ELLIPSIS,
-                TITLE_PX,
-                color,
-                clip,
-            );
+            let ellipsis = fonts.shape(ELLIPSIS, FontId::UI, TITLE_PX);
+            fonts.draw_run(pixels, size, (pen + run.width, y), &ellipsis, color, clip);
         }
     }
 }

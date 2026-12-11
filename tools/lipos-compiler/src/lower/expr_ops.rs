@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Operators, conditionals, lists and the built-in functions of `.lps`
+//! Operators, conditionals, lists and the built-in functions of `.lipos`
 //! expressions (see `expr.rs` for names, strings and the modes).
 
 use super::expr::{Lowered, Mode};
@@ -96,7 +96,12 @@ impl Lower<'_> {
                 if x.ty.is_numeric() && y.ty.is_numeric() {
                     let (l, r, _) = self.unify_numbers(&x, &y, &e.span)?;
                     (format!("{l} {} {r}", op.rust()), Ty::Bool)
-                } else if x.ty == y.ty && !ordered && matches!(x.ty, Ty::Str | Ty::Bool | Ty::Color)
+                } else if x.ty == y.ty
+                    && !ordered
+                    && matches!(
+                        x.ty,
+                        Ty::Str | Ty::Bool | Ty::Color | Ty::Struct(_) | Ty::Enum(_)
+                    )
                 {
                     (
                         format!("{} {} {}", x.operand(), op.rust(), y.operand()),
@@ -202,16 +207,12 @@ impl Lower<'_> {
         mode: Mode,
     ) -> Option<Lowered> {
         let arity = match name.text.as_str() {
+            "linear_gradient" => return self.linear_gradient(e, args, mode),
+            "round" | "floor" | "ceil" => return self.int_of(e, name, args, mode),
             "min" | "max" => 2,
             "abs" => 1,
             "clamp" => 3,
-            other => {
-                self.error(
-                    name.span.clone(),
-                    format!("unknown function `{other}`; expressions call min, max, abs and clamp (Rust goes in `rust {{ .. }}`)"),
-                );
-                return None;
-            }
+            _ => return self.user_call(e, name, args, mode),
         };
         if args.len() != arity {
             self.error(

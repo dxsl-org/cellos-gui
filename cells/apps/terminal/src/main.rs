@@ -27,7 +27,7 @@ use lipos::surface::fill_rect;
 use lipos::theme::{self, Theme};
 use lipos_cellos::Surface;
 use lipos_raster::icons::LineIcon;
-use lipos_text::typography::{FontFace, TextFonts};
+use lipos_text::fonts::{FontId, Fonts};
 use ostd::display::{poll_surface_events, SurfaceEvent, ViSurface};
 use ostd::input::{InputEvent, KeyState, MouseButton};
 use ostd::syscall::{sys_get_resolution, sys_set_timer, sys_yield};
@@ -95,7 +95,7 @@ impl TerminalApp {
         self.selector.clear();
     }
 
-    pub fn render(&self, surf: &mut Surface, fonts: &mut TextFonts) {
+    pub fn render(&self, surf: &mut Surface, fonts: &mut Fonts) {
         let colors = TermColors::of(theme::system());
         let sw = self.width;
         let sh = self.height;
@@ -135,9 +135,9 @@ impl TerminalApp {
             let text = core::str::from_utf8(&buf[..len]).unwrap_or("\u{fffd}");
             let (fg, _) = cell_colors(cell, colors, selected);
             let face = if cell.pen.bold {
-                FontFace::MonoBold
+                FontId::MONO_BOLD
             } else {
-                FontFace::MonoRegular
+                FontId::MONO
             };
             let clip = (
                 col_x as i32,
@@ -145,16 +145,12 @@ impl TerminalApp {
                 (col_x + self.cell_w * span as f32) as i32 + 2,
                 (row_y + self.cell_h) as i32,
             );
-            fonts.draw_text(
+            let run = fonts.shape(text, face, FONT_PX);
+            fonts.draw_run(
                 surf.pixels_mut(),
-                surf_w,
-                surf_h,
-                stride,
-                col_x,
-                row_y,
-                text,
-                face,
-                FONT_PX,
+                (surf_w, surf_h, stride),
+                (col_x, row_y),
+                &run,
                 [fg.b(), fg.g(), fg.r(), fg.a()],
                 clip,
             );
@@ -364,7 +360,7 @@ fn cell_main() {
     let mut surf = open_window(comp_tid, win_w, win_h);
 
     let mut app = TerminalApp::new(win_w, win_h);
-    let mut fonts = TextFonts::new();
+    let mut fonts = Fonts::new();
 
     while !ostd::input::request_focus() {
         sys_yield();

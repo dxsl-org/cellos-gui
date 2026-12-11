@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-lipos::lps!(r#"
+lipos::lipos!(r#"
     component Panel {
-        property <int> count: 0;
-        Text { text: "n"; color: count; }
+        property <length> size: 12px;
+        Text { text: "n"; font_size: size; }
     }
 "#);
 

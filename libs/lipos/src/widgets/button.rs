@@ -2,34 +2,42 @@
 //! Button v2 — clickable widget with a `Box<dyn Fn()>` callback.
 
 extern crate alloc;
+use crate::canvas::{Paint, Radii};
 use alloc::{boxed::Box, string::String};
 
 use crate::event::{Event, EventCx, MouseButton};
 use crate::layout::{Constraints, Point, Rect, Size};
 use crate::node::Node;
 use crate::render_ctx::RenderCtx;
+use crate::text::{FontWeight, TextStyle};
+use crate::value::Value;
 use lipos_raster::CONTROL_RADIUS;
 
 const PAD: f32 = 6.0;
 
 /// Clickable button.
 ///
-/// `on_click` is called synchronously inside `event()` when a confirmed
+/// `on_clicked` is called synchronously inside `event()` when a confirmed
 /// left-click occurs (press + release on the button bounds).
 pub struct Button {
-    pub(crate) label: String,
+    focus: Option<crate::FocusHandle>,
+    pub(crate) label: Value<String>,
     pub(crate) on_click: Box<dyn Fn()>,
+    style: TextStyle,
     hovered: bool,
     pressed: bool,
     bounds: Rect,
 }
 
 impl Button {
-    /// A button showing `label` that calls `on_click` on each completed click.
-    pub fn new(label: impl Into<String>, on_click: impl Fn() + 'static) -> Self {
+    /// A button showing `label` (a constant or a signal to follow); [`on_clicked`](Self::on_clicked) sets what a
+    /// click does.
+    pub fn new(label: impl Into<Value<String>>) -> Self {
         Self {
+            focus: None,
             label: label.into(),
-            on_click: Box::new(on_click),
+            on_click: Box::new(|| {}),
+            style: TextStyle::default(),
             hovered: false,
             pressed: false,
             bounds: Rect::ZERO,
@@ -37,17 +45,42 @@ impl Button {
     }
 
     /// What a completed click does, replacing any earlier action.
-    pub fn on_click(mut self, f: impl Fn() + 'static) -> Self {
+    pub fn on_clicked(mut self, f: impl Fn() + 'static) -> Self {
         self.on_click = Box::new(f);
+        self
+    }
+
+    /// Label size in pixels.
+    pub fn font_size(mut self, px: f32) -> Self {
+        self.style.size = Some(px);
+        self
+    }
+
+    /// Label weight (the nearest face).
+    pub fn font_weight(mut self, weight: FontWeight) -> Self {
+        self.style.weight = weight;
+        self
+    }
+}
+
+impl Button {
+    /// Let `handle.focus()` give this widget the keyboard focus.
+    pub fn focus_handle(mut self, handle: &crate::FocusHandle) -> Self {
+        self.focus = Some(handle.clone());
         self
     }
 }
 
 impl Node for Button {
     fn layout(&mut self, constraints: Constraints, cx: &mut crate::layout::LayoutCx<'_>) -> Size {
+        let o = cx.font.options(&self.style);
+        let fonts = cx.font.fonts();
         let desired = Size {
-            w: cx.font.measure(&self.label) + PAD * 2.0,
-            h: cx.font.line_height() + PAD * 2.0,
+            w: fonts
+                .shape_spaced(&self.label.get(), o.font, o.px, o.letter_spacing)
+                .width
+                + PAD * 2.0,
+            h: fonts.line_height(o.font, o.px) + PAD * 2.0,
         };
         let size = constraints.constrain(desired);
         self.bounds = Rect::from_origin_size(constraints.origin, size);
@@ -67,18 +100,41 @@ impl Node for Button {
             cx.theme.button_normal()
         };
         let b = self.bounds;
-        cx.canvas.fill_round_rect(b, CONTROL_RADIUS, bg);
         cx.canvas
-            .stroke_round_rect(b, CONTROL_RADIUS, cx.theme.border());
+            .fill_round_rect(b, Radii::all(CONTROL_RADIUS as f32), &Paint::from(bg));
+        cx.canvas.stroke_round_rect(
+            b,
+            Radii::all(CONTROL_RADIUS as f32),
+            1.0,
+            &Paint::from(cx.theme.border()),
+        );
 
-        let x = b.x + (b.w - cx.measure(&self.label)) * 0.5;
-        let y = b.y + (b.h - cx.line_height()) * 0.5;
+        let o = cx.font.options(&self.style);
+        let run = cx
+            .font
+            .fonts()
+            .shape_spaced(&self.label.get(), o.font, o.px, o.letter_spacing);
+        let x = b.x + (b.w - run.width) * 0.5;
+        let y = b.y + (b.h - run.line_height) * 0.5;
         let text = cx.theme.text_primary();
-        cx.draw_text(Point::new(x, y), &self.label, text);
+        cx.draw_run(Point::new(x, y), &run, text);
     }
 
     fn is_focusable(&self) -> bool {
         true
+    }
+
+    fn take_focus_request(&mut self) -> bool {
+        self.focus.as_ref().is_some_and(crate::FocusHandle::take)
+    }
+
+    fn collect_dirty_handles(
+        &mut self,
+        region: crate::dirty::DirtyRegion,
+    ) -> alloc::vec::Vec<crate::signal::SubscriptionHandle> {
+        self.focus
+            .as_ref()
+            .map_or_else(alloc::vec::Vec::new, |f| f.watch(&region))
     }
 
     fn activate(&mut self) -> bool {
@@ -155,7 +211,7 @@ mod tests {
     #[test]
     fn paints_with_theme_button_tokens() {
         for theme in [&LIGHT_THEME as &dyn Theme, &DARK_THEME] {
-            let mut button = Button::new("Apply", || {});
+            let mut button = Button::new("Apply");
             let buf = paint_node(&mut button, theme);
             let painted = fills(&buf);
             assert_eq!(painted, [(button.bounds(), theme.button_normal())]);
@@ -178,7 +234,7 @@ mod tests {
     fn callback_requires_a_completed_left_click_inside_bounds() {
         let calls = Rc::new(Cell::new(0u32));
         let callback_calls = Rc::clone(&calls);
-        let mut button = Button::new("Apply", move || {
+        let mut button = Button::new("Apply").on_clicked(move || {
             callback_calls.set(callback_calls.get() + 1);
         });
         button.layout(

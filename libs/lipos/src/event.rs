@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Input event types delivered to `Node` widgets.
 
-use crate::build::IntoNode;
+extern crate alloc;
 use crate::dirty::DirtyRegion;
 use crate::layout::{Point, Rect};
+use crate::node::IntoNode;
 use crate::overlay::{ActionQueue, OverlayAction, OverlayEntry};
+use crate::platform::Platform;
 use crate::widgets::toast::ToastConfig;
 
 // ─── Input types ─────────────────────────────────────────────────────────────
@@ -165,6 +167,22 @@ pub enum Event {
     },
     /// Text input of one character; sent to the focused widget.
     Char(char),
+    /// Text an input method is composing, not committed yet; sent to the
+    /// focused widget. Empty `text` ends the composition.
+    ImePreedit {
+        /// The composition so far.
+        text: alloc::string::String,
+        /// Its selected byte range, if the input method shows one.
+        cursor: Option<(usize, usize)>,
+    },
+    /// Text an input method committed; sent to the focused widget.
+    ImeCommit(alloc::string::String),
+    /// A second left press close in time and place to the first; follows that
+    /// press, to the widgets under it.
+    DoubleClick {
+        /// Pointer position, screen-space pixels.
+        pos: Point,
+    },
 
     // Lifecycle events (Direct, fired on focus change)
     /// The widget gained keyboard focus.
@@ -183,7 +201,8 @@ impl Event {
             | Self::Scroll { pos, .. }
             | Self::TouchBegin { pos, .. }
             | Self::TouchMove { pos, .. }
-            | Self::TouchEnd { pos, .. } => Some(*pos),
+            | Self::TouchEnd { pos, .. }
+            | Self::DoubleClick { pos } => Some(*pos),
             _ => None,
         }
     }
@@ -201,7 +220,8 @@ impl Event {
         match self {
             Self::MousePress { pos, .. }
             | Self::TouchBegin { pos, .. }
-            | Self::Scroll { pos, .. } => Some(*pos),
+            | Self::Scroll { pos, .. }
+            | Self::DoubleClick { pos } => Some(*pos),
             _ => None,
         }
     }
@@ -218,11 +238,26 @@ impl Event {
 pub struct EventCx<'a> {
     region: &'a DirtyRegion,
     actions: &'a ActionQueue,
+    platform: &'a dyn Platform,
 }
 
 impl<'a> EventCx<'a> {
     pub(crate) fn new(region: &'a DirtyRegion, actions: &'a ActionQueue) -> Self {
-        Self { region, actions }
+        Self {
+            region,
+            actions,
+            platform: &crate::platform::NO_PLATFORM,
+        }
+    }
+
+    pub(crate) fn with_platform(mut self, platform: &'a dyn Platform) -> Self {
+        self.platform = platform;
+        self
+    }
+
+    /// The clipboard and input method of the system the app runs on.
+    pub fn platform(&self) -> &dyn Platform {
+        self.platform
     }
 
     /// Repaint `rect` this frame; no layout.

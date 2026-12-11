@@ -6,6 +6,7 @@ extern crate alloc;
 use alloc::{string::String, vec::Vec};
 use core::ops::Deref;
 
+use crate::canvas::{Bitmap, Color, Paint};
 use crate::signal::{Computed, Link, Signal};
 use crate::widgets::text::TextSpan;
 use alloc::rc::Rc;
@@ -27,6 +28,11 @@ impl<T: 'static> Value<T> {
             signal: Signal::new(value),
             _source: None,
         }
+    }
+
+    /// The signal and the computation keeping it updated, if any.
+    pub(crate) fn into_parts(self) -> (Signal<T>, Option<Rc<Link>>) {
+        (self.signal, self._source)
     }
 }
 
@@ -78,9 +84,15 @@ constant_from! {
     &str => String,
     String => String,
     f32 => f32,
+    i32 => i32,
     bool => bool,
     Vec<String> => Vec<String>,
     Vec<TextSpan> => Vec<TextSpan>,
+    Paint => Paint,
+    Color => Paint,
+    Color => Color,
+    Bitmap => Option<Bitmap>,
+    Option<Bitmap> => Option<Bitmap>,
 }
 
 #[cfg(test)]

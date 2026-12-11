@@ -2,14 +2,13 @@
 # always compiles it for the host.
 # Build: cargo check --manifest-path gui/tools/lipos-build/Cargo.toml
 [workspace]
-
 [package]
 name        = "lipos-build"
 version     = "0.3.0"
 edition     = "2021"
 rust-version = "1.88"
 license     = "MIT OR Apache-2.0"
-description = "Cargo build helper: compiles Lipos .lps files to Rust at build time"
+description = "Cargo build helper: compiles Lipos .lipos files to Rust at build time"
 repository  = "https://github.com/dxsl-org/lipos"
 readme      = "README.md"
 keywords    = ["ui", "dsl", "build", "codegen", "lipos"]

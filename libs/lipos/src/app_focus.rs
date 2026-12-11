@@ -80,11 +80,36 @@ impl App {
         }
     }
 
+    /// Paths of the focusable nodes of the focus layer, in tab order.
+    pub(super) fn focus_list(&self) -> impl Iterator<Item = &NodePath> {
+        self.focus.list.iter().map(|(p, _)| p)
+    }
+
+    /// Run `f` on the node at `path` in the focus layer.
+    pub(super) fn with_layer_node<R>(
+        &mut self,
+        path: &[usize],
+        f: impl FnOnce(&mut dyn Node) -> R,
+    ) -> Option<R> {
+        let layer: &mut dyn Node = match self.focus.layer {
+            Layer::Root => &mut *self.root,
+            Layer::Overlay(i) => &mut *self.overlays.get_mut(i)?.widget,
+        };
+        tree::node_at_mut(layer, path).map(f)
+    }
+
+    /// The focus layer's tree and the focused node's path in it.
+    pub(super) fn focused_path(&self) -> Option<(&dyn Node, &[usize])> {
+        let path = self.focus.current.as_deref()?;
+        Some((self.layer_node(self.focus.layer)?, path))
+    }
+
     /// Run `f` on the focused node, if it still exists.
     fn with_focused<R>(&mut self, f: impl FnOnce(&mut dyn Node, &EventCx<'_>) -> R) -> Option<R> {
         let path = self.focus.current.as_ref()?;
         let (region, actions) = (Rc::clone(&self.dirty_region), Rc::clone(&self.action_queue));
-        let cx = EventCx::new(&region, &actions);
+        let platform = Rc::clone(&self.platform);
+        let cx = EventCx::new(&region, &actions).with_platform(&*platform);
         let layer: &mut dyn Node = match self.focus.layer {
             Layer::Root => &mut *self.root,
             Layer::Overlay(i) => &mut *self.overlays.get_mut(i)?.widget,
@@ -99,7 +124,7 @@ impl App {
     }
 
     /// Move focus within the current layer, sending `Blur` then `Focus`.
-    fn move_focus(&mut self, next: Option<NodePath>) {
+    pub(super) fn move_focus(&mut self, next: Option<NodePath>) {
         if self.focus.current == next {
             return;
         }
@@ -119,11 +144,18 @@ impl App {
             modifiers,
         } = ev
         {
+            // Ctrl+Tab is a key for widgets (switching tabs), not focus movement.
+            if modifiers.ctrl {
+                if !self.send_to_focused(ev) {
+                    self.bubble_key(ev);
+                }
+                return;
+            }
             let next = self.focus.step(modifiers.shift);
             self.move_focus(next);
             return;
         }
-        if self.send_to_focused(ev) {
+        if self.send_to_focused(ev) || self.bubble_key(ev) {
             return;
         }
         match ev {
@@ -202,3 +234,27 @@ impl App {
 #[cfg(test)]
 #[path = "app_focus_tests.rs"]
 mod tests;
+
+impl App {
+    /// Offer `ev`, which the focused node did not consume, to its ancestors
+    /// from the nearest up; `true` once one takes it.
+    fn bubble_key(&mut self, ev: &Event) -> bool {
+        let Some(path) = self.focus.current.clone() else {
+            return false;
+        };
+        let (region, actions) = (Rc::clone(&self.dirty_region), Rc::clone(&self.action_queue));
+        let platform = Rc::clone(&self.platform);
+        let cx = EventCx::new(&region, &actions).with_platform(&*platform);
+        let layer: &mut dyn Node = match self.focus.layer {
+            Layer::Root => &mut *self.root,
+            Layer::Overlay(i) => match self.overlays.get_mut(i) {
+                Some(entry) => &mut *entry.widget,
+                None => return false,
+            },
+        };
+        (0..path.len()).rev().any(|depth| {
+            tree::node_at_mut(&mut *layer, &path[..depth])
+                .is_some_and(|node| node.unhandled_key(ev, &cx))
+        })
+    }
+}

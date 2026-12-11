@@ -1,0 +1,64 @@
+// Lists that change (spec §2.1): list properties are models, rows follow
+// edits without rebuilding, handlers edit rows and the list. The generated
+// Rust is snapshotted, compiled in lipos-eject-tests and run against a
+// hand-written Rust twin.
+struct Task {
+    title: string,
+    done: bool,
+}
+
+component App {
+    pub property <[Task]> tasks: [
+        Task { title: "write spec", done: true },
+        Task { title: "ship", done: false },
+    ];
+    pub property <[string]> log;
+    property <string> draft: "new task";
+
+    fn add() {
+        tasks.push(Task { title: draft, done: false });
+        log.push("added \{draft}");
+    }
+
+    Column {
+        Text { text: "\{tasks.length} tasks"; }
+        for t[i] in tasks {
+            Row {
+                Text { text: "\{i + 1}."; }
+                Checkbox {
+                    checked: t.done;
+                    label: t.title;
+                    toggled(on) => { t.done = on; }
+                }
+                Button {
+                    text: "!";
+                    clicked => {
+                        tasks[i].title = "\{tasks[i].title}!";
+                        log.push(tasks[i].title);
+                    }
+                }
+                Button { text: "x"; clicked => { tasks.remove(i); } }
+            }
+        }
+        Row {
+            TextEdit { text @= draft; width: 100px; }
+            Button { text: "Add"; clicked => { add(); } }
+            Button { text: "Clear"; clicked => { tasks.clear(); log.clear(); } }
+        }
+        for label[k] in ["a", "b"] {
+            Text { text: "\{k}: \{label}"; }
+        }
+        if tasks.length == 0 {
+            for line in log {
+                Text { text: "log: \{line}"; }
+            }
+        }
+        ListView as history {
+            item_height: 16px;
+            height: 48px;
+            for line in log {
+                Text { text: line; }
+            }
+        }
+    }
+}

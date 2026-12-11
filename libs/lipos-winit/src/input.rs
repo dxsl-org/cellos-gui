@@ -118,3 +118,18 @@ pub fn scroll(delta: MouseScrollDelta, pos: Point) -> Event {
 #[cfg(test)]
 #[path = "input_tests.rs"]
 mod tests;
+
+/// Events for an input method event: compositions and committed text.
+pub fn ime(ime: winit::event::Ime) -> Vec<Event> {
+    use winit::event::Ime;
+    match ime {
+        Ime::Preedit(text, cursor) => vec![Event::ImePreedit { text, cursor }],
+        Ime::Commit(text) => vec![Event::ImeCommit(text)],
+        // A composition left open when the input method goes away ends.
+        Ime::Disabled => vec![Event::ImePreedit {
+            text: String::new(),
+            cursor: None,
+        }],
+        Ime::Enabled => Vec::new(),
+    }
+}

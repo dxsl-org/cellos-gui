@@ -3,7 +3,7 @@
 
 use abi::syscall::service;
 use lipos_cellos::{ShellTheme, Surface};
-use lipos_text::typography::{FontFace, TextFonts};
+use lipos_text::fonts::{FontId, Fonts};
 use ostd::service::provider_tid;
 use ostd::syscall::sys_get_time;
 
@@ -125,7 +125,7 @@ impl TaskbarState {
 
 pub fn render(
     surf: &mut Surface,
-    fonts: &mut TextFonts,
+    fonts: &mut Fonts,
     registry: &AppRegistry,
     state: &TaskbarState,
     theme: &dyn ShellTheme,
@@ -207,7 +207,7 @@ pub fn render(
             APP_WIDTH - 48,
             BUTTON_HEIGHT,
             app.name,
-            FontFace::UiRegular,
+            FontId::UI,
             14.0,
             theme.taskbar_fg(),
             false,
@@ -270,7 +270,7 @@ pub fn render(
                 42,
                 BUTTON_HEIGHT,
                 label,
-                FontFace::UiRegular,
+                FontId::UI,
                 14.0,
                 color,
                 true,
@@ -287,7 +287,7 @@ pub fn render(
         64,
         BUTTON_HEIGHT,
         clock,
-        FontFace::UiSemibold,
+        FontId::UI_SEMIBOLD,
         14.0,
         theme.taskbar_fg(),
         true,
@@ -297,7 +297,7 @@ pub fn render(
 
 fn render_page_button(
     surf: &mut Surface,
-    fonts: &mut TextFonts,
+    fonts: &mut Fonts,
     state: &TaskbarState,
     theme: &dyn ShellTheme,
     x: i32,

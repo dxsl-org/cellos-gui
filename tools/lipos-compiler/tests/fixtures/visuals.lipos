@@ -1,0 +1,31 @@
+// Box properties of every element (spec §6.5): background (a color or a
+// gradient), rounded corners, borders, opacity and clipping. The generated
+// Rust is snapshotted, compiled in lipos-eject-tests and run against a
+// hand-written Rust twin.
+component Visuals {
+    pub property <float> fade: 0.5;
+    property <brush> sky: linear_gradient(180, #3a7bd5, #00d2ff);
+
+    Column {
+        padding: 8px;
+        gap: 6px;
+
+        Text { text: "plain"; background: #ffeeaa; border_radius: 4px; }
+        Text {
+            text: "faded";
+            background: sky;
+            opacity: fade;
+            border_width: 2px;
+            border_color: #224488;
+            border_radius: 8px;
+        }
+        Row {
+            background: linear_gradient(90, #ff0000, #00ff00, #0000ff);
+            border_radius: 10px;
+            clip: true;
+            Button { text: "fade"; clicked => { fade = fade > 0.4 ? 0.2 : 0.8; } }
+            Card { background: #ddffdd; Text { text: "card"; } }
+        }
+        Slider { value @= fade; opacity: fade > 0.3 ? 1.0 : 0.6; }
+    }
+}

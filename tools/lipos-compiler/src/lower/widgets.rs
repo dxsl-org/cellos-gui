@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The widgets `.lps` knows: one entry per widget, naming its builder call,
+//! The widgets `.lipos` knows: one entry per widget, naming its builder call,
 //! every property with the kind of value it takes, its handlers and what
 //! children it holds. Checking and code generation both read this table, so
 //! a widget cannot be accepted and then mis-emitted.
@@ -12,9 +12,13 @@ pub(crate) enum Kind {
     Str,
     Bool,
     Color,
+    /// A color or a gradient (`Paint`).
+    Brush,
     /// A list of strings (`Vec<String>`).
     StrList,
-    /// A pixel count (`u32`) given as an int.
+    /// A key, as `KeyArea` reports it (`KeyEvent`).
+    KeyEvent,
+    /// A count (`usize`) given as an int.
     Count,
 }
 
@@ -28,6 +32,9 @@ pub(crate) enum Slot {
     Bound(Kind),
     /// A `Signal<T>` the widget writes into: `@=` a property, or a constant.
     Signal(Kind),
+    /// An int held as `Signal<Option<usize>>` the widget writes into (`-1` is
+    /// none): a constant, or a member of the named element.
+    Index,
     /// A value computed once, when the widget is built.
     Fixed(Kind),
     /// `impl Into<Length>`: a length in px, `fill` or `shrink`.
@@ -66,6 +73,9 @@ pub(crate) struct PropSpec {
 pub(crate) enum Args {
     /// One argument per parameter, as given.
     Direct,
+    /// One argument per parameter, text as an owned `String` (component
+    /// callbacks, action functions).
+    Owned,
     /// A `usize` index, as an int.
     Index,
     /// A `Point`, as two floats `(x, y)`.
@@ -78,6 +88,9 @@ pub(crate) struct HandlerSpec {
     pub method: &'static str,
     pub params: &'static [Kind],
     pub args: Args,
+    /// What the handler returns (`None`: nothing); without `return` it
+    /// returns `false`.
+    pub ret: Option<Kind>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -89,6 +102,8 @@ pub(crate) enum Children {
     Stack(&'static str),
     /// Flex items: `.child(..)` / `.item(..)`, with the flex child properties.
     Flex,
+    /// `Tab { title: ..; page }` elements, each a `.tab(title, page)` call.
+    Tabs,
 }
 
 #[derive(Debug)]
@@ -104,7 +119,7 @@ pub(crate) fn find(name: &str) -> Option<&'static Widget> {
     super::widget_table::WIDGETS.iter().find(|w| w.name == name)
 }
 
-/// What an old or familiar name is called in `.lps`.
+/// What an old or familiar name is called in `.lipos`.
 pub(crate) fn rename_hint(name: &str) -> Option<&'static str> {
     Some(match name {
         "VerticalLayout" | "VBox" => "Column",
@@ -114,12 +129,35 @@ pub(crate) fn rename_hint(name: &str) -> Option<&'static str> {
         "Label" => "Text",
         "Progress" => "ProgressBar",
         "CheckBox" => "Checkbox",
-        "TextInput" => "TextEdit",
         "List" => "ListView",
         "ScrollView" => "ScrollArea",
         "Canvas" => "Drawing",
-        "DropDown" => "Dropdown",
+        "DropDown" | "ComboBox" => "Dropdown",
+        "LineEdit" | "TextInput" => "TextEdit",
+        "FocusScope" => "KeyArea",
+        "Flickable" | "ListViewScroll" => "ScrollArea",
+        "VerticalBox" => "Column",
+        "HorizontalBox" => "Row",
+        "StandardButton" => "Button",
+        "Path" => "Drawing",
         "spacing" => "gap",
+        _ => return None,
+    })
+}
+
+/// What to use for an element Lipos does not have.
+pub(crate) fn missing_hint(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "Rectangle" => {
+            "every element takes `background`, `border_radius`, `border_width` and \
+             `border_color`; an empty box is `Space { width: ..; height: ..; background: ..; }`"
+        }
+        "GridLayout" => "grids are not in this version: nest `Row`s in a `Column`",
+        "Switch" => "not in this version: use a `Checkbox`",
+        "SpinBox" => "not in this version: use a `Slider`, or a `TextEdit` with buttons",
+        "Tab" => "a `Tab` goes directly inside a `TabWidget`",
+        "PopupWindow" => "popups are built in Rust (`EventCx::push_popup`, `Dialog`)",
+        "Window" => "the window is the app's (`lipos_winit::run`); start the tree with a layout",
         _ => return None,
     })
 }
@@ -151,7 +189,7 @@ pub(crate) const FLEX_CHILD: &[PropSpec] = &[
     PropSpec {
         name: "min_size",
         slot: Slot::Fixed(Kind::Float),
-        call: Call::Method("with_min"),
+        call: Call::Method("min_size"),
     },
     PropSpec {
         name: "max_size",

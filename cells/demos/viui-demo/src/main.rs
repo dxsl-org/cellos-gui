@@ -18,8 +18,9 @@ use ostd::{
     task::yield_now,
 };
 
-// Counter is generated from counter.lps by lipos-build into OUT_DIR.
-include!(concat!(env!("OUT_DIR"), "/counter.rs"));
+// Counter is generated from counter.lipos by lipos-build into OUT_DIR
+// (`lipos.rs` includes every compiled file).
+include!(concat!(env!("OUT_DIR"), "/lipos.rs"));
 
 abi::declare_syscalls![
     Log,

@@ -5,7 +5,7 @@ extern crate alloc;
 use alloc::string::String;
 
 use lipos_cellos::{ShellTheme, Surface};
-use lipos_text::typography::{FontFace, TextFonts};
+use lipos_text::fonts::{FontId, Fonts};
 use ostd::input::KeySym;
 
 use crate::apps::AppRegistry;
@@ -101,7 +101,7 @@ impl SpotlightState {
 
 pub fn render(
     surf: &mut Surface,
-    fonts: &mut TextFonts,
+    fonts: &mut Fonts,
     registry: &AppRegistry,
     state: &SpotlightState,
     theme: &dyn ShellTheme,
@@ -145,8 +145,7 @@ pub fn render(
     );
     let query_x = input_x + 36;
     let query_w = input_w.saturating_sub(48);
-    let query_y =
-        input_y as f32 + (input_h as f32 - fonts.line_height(FontFace::UiRegular, 16.0)) / 2.0;
+    let query_y = input_y as f32 + (input_h as f32 - fonts.line_height(FontId::UI, 16.0)) / 2.0;
     if state.query.is_empty() {
         draw_label(
             surf,
@@ -160,7 +159,7 @@ pub fn render(
                 SpotlightSection::ActiveCells => "Browse active cells...",
                 SpotlightSection::System => "System settings...",
             },
-            FontFace::UiRegular,
+            FontId::UI,
             14.0,
             theme.text_secondary(),
             false,
@@ -172,7 +171,7 @@ pub fn render(
             query_x + query_w as i32,
             input_y + input_h as i32,
         );
-        let query_width = fonts.measure(FontFace::UiRegular, &state.query, 16.0);
+        let query_width = fonts.measure(&state.query, FontId::UI, 16.0);
         let visible_width = query_w.saturating_sub(3) as f32;
         let offset = (query_width - visible_width).max(0.0);
         draw_text(
@@ -181,7 +180,7 @@ pub fn render(
             query_x as f32 - offset,
             query_y,
             &state.query,
-            FontFace::UiRegular,
+            FontId::UI,
             16.0,
             theme.text_primary(),
             clip,
@@ -218,9 +217,9 @@ pub fn render(
             TABS_HEIGHT,
             name,
             if is_active {
-                FontFace::UiSemibold
+                FontId::UI_SEMIBOLD
             } else {
-                FontFace::UiRegular
+                FontId::UI
             },
             13.0,
             tab_col,
@@ -263,7 +262,7 @@ pub fn render(
         sw.saturating_sub(28),
         26,
         "Tab Switch Section    Esc Close    Enter Select Cell",
-        FontFace::UiRegular,
+        FontId::UI,
         13.0,
         theme.text_secondary(),
         false,
@@ -302,7 +301,7 @@ fn row_bg(theme: &dyn Theme, selected: bool, hover: bool) -> Color {
 
 fn render_applications(
     surf: &mut Surface,
-    fonts: &mut TextFonts,
+    fonts: &mut Fonts,
     registry: &AppRegistry,
     state: &SpotlightState,
     theme: &dyn Theme,
@@ -326,8 +325,8 @@ fn render_applications(
 
         let text_x = 70;
         let text_w = (run_x(sw) - 10 - text_x).max(0) as u32;
-        let name_height = (fonts.line_height(FontFace::UiSemibold, 15.0) + 1.0) as u32;
-        let desc_height = (fonts.line_height(FontFace::UiRegular, 13.0) + 1.0) as u32;
+        let name_height = (fonts.line_height(FontId::UI_SEMIBOLD, 15.0) + 1.0) as u32;
+        let desc_height = (fonts.line_height(FontId::UI, 13.0) + 1.0) as u32;
         let text_y = row_y + (ROW_HEIGHT as i32 - name_height as i32 - desc_height as i32 - 4) / 2;
 
         let title = alloc::format!("{} {}", intent.action.as_str(), state.query);
@@ -340,7 +339,7 @@ fn render_applications(
             text_w,
             name_height,
             &title,
-            FontFace::UiSemibold,
+            FontId::UI_SEMIBOLD,
             15.0,
             theme.text_primary(),
             false,
@@ -353,7 +352,7 @@ fn render_applications(
             text_w,
             desc_height,
             &desc,
-            FontFace::UiRegular,
+            FontId::UI,
             13.0,
             theme.text_secondary(),
             false,
@@ -383,7 +382,7 @@ fn render_applications(
             sw.saturating_sub(48),
             32,
             "No matching cells found",
-            FontFace::UiRegular,
+            FontId::UI,
             15.0,
             theme.text_secondary(),
             true,
@@ -391,8 +390,8 @@ fn render_applications(
         return;
     }
 
-    let name_height = (fonts.line_height(FontFace::UiSemibold, 15.0) + 1.0) as u32;
-    let desc_height = (fonts.line_height(FontFace::UiRegular, 13.0) + 1.0) as u32;
+    let name_height = (fonts.line_height(FontId::UI_SEMIBOLD, 15.0) + 1.0) as u32;
+    let desc_height = (fonts.line_height(FontId::UI, 13.0) + 1.0) as u32;
 
     for (i, app) in results.iter().take(MAX_RESULTS).enumerate() {
         let row_y = LIST_START_Y + i as i32 * ROW_STEP;
@@ -420,7 +419,7 @@ fn render_applications(
             text_w,
             name_height,
             app.name,
-            FontFace::UiSemibold,
+            FontId::UI_SEMIBOLD,
             15.0,
             theme.text_primary(),
             false,
@@ -433,7 +432,7 @@ fn render_applications(
             text_w,
             desc_height,
             app.description,
-            FontFace::UiRegular,
+            FontId::UI,
             13.0,
             theme.text_secondary(),
             false,
@@ -469,7 +468,7 @@ fn render_applications(
 
 fn render_running_tasks(
     surf: &mut Surface,
-    fonts: &mut TextFonts,
+    fonts: &mut Fonts,
     state: &SpotlightState,
     theme: &dyn Theme,
     sw: u32,
@@ -492,8 +491,8 @@ fn render_running_tasks(
         ),
     ];
 
-    let name_height = (fonts.line_height(FontFace::UiSemibold, 15.0) + 1.0) as u32;
-    let desc_height = (fonts.line_height(FontFace::UiRegular, 13.0) + 1.0) as u32;
+    let name_height = (fonts.line_height(FontId::UI_SEMIBOLD, 15.0) + 1.0) as u32;
+    let desc_height = (fonts.line_height(FontId::UI, 13.0) + 1.0) as u32;
 
     for (i, &(icon, name, status)) in tasks.iter().take(MAX_RESULTS).enumerate() {
         let row_y = LIST_START_Y + i as i32 * ROW_STEP;
@@ -521,7 +520,7 @@ fn render_running_tasks(
             text_w,
             name_height,
             name,
-            FontFace::UiSemibold,
+            FontId::UI_SEMIBOLD,
             15.0,
             theme.text_primary(),
             false,
@@ -534,7 +533,7 @@ fn render_running_tasks(
             text_w,
             desc_height,
             status,
-            FontFace::UiRegular,
+            FontId::UI,
             13.0,
             theme.text_secondary(),
             false,
@@ -583,14 +582,14 @@ fn system_description(index: usize, desc: &str, palette: SystemPalette) -> Strin
 
 fn render_system(
     surf: &mut Surface,
-    fonts: &mut TextFonts,
+    fonts: &mut Fonts,
     state: &SpotlightState,
     theme: &dyn Theme,
     palette: SystemPalette,
     sw: u32,
 ) {
-    let name_height = (fonts.line_height(FontFace::UiSemibold, 15.0) + 1.0) as u32;
-    let desc_height = (fonts.line_height(FontFace::UiRegular, 13.0) + 1.0) as u32;
+    let name_height = (fonts.line_height(FontId::UI_SEMIBOLD, 15.0) + 1.0) as u32;
+    let desc_height = (fonts.line_height(FontId::UI, 13.0) + 1.0) as u32;
 
     for (i, &(icon, name, desc, btn_text)) in SYSTEM_ACTIONS.iter().take(MAX_RESULTS).enumerate() {
         let row_y = LIST_START_Y + i as i32 * ROW_STEP;
@@ -619,7 +618,7 @@ fn render_system(
             text_w,
             name_height,
             name,
-            FontFace::UiSemibold,
+            FontId::UI_SEMIBOLD,
             15.0,
             theme.text_primary(),
             false,
@@ -632,7 +631,7 @@ fn render_system(
             text_w,
             desc_height,
             &desc,
-            FontFace::UiRegular,
+            FontId::UI,
             13.0,
             theme.text_secondary(),
             false,

@@ -12,13 +12,14 @@
 //! use lipos::prelude::*;
 //!
 //! let selected = Signal::new(String::from("Option A"));
-//! let dd = dropdown(
+//! let dd = Dropdown::new(
 //!     selected.clone(),
 //!     vec!["Option A".into(), "Option B".into(), "Option C".into()],
 //! );
 //! ```
 
 extern crate alloc;
+use crate::canvas::{Paint, Radii};
 use alloc::{string::String, vec::Vec};
 use core::cell::Cell;
 
@@ -106,9 +107,14 @@ impl Node for Dropdown {
         } else {
             theme.button_normal()
         };
-        cx.canvas.fill_round_rect(b, CONTROL_RADIUS, bg);
         cx.canvas
-            .stroke_round_rect(b, CONTROL_RADIUS, theme.border());
+            .fill_round_rect(b, Radii::all(CONTROL_RADIUS as f32), &Paint::from(bg));
+        cx.canvas.stroke_round_rect(
+            b,
+            Radii::all(CONTROL_RADIUS as f32),
+            1.0,
+            &Paint::from(theme.border()),
+        );
 
         let text = self.selected.get();
         let y = b.y + (b.h - cx.line_height()) * 0.5;
@@ -208,7 +214,11 @@ impl Node for DropdownPopup {
         let current = self.selected.get();
         let theme = cx.theme;
 
-        cx.canvas.fill_round_rect(b, PANEL_RADIUS, theme.surface());
+        cx.canvas.fill_round_rect(
+            b,
+            Radii::all(PANEL_RADIUS as f32),
+            &Paint::from(theme.surface()),
+        );
 
         for (i, item) in self.items.iter().enumerate() {
             let iy = b.y + i as f32 * item_h;
@@ -220,12 +230,18 @@ impl Node for DropdownPopup {
                 h: item_h - ROW_INSET * 2.0,
             };
             let fg = if self.hovered == Some(i) {
-                cx.canvas
-                    .fill_round_rect(row, CONTROL_RADIUS, theme.button_hovered());
+                cx.canvas.fill_round_rect(
+                    row,
+                    Radii::all(CONTROL_RADIUS as f32),
+                    &Paint::from(theme.button_hovered()),
+                );
                 theme.text_primary()
             } else if item.as_str() == current.as_str() {
-                cx.canvas
-                    .fill_round_rect(row, CONTROL_RADIUS, theme.list_selected_bg());
+                cx.canvas.fill_round_rect(
+                    row,
+                    Radii::all(CONTROL_RADIUS as f32),
+                    &Paint::from(theme.list_selected_bg()),
+                );
                 theme.list_selected_fg()
             } else {
                 theme.text_primary()
@@ -234,7 +250,12 @@ impl Node for DropdownPopup {
             cx.draw_text(Point::new(b.x + 8.0, text_y), item, fg);
         }
 
-        cx.canvas.stroke_round_rect(b, PANEL_RADIUS, theme.border());
+        cx.canvas.stroke_round_rect(
+            b,
+            Radii::all(PANEL_RADIUS as f32),
+            1.0,
+            &Paint::from(theme.border()),
+        );
     }
 
     fn event(&mut self, event: &Event, cx: &EventCx<'_>) -> bool {

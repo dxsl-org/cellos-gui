@@ -102,8 +102,18 @@ impl FlexBox {
             return size;
         }
         self.measured.resize(n, MeasureCache::default());
-        let avail_main = (ax.main(constraints.max) - 2.0 * pad).max(0.0);
-        let avail_cross = (ax.cross(constraints.max) - 2.0 * pad).max(0.0);
+        // A fixed width or height is the room the children get on that axis.
+        let room = |len: Length, max: f32| match len {
+            Length::Fixed(v) => v.min(max),
+            _ => max,
+        };
+        let (main_fixed, cross_fixed) = if ax.row {
+            (self.width, self.height)
+        } else {
+            (self.height, self.width)
+        };
+        let avail_main = (room(main_fixed, ax.main(constraints.max)) - 2.0 * pad).max(0.0);
+        let avail_cross = (room(cross_fixed, ax.cross(constraints.max)) - 2.0 * pad).max(0.0);
 
         let lines = self.compute_lines(avail_main, ax, cx);
         let mut line_mains = Vec::with_capacity(lines.len());
@@ -122,6 +132,14 @@ impl FlexBox {
             line_cross.push(cross);
         }
 
+        // One line in a box of set cross size spans that size, so `align_items`
+        // places children against the box's edges, not the widest child's.
+        if line_cross.len() == 1
+            && avail_cross.is_finite()
+            && !matches!(cross_fixed, Length::Shrink)
+        {
+            line_cross[0] = line_cross[0].max(avail_cross);
+        }
         // An unbounded cross axis has exactly the room the lines need.
         let cross_space = if avail_cross.is_finite() {
             avail_cross

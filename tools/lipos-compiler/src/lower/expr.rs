@@ -11,7 +11,7 @@
 
 use super::emit::{f32_lit, rust_str};
 use super::ty::Ty;
-use super::Lower;
+use super::{Conv, Lower};
 use crate::syntax::ast::{Expr, ExprKind, Span, StrPart};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -25,10 +25,13 @@ pub(crate) enum Mode {
 pub(crate) struct Lowered {
     pub code: String,
     pub ty: Ty,
-    /// Properties read, in first-use order.
+    /// Signals read (their Rust variables), in first-use order.
     pub props: Vec<String>,
     /// Loop variables read.
     pub loops: Vec<String>,
+    /// Other handles a closure running this code must hold: callbacks,
+    /// action functions, named components.
+    pub captures: Vec<String>,
     /// An integer literal, which becomes a float literal where one is needed.
     pub int_literal: bool,
     /// Safe as an operand without parentheses.
@@ -41,6 +44,10 @@ pub(crate) struct Lowered {
     pub rust: bool,
     /// A string that is already a `String` (not a `&str`).
     pub owned: bool,
+    /// For a struct borrowed in place (a `map` closure's `&T`, a function's
+    /// `&T` parameter): that place, so a field is read without cloning the
+    /// whole value (`code` is the clone).
+    pub place: Option<String>,
 }
 
 impl Lowered {
@@ -50,12 +57,14 @@ impl Lowered {
             ty,
             props: Vec::new(),
             loops: Vec::new(),
+            captures: Vec::new(),
             int_literal: false,
             atomic: true,
             inline: None,
             prop_ref: None,
             rust: false,
             owned: false,
+            place: None,
         }
     }
 
@@ -77,6 +86,11 @@ impl Lowered {
         for l in &other.loops {
             if !self.loops.contains(l) {
                 self.loops.push(l.clone());
+            }
+        }
+        for c in &other.captures {
+            if !self.captures.contains(c) {
+                self.captures.push(c.clone());
             }
         }
         self.rust |= other.rust;
@@ -105,10 +119,27 @@ impl Lower<'_> {
         match (&l.ty, want) {
             (a, b) if a == b => Some(l.code.clone()),
             (Ty::Rust, _) | (_, Ty::Rust) => Some(l.code.clone()),
+            (Ty::Color, Ty::Brush) => Some(format!("Paint::from({})", l.code)),
             (Ty::Int, Ty::Float) if l.int_literal => Some(format!("{}.0", l.code)),
             (Ty::Int, Ty::Float) => Some(format!("({} as f32)", l.operand())),
             (Ty::List(a), Ty::List(b)) if **a == Ty::Int && **b == Ty::Float => {
                 Some(format!("{}.map(|v| v as f32)", l.code))
+            }
+            // A list literal as the first rows of a model.
+            (Ty::List(a), Ty::Model(b)) => {
+                let items = match (&**a, &**b) {
+                    (a, b) if a == b && *b == Ty::Str => format!("{}.map(String::from)", l.code),
+                    (a, b) if a == b => l.code.clone(),
+                    (Ty::Int, Ty::Float) => format!("{}.map(|v| v as f32)", l.code),
+                    (have, _) => {
+                        self.error(
+                            span.clone(),
+                            format!("expected {want}, found a list of {have}"),
+                        );
+                        return None;
+                    }
+                };
+                Some(format!("ModelRc::from(Vec::from({items}))"))
             }
             (have, _) => {
                 self.error(span.clone(), format!("expected {want}, found {have}"));
@@ -133,6 +164,14 @@ impl Lower<'_> {
             }
             ExprKind::Str(parts) => self.string(parts, mode),
             ExprKind::Name(name) | ExprKind::SelfProp(name) => self.name(e, name, mode),
+            ExprKind::Member(obj, member) => self.member(e, obj, member, mode),
+            ExprKind::MethodCall(obj, f, args) => self.method_call(e, obj, f, args, mode),
+            ExprKind::Field(base, field) => {
+                let base = self.expr(base, mode)?;
+                self.field(base, field)
+            }
+            ExprKind::StructLit(name, fields) => self.struct_value(name, fields, mode),
+            ExprKind::Index(list, index) => self.row_of(e, list, index, mode),
             ExprKind::Path(_) => {
                 self.error(
                     e.span.clone(),
@@ -147,9 +186,12 @@ impl Lower<'_> {
             ExprKind::Ternary(c, a, b) => self.ternary(c, a, b, mode),
             ExprKind::List(items) => self.list(items, mode),
             ExprKind::Rust(span) => {
-                let mut l =
-                    Lowered::leaf(format!("{{ {} }}", self.src[span.clone()].trim()), Ty::Rust);
+                let text = self.src[span.clone()].trim();
+                let mut l = Lowered::leaf(format!("{{ {text} }}"), Ty::Rust);
                 l.rust = true;
+                if mode == Mode::Handler {
+                    self.rust_captures(text, &mut l.captures);
+                }
                 Some(l)
             }
         }
@@ -158,44 +200,90 @@ impl Lower<'_> {
     fn name(&mut self, e: &Expr, name: &str, mode: Mode) -> Option<Lowered> {
         let self_prop = matches!(e.kind, ExprKind::SelfProp(_));
         if let Some(local) = self.local(name).filter(|_| !self_prop) {
-            let mut l = Lowered::leaf(name.to_string(), local.ty.clone());
-            l.inline = Some(name.to_string());
+            let held = matches!(local.ty, Ty::Struct(_) | Ty::Opaque(_));
+            let code = if held {
+                format!("{name}.clone()")
+            } else {
+                name.to_string()
+            };
+            let mut l = Lowered::leaf(code, local.ty.clone());
+            if held {
+                l.place = Some(name.to_string());
+            } else {
+                l.inline = Some(name.to_string());
+            }
             if local.is_loop {
                 l.loops.push(name.to_string());
             }
             return Some(l);
         }
-        let Some(prop) = self.prop(name) else {
-            let message = if self_prop {
-                format!("this component has no property `{name}`")
-            } else {
-                format!("unknown name `{name}`: not a property or variable")
-            };
-            self.error(e.span.clone(), message);
-            return None;
+        if self.prop(name).is_some() {
+            return self.read_signal(e, name, mode);
+        }
+        let message = if self_prop {
+            format!("this component has no property `{name}`")
+        } else if self.named(name).is_some() {
+            format!("`{name}` names an element; read one of its members (`{name}.text`)")
+        } else if self.callback(name).is_some() {
+            format!(
+                "callback `{name}` is an event, not a value; raise it in a handler: `{name}(..)`"
+            )
+        } else if self.func(name).is_some() {
+            format!("`{name}` is a function; call it: `{name}(..)`")
+        } else if self.hidden.iter().any(|h| h == name) {
+            format!("`{name}` is declared inside a `for` body or an `if` branch and is only visible there")
+        } else if let Some(hex) = css_color(name) {
+            format!("colors are written `#rrggbb`: `{name}` is `{hex}`")
+        } else {
+            format!("unknown name `{name}`: not a property or variable")
         };
-        let ty = prop.ty.clone();
-        let code = match (mode, ty.is_copy()) {
-            (Mode::Fixed, _) => {
+        self.error(e.span.clone(), message);
+        None
+    }
+
+    /// The signal `.lipos` calls `key` (`count`, `input.text`), read in `mode`.
+    pub(super) fn read_signal(&mut self, e: &Expr, key: &str, mode: Mode) -> Option<Lowered> {
+        let prop = self.prop(key)?;
+        let (var, ty, conv) = (prop.var.clone(), prop.ty.clone(), prop.conv);
+        let code = match (mode, conv, ty.is_copy()) {
+            (Mode::Fixed, ..) => {
                 self.error(
                     e.span.clone(),
                     format!(
-                        "property `{name}` cannot be read here: this value is set once, when \
-                         the widget is built, and would not follow it"
+                        "{} `{key}` cannot be read here: this value is set once, when the \
+                         widget is built, and would not follow it (to switch it, build each \
+                         variant under `if`/`else`)",
+                        if key.contains('.') {
+                            "member"
+                        } else {
+                            "property"
+                        }
                     ),
                 );
                 return None;
             }
-            (Mode::Reactive, true) => format!("*{name}"),
-            (Mode::Reactive, false) => format!("{name}.as_str()"),
-            (Mode::Handler, true) => format!("*{name}.get()"),
-            (Mode::Handler, false) => format!("{name}.get().clone()"),
+            (Mode::Reactive, Conv::Index, _) => format!("{var}.map_or(-1, |i| i as i32)"),
+            (Mode::Reactive, Conv::Count, _) => format!("*{var} as i32"),
+            (Mode::Handler, Conv::Count, _) => format!("{var}.value() as i32"),
+            (Mode::Handler, Conv::Index, _) => format!("{var}.value().map_or(-1, |i| i as i32)"),
+            (Mode::Reactive, _, true) => format!("*{var}"),
+            (Mode::Reactive, _, false) if ty == Ty::Str => format!("{var}.as_str()"),
+            (Mode::Reactive, _, false) => format!("{var}.clone()"),
+            (Mode::Handler, ..) => format!("{var}.value()"),
         };
+        let place = (mode == Mode::Reactive && matches!(ty, Ty::Struct(_) | Ty::Opaque(_)))
+            .then(|| var.clone());
         let mut l = Lowered::leaf(code, ty);
-        l.props.push(name.to_string());
-        l.prop_ref = Some(name.to_string());
-        if mode == Mode::Reactive {
-            l.inline = Some(name.to_string());
+        l.owned = mode == Mode::Handler && l.ty == Ty::Str;
+        l.place = place;
+        l.props.push(var.clone());
+        if conv == Conv::Plain {
+            l.prop_ref = Some(var.clone());
+            if mode == Mode::Reactive {
+                l.inline = Some(var);
+            }
+        } else {
+            l.atomic = false;
         }
         Some(l)
     }
@@ -236,4 +324,21 @@ impl Lower<'_> {
         l.owned = true;
         Some(l)
     }
+}
+
+/// The hex form of a common CSS color name.
+fn css_color(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "black" => "#000000",
+        "white" => "#ffffff",
+        "red" => "#ff0000",
+        "green" => "#008000",
+        "blue" => "#0000ff",
+        "yellow" => "#ffff00",
+        "gray" | "grey" => "#808080",
+        "orange" => "#ffa500",
+        "purple" => "#800080",
+        "transparent" => "#00000000",
+        _ => return None,
+    })
 }

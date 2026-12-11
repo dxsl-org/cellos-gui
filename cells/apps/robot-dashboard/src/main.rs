@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
 //! Robot Dashboard — Lipos v2 demo Cell.
 //!
-//! Displays live simulated sensor data (battery, CPU, motor temperature) via
-//! AnimatedSignal-driven ProgressBars, interactive sliders for speed/gain
-//! control, start/stop buttons, and a scrolling event log ListView.
+//! Displays live simulated sensor data (battery, CPU, motor temperature) on
+//! ProgressBars that ease to each reading (`Animated`), interactive sliders
+//! for speed/gain control, start/stop buttons, and a scrolling event log
+//! ListView.
 //!
 //! Layout:
 //! ```text
@@ -22,13 +23,12 @@
 //!
 //! ## Signal ownership contract
 //!
-//! For each animated sensor:
-//! 1. Pass `.signal()` (the inner `Signal<f32>`) to widgets.
-//! 2. Register the `AnimatedSignal` with `app.add_animation(Box::new(...))`;
-//!    keep a clone to call `animate_to` later (clones share the tween).
+//! The simulation loop writes each reading into its `Signal<f32>`. Labels
+//! show it at once; each gauge shows an `Animated` value following it, run by
+//! the `Animate` node around the gauge while the gauge is in the tree.
 //!
-//! Derived text is a `Signal::map(...)` handed straight to `text(..)`; the
-//! label keeps the derivation alive for as long as it exists.
+//! Derived text is a `Signal::map(...)` handed straight to `Text::new(..)`;
+//! the label keeps the derivation alive for as long as it exists.
 //!
 //! ## unsafe_code note
 //!
@@ -43,11 +43,12 @@
 extern crate alloc;
 extern crate ostd;
 
-use alloc::{boxed::Box, string::String, vec::Vec};
+use alloc::{string::String, vec::Vec};
 
 use display_proto::PixelFormat;
 
-use lipos::{animation::AnimatedSignal, event::Event, prelude::*, Node};
+use lipos::animation::{easing, Animated};
+use lipos::{event::Event, prelude::*};
 use lipos_cellos::managed_surface::{ManagedSurfaceApp, ManagedTick};
 
 use lipos_raster::icons::LineIcon;
@@ -96,17 +97,12 @@ fn cell_main() {
     }
     ostd::io::println("[robot-dashboard] input focus granted");
 
-    // ── Animated sensor signals ───────────────────────────────────────────────
-    let battery_anim = AnimatedSignal::new(1.0_f32);
-    let cpu_anim = AnimatedSignal::new(0.2_f32);
-    let motor_anim = AnimatedSignal::new(0.2_f32);
-
-    // Signal<f32> clones shared with widgets; the loop writes through them
-    // directly (bypassing the AnimatedSignal tween for demo clarity).
+    // ── Sensor signals ────────────────────────────────────────────────────────
+    // The loop writes readings here; gauges ease to them (`build_layout`).
     let sensors = Sensors {
-        battery: battery_anim.signal(),
-        cpu: cpu_anim.signal(),
-        motor: motor_anim.signal(),
+        battery: Signal::new(1.0_f32),
+        cpu: Signal::new(0.2_f32),
+        motor: Signal::new(0.2_f32),
     };
     let (battery_w, cpu_w, motor_w) = (
         sensors.battery.clone(),
@@ -130,9 +126,6 @@ fn cell_main() {
     // It follows the window's size, minimize and close like every Lipos window.
     let mut app = ManagedSurfaceApp::new(root, surf);
     app.accept_close_requests(true);
-    app.app_mut().add_animation(Box::new(battery_anim));
-    app.app_mut().add_animation(Box::new(cpu_anim));
-    app.app_mut().add_animation(Box::new(motor_anim));
 
     // ── Main loop ─────────────────────────────────────────────────────────────
     let mut sim = SimState::new();
@@ -163,7 +156,7 @@ fn cell_main() {
             last_sim = now;
             sim.tick();
 
-            // Push sensor values directly (bypass animation tween for demo clarity).
+            // The gauges ease to these values on their own.
             battery_w.set(sim.battery);
             cpu_w.set(sim.cpu);
             motor_w.set(sim.motor_temp);
@@ -241,39 +234,45 @@ fn percent(label: &'static str, signal: &Signal<f32>) -> Computed<String> {
     signal.map(move |v| alloc::format!("{label} {:.0}%", v * 100.0))
 }
 
-/// `name`, a slider over `value`, and the value as text.
-fn slider_row(name: &'static str, value: &Signal<f32>) -> impl Node {
-    flex_row()
-        .gap(8.0)
-        .child(text(name))
-        .flex_child(slider(value), 1.0)
-        .child(text(value.map(|v| alloc::format!("{v:.2}"))))
+/// A labelled gauge that eases to each new reading of `value` over 300 ms.
+fn gauge(value: &Signal<f32>) -> Animate {
+    let shown = Animated::new(value, 300, easing::ease_out);
+    Animate::new(ProgressBar::new(shown.signal()).show_label()).with(&shown)
 }
 
-fn build_layout(sensors: Sensors, controls: Controls, log: Signal<Vec<String>>) -> impl Node {
+/// `name`, a slider over `value`, and the value as text.
+fn slider_row(name: &'static str, value: &Signal<f32>) -> impl IntoNode {
+    FlexBox::row()
+        .gap(8.0)
+        .child(Text::new(name))
+        .item(FlexItem::grow(Slider::new(value), 1.0))
+        .child(Text::new(value.map(|v| alloc::format!("{v:.2}"))))
+}
+
+fn build_layout(sensors: Sensors, controls: Controls, log: Signal<Vec<String>>) -> impl IntoNode {
     let motor_text = sensors
         .motor
         .map(|v| alloc::format!("Motor {:.0}C", 20.0 + v * 80.0));
     let sensor_column = lipos::column![
-        text("SENSORS"),
-        text(percent("Battery", &sensors.battery)),
-        progress(sensors.battery).with_label(),
-        text(percent("CPU", &sensors.cpu)),
-        progress(sensors.cpu).with_label(),
-        text(motor_text),
-        progress(sensors.motor).with_label(),
+        Text::new("SENSORS"),
+        Text::new(percent("Battery", &sensors.battery)),
+        gauge(&sensors.battery),
+        Text::new(percent("CPU", &sensors.cpu)),
+        gauge(&sensors.cpu),
+        Text::new(motor_text),
+        gauge(&sensors.motor),
     ]
     .gap(6.0)
     .padding(8.0);
 
     let (stop, start) = (controls.running.clone(), controls.running.clone());
-    let buttons = flex_row()
+    let buttons = FlexBox::row()
         .gap(12.0)
-        .child(button("STOP").on_click(move || {
+        .child(Button::new("STOP").on_clicked(move || {
             stop.set(false);
             ostd::io::println("[robot-dashboard] STOP clicked");
         }))
-        .child(button("START").on_click(move || {
+        .child(Button::new("START").on_clicked(move || {
             start.set(true);
             ostd::io::println("[robot-dashboard] START clicked");
         }));
@@ -281,22 +280,22 @@ fn build_layout(sensors: Sensors, controls: Controls, log: Signal<Vec<String>>) 
         .running
         .map(|r| String::from(if *r { "RUNNING" } else { "STOPPED" }));
     let control_column = lipos::column![
-        text("CONTROLS"),
+        Text::new("CONTROLS"),
         slider_row("Speed", &controls.speed),
         slider_row("Gain", &controls.gain),
         buttons,
-        text(status),
+        Text::new(status),
     ]
     .gap(10.0)
     .padding(8.0);
 
-    let top_row = flex_row()
+    let top_row = FlexBox::row()
         .gap(16.0)
         .padding(8.0)
-        .flex_child(sensor_column, 1.0)
-        .flex_child(control_column, 1.0);
+        .item(FlexItem::grow(sensor_column, 1.0))
+        .item(FlexItem::grow(control_column, 1.0));
 
-    let log_section = lipos::column![text("EVENT LOG"), list(log).item_height(22.0)]
+    let log_section = lipos::column![Text::new("EVENT LOG"), ListView::new(log).item_height(22.0)]
         .gap(4.0)
         .padding(8.0);
 

@@ -26,6 +26,14 @@ pub(crate) fn node_at_mut<'a>(
     Some(node)
 }
 
+/// The node at `path` below `node`, read only.
+pub(crate) fn node_at<'a>(mut node: &'a dyn Node, path: &[usize]) -> Option<&'a dyn Node> {
+    for &slot in path {
+        node = node.child(slot)?;
+    }
+    Some(node)
+}
+
 /// Serve pending in-place layouts (`Node::layout_in_place`) in the tree.
 pub(crate) fn layout_in_place(node: &mut dyn Node, cx: &mut LayoutCx<'_>) {
     if node.layout_in_place(cx) {
@@ -58,6 +66,9 @@ pub(crate) fn focusables(node: &dyn Node) -> Vec<(NodePath, Rect)> {
         if node.is_focusable() {
             out.push((path.clone(), node.bounds()));
         }
+        if !node.children_focusable() {
+            return;
+        }
         for slot in 0..node.child_count() {
             if let Some(child) = node.child(slot) {
                 path.push(slot);
@@ -79,7 +90,12 @@ pub(crate) fn focusable_at(node: &dyn Node, pos: Point) -> Option<NodePath> {
         if !node.bounds().contains(pos) {
             return false;
         }
-        for slot in (0..node.child_count()).rev() {
+        let children = if node.children_focusable() {
+            node.child_count()
+        } else {
+            0
+        };
+        for slot in (0..children).rev() {
             if let Some(child) = node.child(slot) {
                 path.push(slot);
                 if walk(child, pos, path) {

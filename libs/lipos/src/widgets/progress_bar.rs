@@ -78,7 +78,7 @@ impl ProgressBar {
     }
 
     /// Show a "XX%" label centered on the bar.
-    pub fn with_label(mut self) -> Self {
+    pub fn show_label(mut self) -> Self {
         self.show_label = true;
         self
     }
@@ -187,7 +187,7 @@ mod tests {
     #[test]
     fn track_fill_and_label_use_theme_tokens_unless_overridden() {
         for theme in [&LIGHT_THEME as &dyn Theme, &DARK_THEME] {
-            let mut bar = ProgressBar::new(Signal::new(0.5)).with_label();
+            let mut bar = ProgressBar::new(Signal::new(0.5)).show_label();
             let buf = paint_node(&mut bar, theme);
             let painted = fills(&buf);
             assert_eq!(painted[0].1, theme.slider_track());

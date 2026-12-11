@@ -12,10 +12,10 @@ use core::cell::RefCell;
 use display_proto::{WindowCloseRequest, WindowConfigure};
 use ostd::display::{poll_surface_events, ViSurface};
 
-use lipos::build::IntoNode;
 use lipos::event::Event;
 use lipos::render::{Renderer, SharedTarget, TargetRenderer};
 use lipos::App;
+use lipos::IntoNode;
 
 use crate::window_lifecycle::{ClosePolicy, WindowEvent, WindowLifecycle};
 use crate::Surface;
@@ -42,18 +42,17 @@ impl ManagedSurfaceApp {
     /// Show the tree `root` on `surface`. Close requests are rejected until
     /// [`accept_close_requests`](Self::accept_close_requests).
     pub fn new(root: impl IntoNode, surface: ViSurface) -> Self {
-        Self::from_app(surface, |renderer, _scale| {
-            App::new(root.into_node(), renderer)
-        })
+        Self::from_app(surface, |renderer| App::new(root.into_node(), renderer))
     }
 
     /// Like [`new`](Self::new), but `make` builds the `App` from the surface's
-    /// renderer and scale (always 1.0 on Cellos), like `lipos_winit::run_app`.
-    pub fn from_app(surface: ViSurface, make: impl FnOnce(Box<dyn Renderer>, f32) -> App) -> Self {
+    /// renderer, like `lipos_winit::Window::run_app`. Cellos surfaces are drawn
+    /// at scale 1.
+    pub fn from_app(surface: ViSurface, make: impl FnOnce(Box<dyn Renderer>) -> App) -> Self {
         let surface = Rc::new(RefCell::new(Surface::new(surface)));
         let renderer = TargetRenderer::from_shared(surface.clone());
         Self {
-            app: make(Box::new(renderer), 1.0),
+            app: make(Box::new(renderer)),
             surface,
             lifecycle: WindowLifecycle::new(ClosePolicy::Reject),
         }
@@ -95,7 +94,12 @@ impl ManagedSurfaceApp {
         if self.lifecycle.is_minimized() {
             return ManagedTick::Idle;
         }
-        if self.app.tick_with_dt(events, dt_ms) {
+        let rendered = self.app.tick_with_dt(events, dt_ms);
+        // UI code asked to close (`App::close_handle`): the caller shuts down.
+        if self.app.take_close_request() {
+            return ManagedTick::Closed;
+        }
+        if rendered {
             ManagedTick::Rendered
         } else {
             ManagedTick::Idle

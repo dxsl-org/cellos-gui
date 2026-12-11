@@ -15,7 +15,7 @@ use lipos::surface::{
     stroke_round_rect, LineIcon, CONTROL_RADIUS, PANEL_RADIUS,
 };
 use lipos::theme::Theme;
-use lipos_text::typography::{FontFace, TextFonts};
+use lipos_text::fonts::{FontId, Fonts};
 
 // ─── 1. Toolbar Component ────────────────────────────────────────────────────
 
@@ -29,7 +29,7 @@ impl Toolbar {
     /// Render a standard top toolbar with app icon, title/path, and bottom border.
     pub fn render(
         surf: &mut dyn PixelTarget,
-        fonts: &mut TextFonts,
+        fonts: &mut Fonts,
         theme: &dyn Theme,
         width: u32,
         height: u32,
@@ -62,7 +62,7 @@ impl Toolbar {
             text_w,
             24,
             title,
-            FontFace::UiSemibold,
+            FontId::UI_SEMIBOLD,
             15.0,
             theme.text_primary(),
         );
@@ -80,7 +80,7 @@ impl SegmentedControl {
     #[allow(clippy::too_many_arguments)]
     pub fn render(
         surf: &mut dyn PixelTarget,
-        fonts: &mut TextFonts,
+        fonts: &mut Fonts,
         theme: &dyn Theme,
         x: i32,
         y: i32,
@@ -113,7 +113,7 @@ impl SegmentedControl {
                 item_w,
                 h,
                 label,
-                FontFace::UiSemibold,
+                FontId::UI_SEMIBOLD,
                 13.0,
                 fg,
                 true,
@@ -184,7 +184,7 @@ impl PlacesSidebar {
     #[allow(clippy::too_many_arguments)]
     pub fn render(
         surf: &mut dyn PixelTarget,
-        fonts: &mut TextFonts,
+        fonts: &mut Fonts,
         theme: &dyn Theme,
         x: i32,
         y: i32,
@@ -208,7 +208,7 @@ impl PlacesSidebar {
             width.saturating_sub(28),
             20,
             section_title,
-            FontFace::UiSemibold,
+            FontId::UI_SEMIBOLD,
             11.0,
             theme.text_secondary(),
         );
@@ -264,7 +264,7 @@ impl PlacesSidebar {
                 name_w,
                 20,
                 &item.name,
-                FontFace::UiRegular,
+                FontId::UI,
                 14.0,
                 name_col,
             );
@@ -333,7 +333,7 @@ impl ListView {
     #[allow(clippy::too_many_arguments)]
     pub fn render(
         surf: &mut dyn PixelTarget,
-        fonts: &mut TextFonts,
+        fonts: &mut Fonts,
         theme: &dyn Theme,
         x: i32,
         y: i32,
@@ -369,7 +369,7 @@ impl ListView {
             col_name_w,
             20,
             "Name",
-            FontFace::UiSemibold,
+            FontId::UI_SEMIBOLD,
             12.0,
             theme.text_secondary(),
         );
@@ -381,7 +381,7 @@ impl ListView {
             80,
             20,
             "Size",
-            FontFace::UiSemibold,
+            FontId::UI_SEMIBOLD,
             12.0,
             theme.text_secondary(),
         );
@@ -393,7 +393,7 @@ impl ListView {
             60,
             20,
             "Kind",
-            FontFace::UiSemibold,
+            FontId::UI_SEMIBOLD,
             12.0,
             theme.text_secondary(),
         );
@@ -438,7 +438,7 @@ impl ListView {
                 col_name_w,
                 20,
                 &item.name,
-                FontFace::UiRegular,
+                FontId::UI,
                 14.0,
                 name_col,
             );
@@ -452,7 +452,7 @@ impl ListView {
                 80,
                 20,
                 &item.size_str,
-                FontFace::UiRegular,
+                FontId::UI,
                 13.0,
                 theme.text_secondary(),
             );
@@ -466,7 +466,7 @@ impl ListView {
                 60,
                 20,
                 &item.kind_str,
-                FontFace::UiRegular,
+                FontId::UI,
                 13.0,
                 theme.text_secondary(),
             );
@@ -537,7 +537,7 @@ impl GridView {
     #[allow(clippy::too_many_arguments)]
     pub fn render(
         surf: &mut dyn PixelTarget,
-        fonts: &mut TextFonts,
+        fonts: &mut Fonts,
         theme: &dyn Theme,
         x: i32,
         y: i32,
@@ -632,7 +632,7 @@ impl GridView {
                 Self::CARD_W - 12,
                 18,
                 &item.name,
-                FontFace::UiRegular,
+                FontId::UI,
                 12.0,
                 theme.text_primary(),
                 true,
@@ -684,7 +684,7 @@ impl StatusBar {
     /// Render a clean bottom status bar with top border and status text.
     pub fn render(
         surf: &mut dyn PixelTarget,
-        fonts: &mut TextFonts,
+        fonts: &mut Fonts,
         theme: &dyn Theme,
         y: i32,
         width: u32,
@@ -704,7 +704,7 @@ impl StatusBar {
             width.saturating_sub(28),
             height.saturating_sub(2),
             message,
-            FontFace::UiRegular,
+            FontId::UI,
             12.0,
             theme.text_secondary(),
         );
@@ -715,7 +715,7 @@ impl StatusBar {
     #[allow(clippy::too_many_arguments)]
     pub fn render_split(
         surf: &mut dyn PixelTarget,
-        fonts: &mut TextFonts,
+        fonts: &mut Fonts,
         theme: &dyn Theme,
         y: i32,
         width: u32,
@@ -729,7 +729,7 @@ impl StatusBar {
         let right_w = if right_info.is_empty() {
             0
         } else {
-            fonts.measure(FontFace::UiRegular, right_info, 12.0) as u32 + 20
+            fonts.measure(right_info, FontId::UI, 12.0) as u32 + 20
         };
 
         let left_w = width.saturating_sub(right_w + 30);
@@ -741,7 +741,7 @@ impl StatusBar {
             left_w,
             height.saturating_sub(2),
             left_message,
-            FontFace::UiRegular,
+            FontId::UI,
             12.0,
             theme.text_secondary(),
         );
@@ -756,7 +756,7 @@ impl StatusBar {
                 right_w,
                 height.saturating_sub(2),
                 right_info,
-                FontFace::UiRegular,
+                FontId::UI,
                 12.0,
                 theme.text_secondary(),
                 true,
@@ -848,7 +848,7 @@ impl AddressBar {
     #[allow(clippy::too_many_arguments)]
     pub fn render(
         surf: &mut dyn PixelTarget,
-        fonts: &mut TextFonts,
+        fonts: &mut Fonts,
         theme: &dyn Theme,
         x: i32,
         y: i32,
@@ -866,7 +866,7 @@ impl AddressBar {
             width.saturating_sub(16),
             height,
             url_text,
-            FontFace::UiRegular,
+            FontId::UI,
             14.0,
             theme.text_primary(),
         );
@@ -882,7 +882,7 @@ impl NavigationButtons {
     /// Render standard Back and Forward browser/viewer navigation buttons.
     pub fn render(
         surf: &mut dyn PixelTarget,
-        fonts: &mut TextFonts,
+        fonts: &mut Fonts,
         theme: &dyn Theme,
         x: i32,
         y: i32,

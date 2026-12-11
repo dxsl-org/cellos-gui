@@ -15,7 +15,8 @@ extern crate ostd;
 
 use alloc::string::String;
 use display_proto::PixelFormat;
-use lipos_text::typography::{is_combining_mark, FontFace, TextFonts};
+use lipos_text::fonts::{FontId, Fonts};
+use lipos_text::typography::is_combining_mark;
 use ostd::display::{wait_for_compositor, ViSurface};
 use ostd::syscall::{sys_exit, sys_read_log, sys_yield};
 
@@ -39,7 +40,7 @@ abi::declare_syscalls![
 const FG: [u8; 4] = [0xCC, 0xCC, 0xCC, 0xFF]; // light grey
 const BG: [u8; 4] = [0x00, 0x00, 0x00, 0xFF]; // black
 const FONT_PX: f32 = 16.0;
-const FACE: FontFace = FontFace::MonoRegular;
+const FACE: FontId = FontId::MONO;
 
 fn cell_extent(metric: f32) -> usize {
     let whole = metric as usize;
@@ -113,7 +114,7 @@ fn cell_main() {
 /// A measured fixed-cell grid. A full final cell wraps only when the next base
 /// character arrives, so a combining mark from a later read still rewrites it.
 struct Console {
-    fonts: TextFonts,
+    fonts: Fonts,
     width: usize,
     height: usize,
     cell_width: usize,
@@ -128,8 +129,8 @@ struct Console {
 
 impl Console {
     fn new(surf: &ViSurface) -> Self {
-        let mut fonts = TextFonts::new();
-        let cell_width = cell_extent(fonts.measure(FACE, "M", FONT_PX));
+        let fonts = Fonts::new();
+        let cell_width = cell_extent(fonts.measure("M", FACE, FONT_PX));
         let cell_height = cell_extent(fonts.line_height(FACE, FONT_PX));
         let width = surf.width() as usize;
         let height = surf.height() as usize;
@@ -232,18 +233,14 @@ impl Console {
                 pixel.copy_from_slice(&BG);
             }
         }
-        // TextFonts composes NFC before painting, including Vietnamese marks
+        // Fonts composes NFC before painting, including Vietnamese marks
         // received in a different sys_read_log chunk from their base character.
-        self.fonts.draw_text(
+        let run = self.fonts.shape(&self.cluster, FACE, FONT_PX);
+        self.fonts.draw_run(
             px,
-            self.width as u32,
-            self.height as u32,
-            stride,
-            x as f32,
-            y as f32,
-            &self.cluster,
-            FACE,
-            FONT_PX,
+            (self.width as u32, self.height as u32, stride),
+            (x as f32, y as f32),
+            &run,
             FG,
             (x as i32, y as i32, right as i32, bottom as i32),
         );

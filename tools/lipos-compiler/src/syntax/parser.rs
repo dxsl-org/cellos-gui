@@ -11,18 +11,12 @@ pub(crate) type PResult<T> = Result<T, Diagnostic>;
 /// Words with no meaning yet; using one is an error, so giving them one later
 /// breaks nothing.
 const RESERVED: &[&str] = &[
-    "import",
     "export",
-    "callback",
     "animate",
     "states",
     "transitions",
     "global",
-    "struct",
-    "enum",
-    "return",
     "let",
-    "fn",
     "match",
     "while",
     "loop",
@@ -30,22 +24,48 @@ const RESERVED: &[&str] = &[
 
 pub(crate) fn parse(src: &str) -> PResult<File> {
     let mut p = Parser::new(src, lex(src, 0..src.len())?);
-    let mut components = Vec::new();
+    let mut file = File {
+        imports: Vec::new(),
+        components: Vec::new(),
+        types: Vec::new(),
+    };
     while !p.at_eof() {
-        components.push(p.component()?);
+        if p.at_word("import") {
+            if !file.components.is_empty() || !file.types.is_empty() {
+                return p.error(p.peek().span.clone(), "imports come first in a file");
+            }
+            file.imports.push(p.import()?);
+        } else if p.at_word("export") {
+            return p.error(
+                p.peek().span.clone(),
+                "everything at file level can be imported; drop `export`",
+            );
+        } else if p.at_word("struct") || p.at_word("enum") || p.at_word("extern") {
+            file.types.push(p.type_decl()?);
+        } else {
+            file.components.push(p.component()?);
+        }
     }
-    Ok(File { components })
+    Ok(file)
 }
 
 pub(crate) struct Parser<'a> {
     pub src: &'a str,
     toks: Vec<Token>,
     pos: usize,
+    /// Inside an `if` condition or `for` list, where `Name {` opens the body,
+    /// not a struct value.
+    pub no_struct: bool,
 }
 
 impl<'a> Parser<'a> {
     pub fn new(src: &'a str, toks: Vec<Token>) -> Self {
-        Self { src, toks, pos: 0 }
+        Self {
+            src,
+            toks,
+            pos: 0,
+            no_struct: false,
+        }
     }
 
     pub fn peek(&self) -> &Token {
@@ -134,18 +154,47 @@ impl<'a> Parser<'a> {
     }
 
     fn component(&mut self) -> PResult<Component> {
+        if self.at_word("global") {
+            return self.error(
+                self.peek().span.clone(),
+                "there are no globals: give the shared properties to a component and pass it \
+                 along, or keep them in Rust signals",
+            );
+        }
         if !self.at_word("component") {
             return self.unexpected("`component`");
         }
         self.bump();
         let name = self.name("a component name")?;
+        if self.at_word("inherits") {
+            return self.error(
+                self.peek().span.clone(),
+                "drop `inherits ..`: a component is its tree, and the window is the app's \
+                 (`lipos_winit::run`)",
+            );
+        }
         self.expect_punct("{")?;
         let mut properties = Vec::new();
+        let mut callbacks = Vec::new();
+        let mut functions = Vec::new();
         let mut body = Vec::new();
         while !self.eat_punct("}") {
-            if self.at_word("pub") || self.at_word("property") {
+            let public_fn = self.at_word("pub") && self.peek_word_at(1) == Some("fn");
+            if public_fn {
+                self.bump();
+                functions.push(self.function(true)?);
+            } else if self.at_word("fn") {
+                functions.push(self.function(false)?);
+            } else if self.at_word("callback") {
+                callbacks.push(self.callback()?);
+            } else if self.at_word("pub") || self.at_word("property") {
                 properties.push(self.property()?);
             } else if let Some(word) = ["in", "out", "private"].iter().find(|w| self.at_word(w)) {
+                let word = if *word == "in" && self.peek_at(1).kind == Tok::Punct("-") {
+                    "in-out"
+                } else {
+                    word
+                };
                 return self.error(
                     self.peek().span.clone(),
                     format!(
@@ -153,15 +202,51 @@ impl<'a> Parser<'a> {
                          field the app can read and write, `property` for a private one"
                     ),
                 );
+            } else if let Some(word) = ["pure", "public", "function"]
+                .iter()
+                .find(|w| self.at_word(w))
+            {
+                return self.error(
+                    self.peek().span.clone(),
+                    format!(
+                        "`{word}` is not .lipos: write `fn name(a: int) -> int {{ a * 2 }}` (a \
+                         function computing a value), `fn name() {{ .. }}` (one running \
+                         statements), and `pub fn` to make it callable from outside"
+                    ),
+                );
             } else {
-                body.push(self.node("a property, an element, `if` or `for`")?);
+                body.push(
+                    self.node("a property, a callback, a function, an element, `if` or `for`")?,
+                );
             }
         }
         Ok(Component {
             name,
             properties,
+            callbacks,
+            functions,
             body,
         })
+    }
+
+    /// A type: a name, or `[name]` for a list (kept as the text `[name]`).
+    pub fn type_name(&mut self) -> PResult<Name> {
+        if !self.at_punct("[") {
+            return self.name("a type");
+        }
+        let start = self.bump().span.start;
+        let inner = self.type_name()?;
+        self.expect_punct("]")?;
+        Ok(Name {
+            text: format!("[{}]", inner.text),
+            span: start..self.toks_end(),
+        })
+    }
+
+    /// The identifier `ahead` tokens on, if it is one.
+    pub fn peek_word_at(&self, ahead: usize) -> Option<&'a str> {
+        let t = self.peek_at(ahead);
+        (t.kind == Tok::Ident).then(|| self.text(t))
     }
 
     fn property(&mut self) -> PResult<Property> {
@@ -174,7 +259,7 @@ impl<'a> Parser<'a> {
         }
         self.bump();
         self.expect_punct("<")?;
-        let ty = self.name("a type")?;
+        let ty = self.type_name()?;
         self.expect_punct(">")?;
         let name = self.name("a property name")?;
         let default = if self.eat_punct(":") {
@@ -206,8 +291,31 @@ impl<'a> Parser<'a> {
         if self.at_word("for") {
             return Ok(Node::For(self.for_node()?));
         }
-        if self.peek().kind == Tok::Ident && self.peek_at(1).kind == Tok::Punct("{") {
-            return Ok(Node::Element(self.element()?));
+        if self.at_word("slot") && self.peek_at(1).kind == Tok::Punct(";") {
+            let span = self.bump().span;
+            self.bump();
+            return Ok(Node::Slot(span));
+        }
+        if self.at_punct("@") && self.peek_word_at(1) == Some("children") {
+            let span = self.peek().span.start..self.peek_at(1).span.end;
+            return self.error(span, "mark where children go with `slot;`");
+        }
+        if self.peek().kind == Tok::Ident {
+            let named =
+                self.peek_word_at(1) == Some("as") && self.peek_at(3).kind == Tok::Punct("{");
+            if named || self.peek_at(1).kind == Tok::Punct("{") {
+                return Ok(Node::Element(self.element()?));
+            }
+            if self.peek_at(1).kind == Tok::Punct(":=") {
+                let (id, widget) = (
+                    self.text(self.peek()),
+                    self.peek_word_at(2).unwrap_or("Element"),
+                );
+                return self.error(
+                    self.peek().span.start..self.peek_at(1).span.end,
+                    format!("name an element with `as`: write `{widget} as {id} {{ .. }}`"),
+                );
+            }
         }
         self.unexpected(what)
     }

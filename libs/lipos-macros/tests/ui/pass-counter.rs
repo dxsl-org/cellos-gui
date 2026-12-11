@@ -2,7 +2,7 @@
 // A std binary using an inline component: no `extern crate alloc` needed.
 use lipos::prelude::*;
 
-lipos::lps!(r#"
+lipos::lipos!(r#"
     component Counter {
         pub property <int> count: 0;
         Column {

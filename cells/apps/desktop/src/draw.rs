@@ -13,13 +13,13 @@ pub use lipos::theme::Theme;
 #[inline]
 pub fn draw_label(
     surf: &mut lipos_cellos::Surface,
-    fonts: &mut lipos_text::typography::TextFonts,
+    fonts: &mut lipos_text::fonts::Fonts,
     x: i32,
     y: i32,
     w: u32,
     h: u32,
     text: &str,
-    face: lipos_text::typography::FontFace,
+    face: lipos_text::fonts::FontId,
     size: f32,
     color: Color,
     center: bool,

@@ -16,8 +16,9 @@ keywords = ["ui", "gui", "winit", "desktop", "lipos"]
 categories = ["gui"]
 
 [dependencies]
-lipos = { path = "../lipos", version = "0.3.0" }
+lipos = { path = "../lipos", version = "0.3.0", features = ["std"] }
 lipos-fonts = { path = "../lipos-fonts", version = "0.3.0" }
 winit = "0.30"
 softbuffer = "0.4"
+arboard = { version = "3", default-features = false }
 

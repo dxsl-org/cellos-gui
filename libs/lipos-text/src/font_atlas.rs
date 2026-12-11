@@ -128,9 +128,19 @@ impl GlyphAtlas {
     /// stored row-major, top-left origin, width × height bytes total.
     /// Repeated calls for the same `(c, px)` return the cached result.
     pub fn rasterize(&mut self, c: char, px: f32) -> (GlyphMetrics, &[u8]) {
-        let px = usable_px(px);
         // Unsupported scalars share the font's missing-glyph cache entry.
-        let key = (self.font.glyph_id(c).0 as u32, px.to_bits());
+        self.rasterize_glyph(self.glyph_id(c), px)
+    }
+
+    /// The glyph `c` maps to; `0` (the missing glyph) when the font lacks it.
+    pub fn glyph_id(&self, c: char) -> u16 {
+        self.font.glyph_id(c).0
+    }
+
+    /// Rasterize glyph `glyph` at `px` pixels tall, as [`rasterize`](Self::rasterize).
+    pub fn rasterize_glyph(&mut self, glyph: u16, px: f32) -> (GlyphMetrics, &[u8]) {
+        let px = usable_px(px);
+        let key = (glyph as u32, px.to_bits());
         if !self.cache.contains_key(&key)
             && (self.cache.len() >= MAX_CACHED_GLYPHS || self.cache_bytes >= MAX_CACHE_BYTES)
         {
@@ -142,7 +152,7 @@ impl GlyphAtlas {
         let units_per_em = self.units_per_em;
         let cache_bytes = &mut self.cache_bytes;
         let g = self.cache.entry(key).or_insert_with(|| {
-            let id = font.glyph_id(c);
+            let id = ab_glyph::GlyphId(glyph);
             let advance_width = font.h_advance_unscaled(id) * px / units_per_em;
             let mut metrics = GlyphMetrics {
                 xmin: 0,
@@ -204,6 +214,21 @@ impl GlyphAtlas {
         self.font.h_advance_unscaled(self.font.glyph_id(c)) * px / self.units_per_em
     }
 
+    /// Horizontal advance of glyph `glyph` at `px` pixels.
+    pub fn glyph_advance(&self, glyph: u16, px: f32) -> f32 {
+        let px = usable_px(px);
+        self.font.h_advance_unscaled(ab_glyph::GlyphId(glyph)) * px / self.units_per_em
+    }
+
+    /// Pair adjustment between glyphs `left` and `right` at `px` pixels.
+    pub fn glyph_kerning(&self, left: u16, right: u16, px: f32) -> f32 {
+        let px = usable_px(px);
+        self.font
+            .kern_unscaled(ab_glyph::GlyphId(left), ab_glyph::GlyphId(right))
+            * px
+            / self.units_per_em
+    }
+
     /// Pair adjustment in pixels; identical in measuring and painting.
     pub fn kerning(&self, left: char, right: char, px: f32) -> f32 {
         let px = usable_px(px);
@@ -226,79 +251,9 @@ impl GlyphAtlas {
         }
         width
     }
-
-    /// Paint a normalized line using cached grayscale coverage and BGRA
-    /// source-over compositing. `y` is the line top, not the glyph top.
-    /// Returns the same pen advance as `measure`.
-    #[allow(clippy::too_many_arguments)]
-    pub fn draw_text(
-        &mut self,
-        pixels: &mut [u8],
-        width: u32,
-        height: u32,
-        stride: usize,
-        x: f32,
-        y: f32,
-        text: &str,
-        px: f32,
-        color: [u8; 4],
-        clip: (i32, i32, i32, i32),
-    ) -> f32 {
-        if stride == 0 || color[3] == 0 {
-            return self.measure(text, px);
-        }
-        let surface_w = (width as usize).min(stride / 4).min(i32::MAX as usize) as i32;
-        let surface_h = (height as usize)
-            .min(pixels.len() / stride)
-            .min(i32::MAX as usize) as i32;
-        let clip = (
-            clip.0.max(0),
-            clip.1.max(0),
-            clip.2.min(surface_w),
-            clip.3.min(surface_h),
-        );
-        if clip.0 >= clip.2 || clip.1 >= clip.3 {
-            return self.measure(text, px);
-        }
-        let baseline = y + self.ascender(px);
-        let mut pen = x;
-        let mut previous = None;
-        for c in normalized_chars(text) {
-            if let Some(left) = previous {
-                pen += self.kerning(left, c, px);
-            }
-            let (metrics, bitmap) = self.rasterize(c, px);
-            let gx = round_pixel(pen + metrics.xmin as f32);
-            let gy = round_pixel(baseline - (metrics.ymin as f32 + metrics.height as f32));
-            let x0 = gx.max(clip.0);
-            let y0 = gy.max(clip.1);
-            let x1 = gx
-                .saturating_add(metrics.width.min(i32::MAX as usize) as i32)
-                .min(clip.2);
-            let y1 = gy
-                .saturating_add(metrics.height.min(i32::MAX as usize) as i32)
-                .min(clip.3);
-            for screen_y in y0..y1 {
-                let source_row = (screen_y - gy) as usize * metrics.width;
-                let destination_row = screen_y as usize * stride;
-                for screen_x in x0..x1 {
-                    let coverage = bitmap[source_row + (screen_x - gx) as usize];
-                    let alpha = (color[3] as u32 * coverage as u32 + 127) / 255;
-                    if alpha == 0 {
-                        continue;
-                    }
-                    let offset = destination_row + screen_x as usize * 4;
-                    blend_coverage(&mut pixels[offset..offset + 4], color, alpha);
-                }
-            }
-            pen += metrics.advance_width;
-            previous = Some(c);
-        }
-        pen - x
-    }
 }
 
-fn round_pixel(value: f32) -> i32 {
+pub(crate) fn round_pixel(value: f32) -> i32 {
     if value >= 0.0 {
         (value + 0.5) as i32
     } else {
@@ -306,7 +261,7 @@ fn round_pixel(value: f32) -> i32 {
     }
 }
 
-fn blend_coverage(destination: &mut [u8], color: [u8; 4], alpha: u32) {
+pub(crate) fn blend_coverage(destination: &mut [u8], color: [u8; 4], alpha: u32) {
     if alpha == 255 {
         destination.copy_from_slice(&[color[0], color[1], color[2], 255]);
         return;
@@ -334,113 +289,6 @@ fn blend_coverage(destination: &mut [u8], color: [u8; 4], alpha: u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::typography::{FontFace, TextFonts};
-    use alloc::string::String;
-    use alloc::vec;
-    use unicode_normalization::UnicodeNormalization;
-
-    const VIETNAMESE: &str = "ăâđêôơưáàảãạắằẳẵặấầẩẫậéèẻẽẹếềểễệíìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵĂÂĐÊÔƠƯÁÀẢÃẠẮẰẲẴẶẤẦẨẪẬÉÈẺẼẸẾỀỂỄỆÍÌỈĨỊÓÒỎÕỌỐỒỔỖỘỚỜỞỠỢÚÙỦŨỤỨỪỬỮỰÝỲỶỸỴ";
-
-    #[test]
-    fn bundled_faces_cover_vietnamese_and_keep_terminal_fixed_pitch() {
-        for face in [
-            FontFace::UiRegular,
-            FontFace::UiSemibold,
-            FontFace::UiItalic,
-            FontFace::UiSemiboldItalic,
-            FontFace::MonoRegular,
-            FontFace::MonoBold,
-        ] {
-            let atlas = GlyphAtlas::from_static(face.bytes()).unwrap();
-            for c in VIETNAMESE.chars() {
-                assert_ne!(atlas.font.glyph_id(c).0, 0, "{face:?} missing {c}");
-            }
-            if matches!(face, FontFace::MonoRegular | FontFace::MonoBold) {
-                let advance = atlas.advance('M', 16.0);
-                for c in "iW 0ếĐ".chars() {
-                    assert_eq!(atlas.advance(c, 16.0), advance, "{face:?}: {c}");
-                }
-            } else {
-                assert!(atlas.measure("WWWW", 16.0) > atlas.measure("iiii", 16.0));
-            }
-        }
-    }
-
-    #[test]
-    fn decomposed_vietnamese_measures_and_paints_identically() {
-        let mut fonts = TextFonts::new();
-        let text = "Tiếng Việt: ắ ậ ễ ỡ ự Đ";
-        let decomposed: String = text.nfd().collect();
-        let face = FontFace::UiRegular;
-        assert_eq!(
-            fonts.measure(face, text, 18.0),
-            fonts.measure(face, &decomposed, 18.0)
-        );
-        let mut composed_pixels = vec![255; 420 * 48 * 4];
-        let mut decomposed_pixels = composed_pixels.clone();
-        let measured = fonts.measure(face, text, 18.0);
-        for (pixels, input) in [
-            (&mut composed_pixels, text),
-            (&mut decomposed_pixels, decomposed.as_str()),
-        ] {
-            let advance = fonts.draw_text(
-                pixels,
-                420,
-                48,
-                420 * 4,
-                4.0,
-                4.0,
-                input,
-                face,
-                18.0,
-                [30, 60, 90, 255],
-                (0, 0, 420, 48),
-            );
-            assert!((advance - measured).abs() < 0.001);
-        }
-        assert_eq!(composed_pixels, decomposed_pixels);
-        let (composed_px, _) = composed_pixels.as_chunks::<4>();
-        assert!(composed_px.iter().any(|p| p[0] > 30 && p[0] < 255));
-        assert!(composed_px.iter().all(|p| p[3] == 255));
-    }
-
-    #[test]
-    fn clipping_preserves_outside_pixels_and_stride_padding() {
-        let mut atlas = GlyphAtlas::from_static(FontFace::UiItalic.bytes()).unwrap();
-        let width = 48;
-        let height = 32;
-        let stride = width * 4 + 12;
-        let mut pixels = vec![37; stride * height];
-        let before = pixels.clone();
-        atlas.draw_text(
-            &mut pixels,
-            width as u32,
-            height as u32,
-            stride,
-            -9.0,
-            -3.0,
-            "Tiếng Việt",
-            24.0,
-            [20, 100, 220, 180],
-            (5, 6, 35, 25),
-        );
-        for y in 0..height {
-            for x in 0..width {
-                if !(5..35).contains(&x) || !(6..25).contains(&y) {
-                    let offset = y * stride + x * 4;
-                    assert_eq!(&pixels[offset..offset + 4], &before[offset..offset + 4]);
-                }
-            }
-            assert_eq!(
-                &pixels[y * stride + width * 4..(y + 1) * stride],
-                &before[y * stride + width * 4..(y + 1) * stride]
-            );
-        }
-        assert!(pixels[6 * stride + 5 * 4..25 * stride]
-            .iter()
-            .zip(&before[6 * stride + 5 * 4..25 * stride])
-            .any(|(a, b)| a != b));
-    }
 
     #[test]
     fn coverage_composes_straight_alpha_without_dark_fringes() {

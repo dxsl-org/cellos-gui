@@ -22,7 +22,7 @@ use crate::render_ctx::RenderCtx;
 use crate::renderer::TargetRenderer;
 use crate::signal::{Signal, SubscriptionHandle};
 use crate::target::BufferTarget;
-use crate::widgets::{button::Button, label::Label, progress_bar::ProgressBar};
+use crate::widgets::{button::Button, plain_text::Text, progress_bar::ProgressBar};
 
 const RUNS: usize = 31;
 
@@ -99,23 +99,27 @@ fn fixture(n: usize) -> Fixture {
         let value = Signal::new(0.25f32);
         let button: Box<dyn Node> = match buttons.get(i) {
             Some(spy) => Box::new(Spy {
-                inner: Button::new("Go", || {}),
+                inner: Button::new("Go"),
                 bounds: spy.clone(),
                 layouts: Rc::new(Cell::new(0)),
             }),
-            None => Box::new(Button::new("Go", || {})),
+            None => Box::new(Button::new("Go")),
         };
-        rows.push(Box::new(crate::build::row_of(alloc::vec![
-            Box::new(Label::new(text.clone())) as Box<dyn Node>,
-            button,
-            Box::new(ProgressBar::new(value.clone())),
-        ])));
+        rows.push(Box::new(
+            crate::widgets::FlexBox::row()
+                .hug()
+                .with_children(alloc::vec![
+                    Box::new(Text::new(text.clone())) as Box<dyn Node>,
+                    button,
+                    Box::new(ProgressBar::new(value.clone())),
+                ]),
+        ));
         texts.push(text);
         values.push(value);
     }
     let layouts = Rc::new(Cell::new(0));
     let root = Spy {
-        inner: crate::build::column_of(rows),
+        inner: crate::widgets::FlexBox::column().hug().with_children(rows),
         bounds: Rc::new(Cell::new(Rect::ZERO)),
         layouts: layouts.clone(),
     };

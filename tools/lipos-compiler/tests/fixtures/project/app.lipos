@@ -1,0 +1,22 @@
+import { ContactRow, Contact, Page, Point, Status } from "rows.lipos";
+
+component App {
+    pub property <Contact> chosen;
+    pub property <Point> at: Point { x: 1.5 };
+
+    Page as page {
+        title: "Contacts";
+        ContactRow {
+            contact: Contact { name: "Ann", status: Status.Online };
+            picked(c) => { chosen = c; }
+        }
+        Text { text: "chosen: \{chosen.name}"; }
+        Button { text: "Away"; clicked => { chosen.status = Status.Away; at.x += 1; } }
+        Text { text: chosen.status == Status.Away ? "away" : "here"; }
+        Text { text: "x \{at.x}"; }
+        for c in [Contact { name: "Bob" }, Contact { name: "Cy", status: Status.Offline }] {
+            Text { text: c.name; }
+        }
+    }
+    Page { title: "Empty"; }
+}

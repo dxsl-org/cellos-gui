@@ -12,21 +12,21 @@
 //!   re-subscribe + full repaint.
 //!
 //! Consuming an event only stops its propagation; it implies no repaint.
-//!
-//! # Animation
-//!
-//! Add `Box<dyn Animatable>` via `add_animation()`. On every `tick_with_dt()`
-//! call all active animations are advanced by `dt_ms` before event processing.
-//! An animation that changes a `Signal<f32>` repaints like any signal change.
 
+#[path = "app_close.rs"]
+mod app_close;
 #[path = "app_focus.rs"]
 mod app_focus;
+#[path = "app_input.rs"]
+mod app_input;
+#[path = "app_scale.rs"]
+mod app_scale;
 
 extern crate alloc;
+use crate::canvas::{Paint, Radii};
 use alloc::{boxed::Box, collections::VecDeque, rc::Rc, vec::Vec};
 use core::cell::RefCell;
 
-use crate::animation::Animatable;
 use crate::dirty::{DirtyRect, DirtyRegion};
 use crate::event::{Event, EventCx, KeyCode, Modifiers};
 use crate::font_context::FontContext;
@@ -92,8 +92,8 @@ impl KeyRepeatState {
 /// let count = Signal::new(0i32);
 /// let c = count.clone();
 /// let root = lipos::column![
-///     text(count.map(|n| format!("Count: {n}"))),
-///     button("Increment").on_click(move || c.update(|n| *n += 1)),
+///     Text::new(count.map(|n| format!("Count: {n}"))),
+///     Button::new("Increment").on_clicked(move || c.update(|n| *n += 1)),
 /// ];
 ///
 /// let renderer = TargetRenderer::new(BufferTarget::new(320, 240));
@@ -104,8 +104,11 @@ impl KeyRepeatState {
 pub struct App {
     root: Box<dyn Node>,
     renderer: Box<dyn Renderer>,
+    /// Physical pixels per logical pixel (`set_scale`).
+    scale: f32,
+    /// Close requests from UI code (`close_handle`).
+    close: crate::close::CloseHandle,
     font_ctx: FontContext,
-    animations: Vec<Box<dyn Animatable>>,
     dirty_region: DirtyRegion,
     dirty_handles: Vec<SubscriptionHandle>,
     layout_dirty: bool,
@@ -114,6 +117,8 @@ pub struct App {
     theme: Option<Box<dyn Theme>>,
     /// System theme serial seen at the last layout; a change repaints.
     theme_serial: u32,
+    /// The palette the app follows instead of the system's (`follow_palette`).
+    pub(crate) palette: crate::app_theme::PaletteFollow,
     /// Software key-repeat state. See `KeyRepeatState` for rationale.
     key_repeat: KeyRepeatState,
     /// The keyboard focus owner (see `app_focus`). Re-checked after every layout.
@@ -126,29 +131,49 @@ pub struct App {
     action_queue: ActionQueue,
     /// Active toast notifications, in chronological order.
     toast_entries: VecDeque<crate::widgets::toast::ToastEntry>,
+    /// Clipboard and input method.
+    platform: Rc<dyn crate::platform::Platform>,
+    /// Where text was last reported typed.
+    text_input: Option<crate::layout::Rect>,
+    /// The last left press, for double clicks.
+    clicks: app_input::Clicks,
+    /// Receivers of values from other threads, and what wakes the adapter.
+    #[cfg(feature = "std")]
+    inboxes: Vec<crate::channel::Inbox>,
+    #[cfg(feature = "std")]
+    waker: crate::channel::Waker,
 }
 
 impl App {
     /// Create a new app using bundled Inter at 16px.
     ///
     /// The first tick always renders a full frame.
-    pub fn new(root: impl crate::build::IntoNode, renderer: Box<dyn Renderer>) -> Self {
+    pub fn new(root: impl crate::node::IntoNode, renderer: Box<dyn Renderer>) -> Self {
         let dirty_region: DirtyRegion = Rc::new(RefCell::new(DirtyRect::new()));
         Self {
             root: root.into_node(),
             renderer,
+            scale: 1.0,
+            close: crate::close::CloseHandle::default(),
             font_ctx: FontContext::default(),
-            animations: Vec::new(),
             dirty_region,
             dirty_handles: Vec::new(),
             layout_dirty: true,
             theme: None,
             theme_serial: crate::theme::system_serial(),
+            palette: Default::default(),
             key_repeat: KeyRepeatState::new(),
             focus: FocusState::new(),
             overlays: Vec::new(),
             action_queue: ActionQueue::default(),
             toast_entries: VecDeque::new(),
+            platform: Rc::new(crate::platform::LocalPlatform::default()),
+            text_input: None,
+            clicks: app_input::Clicks::default(),
+            #[cfg(feature = "std")]
+            inboxes: Vec::new(),
+            #[cfg(feature = "std")]
+            waker: alloc::sync::Arc::default(),
         }
     }
 
@@ -157,19 +182,35 @@ impl App {
     /// Whether ticks must keep coming without input: an animation is running
     /// or a toast is counting down. Idle animations do not count.
     pub fn has_timers(&self) -> bool {
-        self.animations.iter().any(|anim| anim.is_active()) || !self.toast_entries.is_empty()
+        self.next_deadline().is_some()
+    }
+
+    /// Milliseconds until something needs a tick: `Some(0)` while an
+    /// animation runs (tick every frame), the time to the next timer or toast
+    /// change, or `None` when nothing is pending and the app can sleep until
+    /// input arrives.
+    pub fn next_deadline(&self) -> Option<u32> {
+        let toasts = self
+            .toast_entries
+            .iter()
+            .filter(|t| t.config.duration_ms > 0)
+            .map(|t| t.config.duration_ms.saturating_sub(t.elapsed_ms));
+        let clocks = self.dirty_region.borrow_mut().clocks();
+        toasts
+            .chain(clocks.iter().filter_map(|c| c.next_deadline()))
+            .min()
     }
 
     /// Show `widget` as a modal overlay: it takes every input and the
     /// keyboard focus until it is popped (Escape pops it).
-    pub fn push_modal(&mut self, widget: impl crate::build::IntoNode) {
+    pub fn push_modal(&mut self, widget: impl crate::node::IntoNode) {
         self.overlays.push(OverlayEntry::modal(widget.into_node()));
         self.layout_dirty = true;
     }
 
     /// Show `widget` as a popup: input it does not use passes to the tree
     /// below, and a press outside it closes it.
-    pub fn push_popup(&mut self, widget: impl crate::build::IntoNode) {
+    pub fn push_popup(&mut self, widget: impl crate::node::IntoNode) {
         self.overlays.push(OverlayEntry::popup(widget.into_node()));
         self.layout_dirty = true;
     }
@@ -208,10 +249,40 @@ impl App {
     /// Replace the default font (e.g. after a DPI change); the next tick lays
     /// out and repaints everything. Invalid bytes keep the current font.
     pub fn set_font(&mut self, font_bytes: &[u8], size_px: f32) {
-        if let Some(ctx) = FontContext::with_font(font_bytes, size_px) {
-            self.font_ctx = ctx;
+        if self.font_ctx.set_default_font(font_bytes, size_px) {
             self.layout_dirty = true;
         }
+    }
+
+    /// The default text size in pixels.
+    pub fn font_size(&self) -> f32 {
+        self.font_ctx.size_px()
+    }
+
+    /// Draw the default font at `size_px` (e.g. after a DPI change); the next
+    /// tick lays out and repaints everything. A size outside (0, 128] is
+    /// ignored.
+    pub fn set_font_size(&mut self, size_px: f32) {
+        if self.font_ctx.set_size_px(size_px) {
+            self.layout_dirty = true;
+        }
+    }
+
+    /// Make a font usable by name (`font_family: "name"` in `.lipos`,
+    /// [`FontFamily::Named`](crate::text::FontFamily) in Rust); `None` if the
+    /// bytes are not a usable TrueType/OpenType font. Register `name-bold`,
+    /// `name-italic` and `name-bold-italic` for its other faces.
+    pub fn register_font(&mut self, name: &str, font_bytes: &[u8]) -> Option<crate::text::FontId> {
+        let id = self.font_ctx.fonts_mut().register(name, font_bytes)?;
+        self.layout_dirty = true;
+        Some(id)
+    }
+
+    /// Draw characters the requested font lacks from `font` (for example a
+    /// registered CJK font), after the fallbacks added before it.
+    pub fn add_fallback_font(&mut self, font: crate::text::FontId) {
+        self.font_ctx.fonts_mut().add_fallback(font);
+        self.layout_dirty = true;
     }
 
     /// Draw with `theme` instead of the system theme. The next frame will
@@ -224,15 +295,8 @@ impl App {
     /// Return to the system theme (the default).
     pub fn follow_system_theme(&mut self) {
         self.theme = None;
+        self.palette = Default::default();
         self.layout_dirty = true;
-    }
-
-    /// Register an animation that is advanced every `tick_with_dt()` call.
-    ///
-    /// Animations typically wrap an `AnimatedSignal<f32>` and drive a widget
-    /// signal — no widget code changes are required.
-    pub fn add_animation(&mut self, anim: Box<dyn Animatable>) {
-        self.animations.push(anim);
     }
 
     /// Process events and render if dirty. Returns `true` if a frame was rendered.
@@ -248,6 +312,17 @@ impl App {
     /// `dt_ms`: milliseconds elapsed since the last call. Pass `0` to skip
     /// animation advancement (useful for initial render or event-only ticks).
     pub fn tick_with_dt(&mut self, events: &[Event], dt_ms: u32) -> bool {
+        // Pointer positions arrive in physical pixels; widgets work in logical ones.
+        let logical: Vec<Event>;
+        let events = if self.scale == 1.0 {
+            events
+        } else {
+            logical = events
+                .iter()
+                .map(|e| app_scale::logical_event(e, self.scale))
+                .collect();
+            &logical[..]
+        };
         // ── Follow the system palette ─────────────────────────────────────────
         let serial = crate::theme::system_serial();
         if serial != self.theme_serial {
@@ -256,12 +331,20 @@ impl App {
                 self.layout_dirty = true;
             }
         }
-        // ── Advance animations ────────────────────────────────────────────────
-        // Animations update Signal<f32> values which trigger dirty-region marks
-        // via their subscriptions — no explicit dirty flag needed here.
+        if self.palette.take_changed() && self.theme.is_none() {
+            self.layout_dirty = true;
+        }
+        self.clicks.advance(dt_ms);
+        #[cfg(feature = "std")]
+        for inbox in &mut self.inboxes {
+            inbox();
+        }
+        // ── Advance timers and animations in the tree ─────────────────────────
         if dt_ms > 0 {
-            for anim in &mut self.animations {
-                anim.tick(dt_ms);
+            // Taken out first: a timer's handler may change signals.
+            let clocks = self.dirty_region.borrow_mut().clocks();
+            for clock in clocks {
+                clock.advance(dt_ms);
             }
         }
 
@@ -272,6 +355,8 @@ impl App {
         // Text changed since the last frame refreshes its metrics before input
         // is hit-tested against them.
         self.remeasure();
+        // Focus asked for from code since the last tick takes this tick's keys.
+        self.serve_focus_requests();
 
         // ── Process input events ──────────────────────────────────────────────
         for ev in events {
@@ -287,7 +372,11 @@ impl App {
             }
             if matches!(
                 ev,
-                Event::KeyPress { .. } | Event::KeyRelease { .. } | Event::Char(_)
+                Event::KeyPress { .. }
+                    | Event::KeyRelease { .. }
+                    | Event::Char(_)
+                    | Event::ImePreedit { .. }
+                    | Event::ImeCommit(_)
             ) {
                 self.route_key(ev);
                 continue;
@@ -324,6 +413,7 @@ impl App {
 
             // Route event: topmost overlay wins, then falls through if non-blocking.
             self.dispatch(ev);
+            self.after_press(ev);
         }
 
         // ── Software key-repeat injection ─────────────────────────────────────
@@ -379,13 +469,13 @@ impl App {
         // ── Path A: structural change → full layout + re-subscribe ────────────
         if self.layout_dirty {
             self.layout_dirty = false;
-            let (w, h) = self.renderer.size();
-            let screen = Constraints::root(Size::new(w as f32, h as f32));
+            let (w, h) = self.logical_size();
+            let screen = Constraints::root(Size::new(w, h));
 
             // Layout root widget.
             let theme: &dyn Theme = match &self.theme {
                 Some(theme) => &**theme,
-                None => crate::theme::system(),
+                None => self.palette.theme(),
             };
             let mut lcx = crate::layout::LayoutCx::with_theme(&mut self.font_ctx, theme);
             self.root.layout(screen, &mut lcx);
@@ -403,13 +493,13 @@ impl App {
             self.refresh_focus();
             self.resubscribe();
             self.dirty_region.borrow_mut().take_layout_in_place();
-            self.dirty_region.borrow_mut().mark_all(w as f32, h as f32);
+            self.dirty_region.borrow_mut().mark_all(w, h);
         } else if self.dirty_region.borrow_mut().take_layout_in_place() {
             // ── Path A': nodes moved content inside themselves (scrolling) ──
             // Only they lay out again; their own repaint requests are the damage.
             let theme: &dyn Theme = match &self.theme {
                 Some(theme) => &**theme,
-                None => crate::theme::system(),
+                None => self.palette.theme(),
             };
             let mut lcx = crate::layout::LayoutCx::with_theme(&mut self.font_ctx, theme);
             crate::tree::layout_in_place(&mut *self.root, &mut lcx);
@@ -421,6 +511,9 @@ impl App {
             self.repaint_focus(ring);
             self.resubscribe();
         }
+
+        self.serve_focus_requests();
+        self.report_text_input();
 
         // ── Path B: render accumulated dirty region ───────────────────────────
         let damage = self.dirty_region.borrow_mut().take();
@@ -437,17 +530,27 @@ impl App {
         let font_ctx = &mut self.font_ctx;
         let theme: &dyn Theme = match &self.theme {
             Some(theme) => &**theme,
-            None => crate::theme::system(),
+            None => self.palette.theme(),
         };
         let root = &self.root;
         let overlays = &self.overlays;
         let toast_entries = &self.toast_entries;
+        let scale = self.scale;
 
-        renderer.render(damage, &mut |canvas| {
+        // Damage is logical; the renderer presents physical pixels.
+        let physical = damage.map(|d| app_scale::physical_rect(d, scale));
+        renderer.render(physical, &mut |target| {
+            let mut scaled;
+            let canvas: &mut dyn crate::canvas::Canvas = if scale == 1.0 {
+                target
+            } else {
+                scaled = crate::canvas::ScaledCanvas::new(target, scale);
+                &mut scaled
+            };
             let surface =
                 crate::layout::Rect::new(0.0, 0.0, canvas.width() as f32, canvas.height() as f32);
             let repaint = damage.unwrap_or(surface);
-            canvas.clip_push(repaint);
+            canvas.push_clip(repaint, Radii::ZERO);
             canvas.fill_rect(repaint, theme.bg().with_alpha(255));
             let mut cx = RenderCtx {
                 canvas,
@@ -476,9 +579,10 @@ impl App {
 
             // Post-paint focus ring — drawn on top of all widget content.
             if let Some(b) = focus_bounds {
-                cx.canvas.draw_rect_border(b, cx.theme.accent(), 2.0);
+                cx.canvas
+                    .stroke_round_rect(b, Radii::ZERO, 2.0, &Paint::from(cx.theme.accent()));
             }
-            cx.canvas.clip_pop();
+            cx.canvas.pop_clip();
         });
         true
     }
@@ -526,7 +630,8 @@ impl App {
     /// Route `ev`: the topmost overlay first; a non-blocking overlay passes
     /// on what it does not consume, a blocking one keeps everything.
     fn dispatch(&mut self, ev: &Event) {
-        let cx = EventCx::new(&self.dirty_region, &self.action_queue);
+        let platform = Rc::clone(&self.platform);
+        let cx = EventCx::new(&self.dirty_region, &self.action_queue).with_platform(&*platform);
         if let Some(top) = self.overlays.last_mut() {
             if top.widget.event(ev, &cx) || top.blocking {
                 return;
@@ -538,6 +643,7 @@ impl App {
     /// Rebuild signal subscriptions for root and overlays, so their closures
     /// capture the bounds of the latest layout.
     fn resubscribe(&mut self) {
+        self.dirty_region.borrow_mut().clear_clocks();
         let mut handles = Vec::new();
         crate::tree::subscribe_tree(&mut *self.root, &self.dirty_region, &mut handles);
         for entry in &mut self.overlays {
@@ -692,14 +798,17 @@ mod tests {
 
     #[test]
     fn a_press_on_another_dropdown_opens_it_instead_of_reselecting_the_first() {
-        use crate::build::{dropdown, IntoNode};
+        use crate::{widgets::Dropdown, IntoNode};
         use alloc::string::String;
         let items = || alloc::vec![String::from("one"), String::from("two")];
         let (a, b) = (
             Signal::new(String::from("one")),
             Signal::new(String::from("one")),
         );
-        let root = crate::row![dropdown(a.clone(), items()), dropdown(b.clone(), items())];
+        let root = crate::row![
+            Dropdown::new(a.clone(), items()),
+            Dropdown::new(b.clone(), items())
+        ];
         let mut app = App::new(
             root.into_node(),
             Box::new(TargetRenderer::new(BufferTarget::new(500, 300))),
@@ -719,22 +828,6 @@ mod tests {
         click(&mut app, 250.0, 89.0); // B's second row
         assert_eq!(&*b.get(), "two");
         assert_eq!(&*a.get(), "one");
-    }
-
-    #[test]
-    fn timers_end_when_the_animation_does() {
-        let mut app = app_with_probe(Signal::new(0), stats(), Reaction::Ignore);
-        let anim = crate::animation::AnimatedSignal::new(0.0);
-        app.add_animation(Box::new(anim.clone()));
-        assert!(!app.has_timers(), "an idle animation needs no ticks");
-        anim.animate_to(1.0, 100);
-        assert!(app.has_timers());
-        app.tick_with_dt(&[], 100);
-        assert!(
-            !app.has_timers(),
-            "a finished animation lets the loop sleep"
-        );
-        assert_eq!(*anim.signal().get(), 1.0);
     }
 
     #[test]
@@ -836,7 +929,7 @@ mod tests {
     #[test]
     fn default_gui_font_relayouts_reactive_proportional_text() {
         let text = Signal::new(alloc::string::String::from("iii"));
-        let root = crate::widgets::label::Label::new(text.clone());
+        let root = crate::widgets::Text::new(text.clone());
         let mut app = App::new(
             root,
             Box::new(TargetRenderer::new(BufferTarget::new(200, 60))),
@@ -869,7 +962,7 @@ mod tests {
     fn a_wheel_notch_lays_out_only_the_scrolled_content() {
         let (content, content_bounds, content_layouts) =
             spy(crate::widgets::space::Space::new(100.0, 1000.0));
-        let (root, _, root_layouts) = spy(crate::column![crate::build::scroll(content)]);
+        let (root, _, root_layouts) = spy(crate::column![crate::widgets::ScrollArea::new(content)]);
         let mut app = App::new(
             root,
             Box::new(TargetRenderer::new(BufferTarget::new(200, 100))),
@@ -890,7 +983,7 @@ mod tests {
     #[test]
     fn text_change_of_the_same_size_repaints_without_layout() {
         let text = Signal::new(alloc::string::String::from("Count: 7"));
-        let (root, _, layouts) = spy(crate::widgets::label::Label::new(text.clone()));
+        let (root, _, layouts) = spy(crate::widgets::Text::new(text.clone()));
         let mut app = App::new(
             root,
             Box::new(TargetRenderer::new(BufferTarget::new(200, 60))),
@@ -910,14 +1003,16 @@ mod tests {
     fn a_signal_change_paints_only_the_children_it_damaged() {
         let (first, second) = (Signal::new(0u8), Signal::new(0u8));
         let (one, two) = (stats(), stats());
-        let column = crate::build::column_of(alloc::vec![
-            Box::new(ProbeNode::new(
-                first.clone(),
-                Rc::clone(&one),
-                Reaction::Ignore
-            )) as Box<dyn Node>,
-            Box::new(ProbeNode::new(second, Rc::clone(&two), Reaction::Ignore)),
-        ]);
+        let column = crate::widgets::FlexBox::column()
+            .hug()
+            .with_children(alloc::vec![
+                Box::new(ProbeNode::new(
+                    first.clone(),
+                    Rc::clone(&one),
+                    Reaction::Ignore
+                )) as Box<dyn Node>,
+                Box::new(ProbeNode::new(second, Rc::clone(&two), Reaction::Ignore)),
+            ]);
         let mut app = App::new(
             column,
             Box::new(TargetRenderer::new(BufferTarget::new(32, 40))),
@@ -933,9 +1028,11 @@ mod tests {
     fn clicking_and_hovering_buttons_never_lays_out() {
         use crate::event::MouseButton;
         use crate::widgets::button::Button;
-        let (a, a_bounds, _) = spy(Button::new("A", || {}));
-        let (b, b_bounds, _) = spy(Button::new("B", || {}));
-        let row = crate::build::row_of(alloc::vec![Box::new(a) as Box<dyn Node>, Box::new(b),]);
+        let (a, a_bounds, _) = spy(Button::new("A"));
+        let (b, b_bounds, _) = spy(Button::new("B"));
+        let row = crate::widgets::FlexBox::row()
+            .hug()
+            .with_children(alloc::vec![Box::new(a) as Box<dyn Node>, Box::new(b),]);
         let (root, _, layouts) = spy(row);
         let mut app = App::new(
             root,
@@ -988,7 +1085,7 @@ mod tests {
             surface: TargetRenderer::new(BufferTarget::new(200, 60)),
             pixels: pixels.clone(),
         };
-        let root = crate::widgets::label::Label::new(text);
+        let root = crate::widgets::Text::new(text);
         (App::new(root, Box::new(renderer)), pixels)
     }
 

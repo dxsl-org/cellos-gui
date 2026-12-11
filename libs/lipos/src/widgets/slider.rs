@@ -2,8 +2,8 @@
 //! Slider — horizontal drag widget for parameter tuning (speed, gain, threshold).
 
 extern crate alloc;
+use alloc::boxed::Box;
 use alloc::vec::Vec;
-use alloc::{boxed::Box, vec};
 use core::cell::Cell;
 
 use crate::dirty::DirtyRegion;
@@ -23,6 +23,7 @@ const THUMB_R: f32 = 8.0; // thumb circle radius
 /// The signal is readable from outside; on_change fires whenever the user drags.
 /// Supports both mouse and touch input.
 pub struct Slider {
+    focus: Option<crate::FocusHandle>,
     /// Current normalized value `[0.0, 1.0]`.
     pub(crate) value: Value<f32>,
     on_change: Option<Box<dyn Fn(f32)>>,
@@ -43,6 +44,7 @@ impl Slider {
     /// A slider filling its width, bound to `value` in `[0.0, 1.0]`.
     pub fn new(value: impl Into<Value<f32>>) -> Self {
         Self {
+            focus: None,
             value: value.into(),
             on_change: None,
             dragging: Cell::new(false),
@@ -52,8 +54,16 @@ impl Slider {
     }
 
     /// Register a callback fired with the new value on every drag update.
-    pub fn on_change(mut self, f: impl Fn(f32) + 'static) -> Self {
+    pub fn on_changed(mut self, f: impl Fn(f32) + 'static) -> Self {
         self.on_change = Some(Box::new(f));
+        self
+    }
+}
+
+impl Slider {
+    /// Let `handle.focus()` give this widget the keyboard focus.
+    pub fn focus_handle(mut self, handle: &crate::FocusHandle) -> Self {
+        self.focus = Some(handle.clone());
         self
     }
 }
@@ -141,6 +151,10 @@ impl Node for Slider {
         true
     }
 
+    fn take_focus_request(&mut self) -> bool {
+        self.focus.as_ref().is_some_and(crate::FocusHandle::take)
+    }
+
     fn event(&mut self, event: &Event, cx: &EventCx<'_>) -> bool {
         let b = self.bounds_cache.get();
         let was_dragging = self.dragging.get();
@@ -189,10 +203,15 @@ impl Node for Slider {
     }
 
     fn collect_dirty_handles(&mut self, region: DirtyRegion) -> Vec<SubscriptionHandle> {
+        let mut handles = self
+            .focus
+            .as_ref()
+            .map_or_else(Vec::new, |f| f.watch(&region));
         let bounds = self.bounds_cache.get();
         let h = self.value.subscribe(move || {
             region.borrow_mut().mark(bounds);
         });
-        vec![h]
+        handles.push(h);
+        handles
     }
 }

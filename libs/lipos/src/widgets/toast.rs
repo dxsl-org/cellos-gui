@@ -6,6 +6,7 @@
 //! Set `duration_ms = 0` for a manual-dismiss-only toast.
 
 extern crate alloc;
+use crate::canvas::{Paint, Radii};
 use alloc::string::String;
 use core::cell::Cell;
 
@@ -115,7 +116,11 @@ impl Node for Toast {
     fn paint(&self, cx: &mut RenderCtx<'_>) {
         let b = self.bounds.get();
         let theme = cx.theme;
-        cx.canvas.fill_round_rect(b, PANEL_RADIUS, theme.surface());
+        cx.canvas.fill_round_rect(
+            b,
+            Radii::all(PANEL_RADIUS as f32),
+            &Paint::from(theme.surface()),
+        );
         let corner = PANEL_RADIUS as f32;
         let stripe = Rect {
             x: b.x + STRIPE_INSET,
@@ -123,9 +128,17 @@ impl Node for Toast {
             w: STRIPE_W,
             h: (b.h - corner * 2.0).max(0.0),
         };
-        cx.canvas
-            .fill_round_rect(stripe, STRIPE_W as u32 / 2, self.severity_color(theme));
-        cx.canvas.stroke_round_rect(b, PANEL_RADIUS, theme.border());
+        cx.canvas.fill_round_rect(
+            stripe,
+            Radii::all((STRIPE_W as u32 / 2) as f32),
+            &Paint::from(self.severity_color(theme)),
+        );
+        cx.canvas.stroke_round_rect(
+            b,
+            Radii::all(PANEL_RADIUS as f32),
+            1.0,
+            &Paint::from(theme.border()),
+        );
         let text_y = b.y + (b.h - cx.line_height()) * 0.5;
         cx.draw_text(
             Point::new(b.x + 12.0, text_y),

@@ -7,10 +7,10 @@ extern crate alloc;
 use alloc::{boxed::Box, rc::Rc, vec::Vec};
 use core::cell::Cell;
 
-use crate::build::IntoNode;
 use crate::dirty::{DirtyRegion, Measure};
 use crate::event::{Event, EventCx};
 use crate::layout::{Constraints, LayoutCx, Rect, Size};
+use crate::node::IntoNode;
 use crate::node::Node;
 use crate::render_ctx::RenderCtx;
 use crate::signal::{SubscriptionHandle, WeakSignal};

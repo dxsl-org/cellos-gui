@@ -1,5 +1,5 @@
-// Every widget, property and handler of the .lps widget table. The generated
-// Rust is snapshotted and compiled inside Lipos' tests (lps_eject_tests.rs),
+// Every widget, property and handler of the .lipos widget table. The generated
+// Rust is snapshotted and compiled inside Lipos' tests (lipos_eject_tests.rs),
 // next to the Rust functions it names (draw, intro_spans, ...).
 component Widgets {
     pub property <float> level: 0.5;
@@ -58,7 +58,7 @@ component Widgets {
             items: ["a", "b", "c"];
             item_height: 20px;
             item_heights: heights;
-            selection: selection;
+            selected: 1;
             width: 100px;
             height: 60px;
             selected(index) => { taps = index; }
@@ -85,7 +85,7 @@ component Widgets {
         TouchArea {
             tapped => { taps += 1; }
             dragged(dx, dy) => { level = dx + dy; }
-            Image { pixels: pixels; width: 16; height: 8; }
+            Image { source: pixels; width: 16; height: 8; }
         }
         FlexRow {
             gap: 4px;

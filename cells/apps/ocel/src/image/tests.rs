@@ -92,7 +92,7 @@ fn successive_images_advance_layout_and_share_pixel_storage() {
             pixels: Rc::clone(&pixels)
         },
     ];
-    document.compute_layout(&mut lipos_text::typography::TextFonts::new(), 200);
+    document.compute_layout(&mut lipos_text::fonts::Fonts::new(), 200);
     assert_eq!(
         document.layout_boxes[1].y_offset,
         document.layout_boxes[0].y_offset + 17
@@ -113,9 +113,9 @@ fn wide_images_fit_viewport_without_changing_aspect_ratio() {
         height: 200,
         pixels: Rc::new(alloc::vec![0; 400 * 200 * 4]),
     }];
-    document.compute_layout(&mut lipos_text::typography::TextFonts::new(), 232);
+    document.compute_layout(&mut lipos_text::fonts::Fonts::new(), 232);
     assert_eq!(document.layout_boxes[0].height, 116);
-    document.compute_layout(&mut lipos_text::typography::TextFonts::new(), 832);
+    document.compute_layout(&mut lipos_text::fonts::Fonts::new(), 832);
     assert_eq!(document.layout_boxes[0].height, 216);
 }
 

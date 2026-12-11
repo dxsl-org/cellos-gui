@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! `lipos-compiler [--emit rust] <file.lps> [-o <out.rs>]`
+//! `lipos-compiler [--emit rust] <file.lipos> [-o <out.rs>]`
 //!
-//! Prints (or writes) the builder code a `.lps` file compiles to. The output is
-//! ordinary Rust: commit it and delete the `.lps` file to eject from the DSL.
+//! Prints (or writes) the builder code a `.lipos` file compiles to; files it
+//! imports (inside the current directory) are checked with it. The output is
+//! ordinary Rust: commit it and delete the `.lipos` file to eject from the DSL.
 
 use std::{env, fs, process};
 
-const USAGE: &str = "usage: lipos-compiler [--emit rust] <file.lps> [-o <out.rs>]";
+const USAGE: &str = "usage: lipos-compiler [--emit rust] <file.lipos> [-o <out.rs>]";
 
 fn fail(msg: &str) -> ! {
     eprintln!("{msg}");
@@ -36,11 +37,15 @@ fn main() {
         }
     }
     let path = input.unwrap_or_else(|| fail(USAGE));
-    let src =
-        fs::read_to_string(&path).unwrap_or_else(|e| fail(&format!("error reading {path}: {e}")));
-    let options = lipos_compiler::Options::file(&path);
-    let rust = match lipos_compiler::compile(&src, &options) {
-        Ok(out) => out.rust,
+    // Imports resolve inside the current directory, as inside a crate.
+    let root = env::current_dir().unwrap_or_else(|e| fail(&format!("no current directory: {e}")));
+    let file = root.join(&path);
+    let rust = match lipos_compiler::compile_files(&root, std::slice::from_ref(&file)) {
+        Ok(out) => out
+            .into_iter()
+            .find(|c| c.path == file)
+            .map(|c| c.rust)
+            .unwrap_or_default(),
         Err(diags) => {
             for d in &diags {
                 eprintln!("{d}\n");

@@ -6,7 +6,8 @@ use crate::{doc::StyledSpan, draw::Color};
 use alloc::{rc::Rc, string::String, vec::Vec};
 use dom_arena::{DocumentArena, NodeData, NodeId};
 use lipos::theme::{SystemPalette, Theme};
-use lipos_text::typography::{normalized_chars, FontFace, TextFonts};
+use lipos_text::fonts::{FontId, Fonts};
+use lipos_text::typography::normalized_chars;
 use taffy::geometry::Point;
 use taffy::prelude::*;
 use taffy::tree::traits::CacheTree;
@@ -54,7 +55,7 @@ impl TextRun {
             visible,
         }
     }
-    pub fn face(&self) -> FontFace {
+    pub fn face(&self) -> FontId {
         self.span.face()
     }
 }
@@ -187,12 +188,12 @@ struct LayoutNode {
     cache: Cache,
     parent: Option<taffy::NodeId>,
     inline_flow: bool,
-    gap: Option<(FontFace, f32)>,
+    gap: Option<(FontId, f32)>,
     break_before: bool,
     entry: Option<usize>,
 }
 /// One split word: its runs, the collapsed whitespace gap before it, and a forced break flag.
-type SplitWord = (Vec<TextRun>, Option<(FontFace, f32)>, bool);
+type SplitWord = (Vec<TextRun>, Option<(FontId, f32)>, bool);
 #[derive(Default)]
 struct WebTree {
     nodes: Vec<LayoutNode>,
@@ -255,7 +256,7 @@ impl WebTree {
 }
 struct LayoutView<'a> {
     tree: &'a mut WebTree,
-    fonts: &'a mut TextFonts,
+    fonts: &'a mut Fonts,
 }
 impl TraversePartialTree for LayoutView<'_> {
     type ChildIter<'a>
@@ -309,9 +310,8 @@ impl LayoutView<'_> {
                 let mut x = 0.0f32;
                 let mut y = 0.0f32;
                 let mut width = 0.0f32;
-                let baseline = self.fonts.ascender(FontFace::UiRegular, strut.width)
-                    + (strut.height - self.fonts.line_height(FontFace::UiRegular, strut.width))
-                        .max(0.0)
+                let baseline = self.fonts.ascent(FontId::UI, strut.width)
+                    + (strut.height - self.fonts.line_height(FontId::UI, strut.width)).max(0.0)
                         * 0.5;
                 let mut ascent = baseline;
                 let mut descent = (strut.height - baseline).max(0.0);
@@ -373,7 +373,7 @@ impl LayoutView<'_> {
                             .runs
                             .iter()
                             .map(|run| {
-                                self.fonts.ascender(run.face(), run.px)
+                                self.fonts.ascent(run.face(), run.px)
                                     + (run.line_height - self.fonts.line_height(run.face(), run.px))
                                         .max(0.0)
                                         * 0.5
@@ -1109,7 +1109,7 @@ pub fn append_run(runs: &mut Vec<TextRun>, run: TextRun) {
         runs.push(run);
     }
 }
-fn next_advance(fonts: &mut TextFonts, line: &TextLine, source: &TextRun, c: char) -> f32 {
+fn next_advance(fonts: &mut Fonts, line: &TextLine, source: &TextRun, c: char) -> f32 {
     let kern = line
         .runs
         .last()
@@ -1118,9 +1118,9 @@ fn next_advance(fonts: &mut TextFonts, line: &TextLine, source: &TextRun, c: cha
         .map_or(0.0, |left| fonts.kerning(source.face(), left, c, source.px));
     fonts.advance(source.face(), c, source.px) + kern
 }
-fn push_char(fonts: &mut TextFonts, line: &mut TextLine, source: &TextRun, c: char) {
+fn push_char(fonts: &mut Fonts, line: &mut TextLine, source: &TextRun, c: char) {
     let advance = next_advance(fonts, line, source, c);
-    line.baseline = line.baseline.max(fonts.ascender(source.face(), source.px));
+    line.baseline = line.baseline.max(fonts.ascent(source.face(), source.px));
     line.height = line.height.max(ceil_pixel(
         source
             .line_height
@@ -1151,18 +1151,18 @@ fn push_char(fonts: &mut TextFonts, line: &mut TextLine, source: &TextRun, c: ch
     }
     line.width += advance;
 }
-fn finish_line(fonts: &mut TextFonts, line: &mut TextLine, lines: &mut Vec<TextLine>, height: u32) {
+fn finish_line(fonts: &mut Fonts, line: &mut TextLine, lines: &mut Vec<TextLine>, height: u32) {
     // The shared baseline also covers mixed-size ascenders and descenders.
     let descent = line
         .runs
         .iter()
-        .map(|r| fonts.line_height(r.face(), r.px) - fonts.ascender(r.face(), r.px))
+        .map(|r| fonts.line_height(r.face(), r.px) - fonts.ascent(r.face(), r.px))
         .fold(0.0f32, f32::max);
     line.height = line.height.max(ceil_pixel(line.baseline + descent));
     lines.push(core::mem::replace(line, empty_line(height)));
 }
 fn flush_word<'a>(
-    fonts: &mut TextFonts,
+    fonts: &mut Fonts,
     word: &mut Vec<(&'a TextRun, char)>,
     line: &mut TextLine,
     lines: &mut Vec<TextLine>,
@@ -1213,7 +1213,7 @@ fn flush_word<'a>(
 
 /// Shared measured wrapping for HTML, Markdown, plain text, and table cells.
 pub fn wrap_runs(
-    fonts: &mut TextFonts,
+    fonts: &mut Fonts,
     runs: &[TextRun],
     width: f32,
     height: u32,
@@ -1293,7 +1293,7 @@ pub fn wrap_runs(
     }
     lines
 }
-fn wrap(fonts: &mut TextFonts, context: &TextContext, width: f32) -> Vec<TextLine> {
+fn wrap(fonts: &mut Fonts, context: &TextContext, width: f32) -> Vec<TextLine> {
     wrap_runs(
         fonts,
         &context.runs,
@@ -1304,7 +1304,7 @@ fn wrap(fonts: &mut TextFonts, context: &TextContext, width: f32) -> Vec<TextLin
         context.align,
     )
 }
-fn intrinsic_widths(fonts: &mut TextFonts, context: &TextContext) -> (f32, f32) {
+fn intrinsic_widths(fonts: &mut Fonts, context: &TextContext) -> (f32, f32) {
     let mut maximum = 0.0f32;
     let mut longest = 0.0f32;
     let mut width = 0.0f32;
@@ -1371,7 +1371,7 @@ fn intrinsic_widths(fonts: &mut TextFonts, context: &TextContext) -> (f32, f32) 
     )
 }
 fn measure(
-    fonts: &mut TextFonts,
+    fonts: &mut Fonts,
     context: &TextContext,
     known: Size<Option<f32>>,
     available: Size<AvailableSpace>,
@@ -1412,7 +1412,7 @@ pub fn run_color(run: &TextRun, base: Color, palette: Option<SystemPalette>) -> 
 // position, color, clip, and palette would only churn callers.
 #[allow(clippy::too_many_arguments)]
 pub fn paint_lines_themed(
-    fonts: &mut TextFonts,
+    fonts: &mut Fonts,
     surf: &mut lipos_cellos::Surface,
     lines: &[TextLine],
     x: f32,
@@ -1427,7 +1427,7 @@ pub fn paint_lines_themed(
             if !run.visible {
                 continue;
             }
-            let run_top = top + line.baseline - fonts.ascender(run.face(), run.px);
+            let run_top = top + line.baseline - fonts.ascent(run.face(), run.px);
             let effective_color = run_color(run, color, palette);
             crate::draw::text(
                 fonts,
@@ -1446,7 +1446,7 @@ pub fn paint_lines_themed(
 }
 
 pub fn paint_lines(
-    fonts: &mut TextFonts,
+    fonts: &mut Fonts,
     surf: &mut lipos_cellos::Surface,
     lines: &[TextLine],
     x: f32,
@@ -1467,7 +1467,7 @@ pub fn ceil_pixel(value: f32) -> u32 {
 
 #[cfg(test)]
 pub fn layout(
-    fonts: &mut TextFonts,
+    fonts: &mut Fonts,
     arena: &DocumentArena,
     external: &[(NodeId, String)],
     width: u32,
@@ -1477,7 +1477,7 @@ pub fn layout(
 }
 
 pub fn layout_with_nodes_zoom(
-    fonts: &mut TextFonts,
+    fonts: &mut Fonts,
     arena: &DocumentArena,
     external: &[(NodeId, String)],
     width: u32,
@@ -1860,7 +1860,7 @@ impl WebLayout {
     }
     pub fn render(
         &self,
-        fonts: &mut TextFonts,
+        fonts: &mut Fonts,
         surf: &mut lipos_cellos::Surface,
         view: (i32, i32, u32, u32),
         scroll: i32,
@@ -2009,7 +2009,7 @@ impl WebLayout {
                         clip.3.min(y + b.height as i32),
                     );
                     if input.input_type == "password" {
-                        let advance = fonts.measure(FontFace::UiRegular, "•", b.control_px);
+                        let advance = fonts.measure("•", FontId::UI, b.control_px);
                         for index in 0..input.value.chars().count() {
                             crate::draw::text(
                                 fonts,
@@ -2017,7 +2017,7 @@ impl WebLayout {
                                 x as f32 + 6.0 + index as f32 * advance,
                                 (y + 4) as f32,
                                 "•",
-                                FontFace::UiRegular,
+                                FontId::UI,
                                 b.control_px,
                                 ua.text_primary(),
                                 text_clip,
@@ -2030,7 +2030,7 @@ impl WebLayout {
                             (x + 6) as f32,
                             (y + 4) as f32,
                             text,
-                            FontFace::UiRegular,
+                            FontId::UI,
                             b.control_px,
                             ua.text_primary(),
                             text_clip,

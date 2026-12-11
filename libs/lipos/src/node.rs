@@ -8,7 +8,7 @@
 //!   requested through `EventCx`.
 
 extern crate alloc;
-use alloc::vec::Vec;
+use alloc::{boxed::Box, vec::Vec};
 
 use crate::event::Event;
 use crate::layout::{Constraints, Rect, Size};
@@ -18,6 +18,24 @@ pub use crate::dirty::{DirtyRect, DirtyRegion, Measure};
 pub use crate::event::EventCx;
 pub use crate::layout::LayoutCx;
 pub use crate::render_ctx::RenderCtx;
+
+/// Anything that can sit in a container: every widget, or an already boxed one.
+pub trait IntoNode {
+    /// Box `self` as a type-erased node.
+    fn into_node(self) -> Box<dyn Node>;
+}
+
+impl<N: Node> IntoNode for N {
+    fn into_node(self) -> Box<dyn Node> {
+        Box::new(self)
+    }
+}
+
+impl IntoNode for Box<dyn Node> {
+    fn into_node(self) -> Box<dyn Node> {
+        self
+    }
+}
 
 /// v2 widget trait — Reactive Signal Tree node.
 ///
@@ -120,10 +138,35 @@ pub trait Node: 'static {
         false
     }
 
+    /// While focused: where text is typed (the caret rectangle), so the
+    /// system input method can place its window there. `None`: not a text field.
+    fn text_input_area(&self) -> Option<Rect> {
+        None
+    }
+
+    /// Whether this node's [`FocusHandle`](crate::FocusHandle) asked for the
+    /// focus since the last call (clears the request).
+    fn take_focus_request(&mut self) -> bool {
+        false
+    }
+
+    /// Whether focus may go to this node's children (`false` for a disabled
+    /// or non-focusable subtree).
+    fn children_focusable(&self) -> bool {
+        true
+    }
+
     /// Activate the focused widget: Enter that its `event` did not consume.
     ///
     /// Returns `true` if something happened (its bounds are repainted).
     fn activate(&mut self) -> bool {
+        false
+    }
+
+    /// A key the focused widget inside this node did not consume, offered to
+    /// its ancestors from the nearest up (Ctrl+Tab switching a `TabWidget`'s
+    /// page while a field inside it has the focus). Returns `true` to stop it.
+    fn unhandled_key(&mut self, _event: &Event, _cx: &EventCx<'_>) -> bool {
         false
     }
 }

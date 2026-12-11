@@ -1,0 +1,43 @@
+// Time (spec §5): durations, `Timer`, `animate` and `states`. The generated
+// Rust is snapshotted, compiled in lipos-eject-tests and run against a
+// hand-written Rust twin.
+component Motion {
+    pub property <int> ticks;
+    pub property <bool> running: true;
+    pub property <float> level: 0.2;
+    property <duration> step: 100ms;
+
+    Column {
+        padding: 8px;
+        gap: 6px;
+
+        Timer {
+            interval: step;
+            running: running;
+            triggered => { ticks += 1; }
+        }
+        Timer { interval: 1s; repeat: false; triggered => { level = 0.9; } }
+        Text {
+            text: "ticks: \{ticks}";
+            background: #dddddd;
+            opacity: level;
+            states {
+                done when ticks > 20 { background: #00aa00; }
+                busy when ticks > 5 { background: #ffaa00; }
+            }
+            animate background { duration: 200ms; easing: ease_out; }
+            animate opacity { duration: 0.5s; }
+        }
+        Row {
+            align_items: center;
+            gap: 4px;
+            Button {
+                text: running ? "Pause" : "Resume";
+                clicked => {
+                    if running { running = false; } else if ticks > 1000 { ticks = rust { (*level.get() * 0.0) as i32 }; } else { running = true; }
+                }
+            }
+            Text { text: "\{round(level * 100.0)}%"; padding: 4px; background: #eeeeee; }
+        }
+    }
+}

@@ -3,7 +3,7 @@
 //! collide with what it imports.
 
 use super::{widgets, Lower};
-use crate::syntax::ast::{Component, Name, Property};
+use crate::syntax::ast::{Component, Name, Property, TypeDecl, TypeKind};
 
 const RUST_KEYWORDS: &[&str] = &[
     "as", "async", "await", "break", "const", "continue", "crate", "dyn", "else", "enum", "extern",
@@ -18,19 +18,34 @@ const RUST_KEYWORDS: &[&str] = &[
 const IMPORTED: &[&str] = &[
     "AlignContent",
     "AlignItems",
+    "Animated",
     "Box",
+    "Callback",
     "Color",
     "FlexItem",
     "FlexWrap",
+    "FocusHandle",
+    "FontWeight",
+    "HorizontalAlignment",
     "IntoNode",
     "Justify",
+    "KeyEvent",
     "Length",
+    "ModelRc",
+    "Paint",
     "Node",
+    "Rc",
     "Signal",
     "String",
+    "TextOverflow",
     "TextSpan",
+    "TextWrap",
     "ToString",
+    "TreeSlot",
     "Vec",
+    "VerticalAlignment",
+    "easing",
+    "math",
     "ui",
 ];
 
@@ -44,10 +59,10 @@ pub(super) fn check_rust_name(lower: &mut Lower, name: &Name) {
                 name.text
             ),
         );
-    } else if name.text.starts_with("__lps") {
+    } else if name.text.starts_with("__lipos") {
         lower.error(
             name.span.clone(),
-            "names starting with `__lps` are reserved for generated code",
+            "names starting with `__lipos` are reserved for generated code",
         );
     }
 }
@@ -75,6 +90,46 @@ pub(super) fn check_component(lower: &mut Lower, comp: &Component, earlier: &[Co
                 "`{}` is a name the generated code uses; give the component another name",
                 name.text
             ),
+        );
+    } else if lower.types.visible.contains(&name.text) {
+        lower.error(
+            name.span.clone(),
+            format!("`{}` is a type; give the component another name", name.text),
+        );
+    }
+}
+
+/// A struct, enum or extern type name and its variants.
+pub(super) fn check_type(lower: &mut Lower, t: &TypeDecl) {
+    check_rust_name(lower, &t.name);
+    if widgets::find(&t.name.text).is_some() || IMPORTED.contains(&t.name.text.as_str()) {
+        lower.error(
+            t.name.span.clone(),
+            format!(
+                "`{}` is a widget or a name the generated code uses; give the type another name",
+                t.name.text
+            ),
+        );
+    }
+    if let TypeKind::Enum(variants) = &t.kind {
+        for v in variants {
+            check_rust_name(lower, v);
+        }
+    }
+    if let TypeKind::Struct(fields) = &t.kind {
+        for f in fields {
+            check_rust_name(lower, &f.name);
+        }
+    }
+}
+
+/// A callback or function name: a valid Rust name, not taken in the component.
+pub(super) fn check_member_name(lower: &mut Lower, name: &Name) {
+    check_rust_name(lower, name);
+    if lower.taken(&name.text) {
+        lower.error(
+            name.span.clone(),
+            format!("`{}` is already a name here", name.text),
         );
     }
 }

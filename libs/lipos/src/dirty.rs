@@ -26,6 +26,18 @@ pub trait Measure {
     fn changed(&self, font: &mut FontContext) -> bool;
 }
 
+/// Something that changes with time: a timer or an animation the app
+/// advances every tick. Nodes register theirs while they subscribe
+/// ([`DirtyRect::add_clock`]); a clock whose node left the tree is dropped.
+pub(crate) trait Clock {
+    /// Move `dt_ms` milliseconds forward.
+    fn advance(&self, dt_ms: u32);
+
+    /// Milliseconds until this clock needs a tick: `Some(0)` every frame (a
+    /// running animation), `None` nothing pending.
+    fn next_deadline(&self) -> Option<u32>;
+}
+
 /// Accumulates damaged screen regions into a single union rect per frame.
 ///
 /// # Usage
@@ -36,7 +48,9 @@ pub struct DirtyRect {
     region: Option<Rect>,
     layout_dirty: bool,
     layout_in_place: bool,
+    focus_request: bool,
     measures: Vec<Rc<dyn Measure>>,
+    clocks: Vec<alloc::rc::Weak<dyn Clock>>,
 }
 
 impl DirtyRect {
@@ -46,8 +60,38 @@ impl DirtyRect {
             region: None,
             layout_dirty: false,
             layout_in_place: false,
+            focus_request: false,
             measures: Vec::new(),
+            clocks: Vec::new(),
         }
+    }
+
+    /// Advance `clock` with the app until its node leaves the tree.
+    pub(crate) fn add_clock(&mut self, clock: &Rc<dyn Clock>) {
+        self.clocks.push(Rc::downgrade(clock));
+    }
+
+    /// Forget every clock (the tree is about to subscribe again).
+    pub(crate) fn clear_clocks(&mut self) {
+        self.clocks.clear();
+    }
+
+    /// The registered clocks still alive.
+    pub(crate) fn clocks(&mut self) -> Vec<Rc<dyn Clock>> {
+        self.clocks.retain(|c| c.strong_count() > 0);
+        self.clocks
+            .iter()
+            .filter_map(alloc::rc::Weak::upgrade)
+            .collect()
+    }
+
+    /// A widget's [`FocusHandle`](crate::FocusHandle) asked for the focus.
+    pub(crate) fn request_focus(&mut self) {
+        self.focus_request = true;
+    }
+
+    pub(crate) fn take_focus_request(&mut self) -> bool {
+        core::mem::replace(&mut self.focus_request, false)
     }
 
     /// Union `rect` into the accumulated damage region.

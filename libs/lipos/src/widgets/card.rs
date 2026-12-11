@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Card — panel container with a background fill, border, and inner padding.
+//! Card — a padded panel: [`Decoration`](super::Decoration) with the theme's
+//! surface, border and panel radius.
 
 extern crate alloc;
+use super::decoration::Look;
+use crate::canvas::{Color, Paint};
+use crate::value::Value;
 use alloc::boxed::Box;
 use core::cell::Cell;
 
-use crate::canvas::Color;
 use crate::event::{Event, EventCx};
 use crate::layout::{Constraints, Point, Rect, Size};
 use crate::node::{MeasureOrLayout, Node};
@@ -19,21 +22,23 @@ use lipos_raster::PANEL_RADIUS;
 pub struct Card {
     child: Box<dyn Node>,
     padding: f32,
-    /// Panel fill; `None` uses the theme's `surface`.
-    bg_color: Option<Color>,
-    /// Outline; `None` uses the theme's `border`.
-    border_color: Option<Color>,
+    /// Panel look; unset colors come from the theme.
+    look: Look,
     bounds_cache: Cell<Rect>,
 }
 
 impl Card {
     /// Wrap `child` with default padding (8 px) and the theme's panel colours.
-    pub fn new(child: impl crate::build::IntoNode) -> Self {
+    pub fn new(child: impl crate::node::IntoNode) -> Self {
         Self {
             child: child.into_node(),
             padding: 8.0,
-            bg_color: None,
-            border_color: None,
+            look: Look {
+                radius: Value::constant(PANEL_RADIUS as f32),
+                border_width: Value::constant(1.0),
+                themed: true,
+                ..Look::plain()
+            },
             bounds_cache: Cell::new(Rect::ZERO),
         }
     }
@@ -45,14 +50,14 @@ impl Card {
     }
 
     /// Background fill color.
-    pub fn bg(mut self, c: Color) -> Self {
-        self.bg_color = Some(c);
+    pub fn background(mut self, paint: impl Into<Value<Paint>>) -> Self {
+        self.look.background = Some(paint.into());
         self
     }
 
     /// Border color.
-    pub fn border(mut self, c: Color) -> Self {
-        self.border_color = Some(c);
+    pub fn border(mut self, color: impl Into<Value<Color>>) -> Self {
+        self.look.border_color = Some(color.into());
         self
     }
 }
@@ -105,17 +110,20 @@ impl Node for Card {
     }
 
     fn paint(&self, cx: &mut RenderCtx<'_>) {
-        let b = self.bounds_cache.get();
-        let bg = self.bg_color.unwrap_or_else(|| cx.theme.surface());
-        let border = self.border_color.unwrap_or_else(|| cx.theme.border());
-        cx.canvas.fill_round_rect(b, PANEL_RADIUS, bg);
-        cx.canvas.stroke_round_rect(b, PANEL_RADIUS, border);
-        // Child paints inside the padded interior
-        self.child.paint(cx);
+        let child = &self.child;
+        self.look
+            .paint(self.bounds_cache.get(), cx, |cx| child.paint(cx));
     }
 
     fn event(&mut self, event: &Event, cx: &EventCx<'_>) -> bool {
         self.child.event(event, cx)
+    }
+
+    fn collect_dirty_handles(
+        &mut self,
+        region: crate::dirty::DirtyRegion,
+    ) -> alloc::vec::Vec<crate::signal::SubscriptionHandle> {
+        self.look.watch(self.bounds_cache.get(), &region)
     }
 
     fn child_count(&self) -> usize {
@@ -152,7 +160,9 @@ mod tests {
             assert_eq!(strokes(&buf), [theme.border()]);
 
             let (bg, border) = (Color::rgb(1, 2, 3), Color::rgb(4, 5, 6));
-            let mut card = Card::new(Space::new(20.0, 20.0)).bg(bg).border(border);
+            let mut card = Card::new(Space::new(20.0, 20.0))
+                .background(bg)
+                .border(border);
             let buf = paint_node(&mut card, theme);
             assert_eq!(fills(&buf)[0].1, bg);
             assert_eq!(strokes(&buf), [border]);

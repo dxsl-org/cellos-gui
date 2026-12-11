@@ -3,11 +3,14 @@
 extern crate alloc;
 use alloc::{string::String, vec, vec::Vec};
 
-use crate::canvas::{Canvas, Color, Font};
+use alloc::collections::BTreeMap;
+
+use crate::canvas::{Bitmap, Canvas, Color, Paint, Radii};
 use crate::font_context::FontContext;
 use crate::layout::{Constraints, Point, Rect, Size};
 use crate::node::Node;
 use crate::render_ctx::RenderCtx;
+use crate::text::{FontId, Fonts, TextRun};
 use crate::theme::Theme;
 
 /// One recorded drawing operation.
@@ -25,6 +28,8 @@ pub(crate) struct Recording(pub(crate) Vec<Op>);
 struct Recorder {
     ops: Vec<Op>,
     clips: Vec<Rect>,
+    /// Glyph to character, to record runs as text.
+    chars: BTreeMap<(FontId, u16), char>,
 }
 
 impl Recorder {
@@ -39,28 +44,40 @@ impl Canvas for Recorder {
             self.ops.push(Op::Fill(clipped, color));
         }
     }
-    fn fill_round_rect(&mut self, rect: Rect, _radius: u32, color: Color) {
+    fn fill_round_rect(&mut self, rect: Rect, _radii: Radii, paint: &Paint) {
         if rect.intersect(&self.clip()).is_some() {
-            self.ops.push(Op::Fill(rect, color));
+            self.ops.push(Op::Fill(rect, solid(paint)));
         }
     }
-    fn stroke_round_rect(&mut self, rect: Rect, _radius: u32, color: Color) {
+    fn stroke_round_rect(&mut self, rect: Rect, _radii: Radii, _width: f32, paint: &Paint) {
         if rect.intersect(&self.clip()).is_some() {
-            self.ops.push(Op::Stroke(color));
+            self.ops.push(Op::Stroke(solid(paint)));
         }
     }
     fn draw_line(&mut self, _a: Point, _b: Point, color: Color) {
         self.ops.push(Op::Line(color));
     }
-    fn draw_text(&mut self, _pos: Point, text: &str, _px: f32, color: Color, _font: &mut Font) {
-        self.ops.push(Op::Text(String::from(text), color));
+    fn draw_text_run(&mut self, _pos: Point, run: &TextRun, color: Color, fonts: &Fonts) {
+        let chars = &mut self.chars;
+        let text = run
+            .glyphs
+            .iter()
+            .map(|g| {
+                *chars
+                    .entry((g.font, g.glyph))
+                    .or_insert_with(|| char_of(fonts, g.font, g.glyph))
+            })
+            .collect();
+        self.ops.push(Op::Text(text, color));
     }
-    fn draw_image(&mut self, _dest: Rect, _pixels: &[u8], _src_stride: u32) {}
-    fn clip_push(&mut self, rect: Rect) {
+    fn draw_bitmap(&mut self, _dest: Rect, _bitmap: &Bitmap) {}
+    fn push_opacity(&mut self, _alpha: f32) {}
+    fn pop_opacity(&mut self) {}
+    fn push_clip(&mut self, rect: Rect, _radii: Radii) {
         let clip = rect.intersect(&self.clip()).unwrap_or(Rect::ZERO);
         self.clips.push(clip);
     }
-    fn clip_pop(&mut self) {
+    fn pop_clip(&mut self) {
         if self.clips.len() > 1 {
             self.clips.pop();
         }
@@ -81,6 +98,7 @@ pub(crate) fn record(paint: impl FnOnce(&mut dyn Canvas)) -> Recording {
     let mut canvas = Recorder {
         ops: Vec::new(),
         clips: vec![Rect::new(0.0, 0.0, 400.0, 300.0)],
+        chars: BTreeMap::new(),
     };
     paint(&mut canvas);
     Recording(canvas.ops)
@@ -153,4 +171,32 @@ pub(crate) fn lines(rec: &Recording) -> Vec<Color> {
             _ => None,
         })
         .collect()
+}
+
+/// The color a recorded shape is filled with (a gradient records its start).
+fn solid(paint: &Paint) -> Color {
+    match paint {
+        Paint::Solid(c) => *c,
+        Paint::Linear(g) => g.at(0.0),
+    }
+}
+
+/// The character `glyph` of `font` draws (`?` when none of the common
+/// Latin and Vietnamese letters maps to it).
+fn char_of(fonts: &Fonts, font: FontId, glyph: u16) -> char {
+    let candidates = (0x20u32..0x250)
+        .chain(0x1EA0..0x1F00)
+        .filter_map(char::from_u32);
+    for c in candidates {
+        let mut buf = [0u8; 4];
+        let run = fonts.shape(c.encode_utf8(&mut buf), font, 16.0);
+        if run
+            .glyphs
+            .first()
+            .is_some_and(|g| g.glyph == glyph && g.font == font)
+        {
+            return c;
+        }
+    }
+    '?'
 }

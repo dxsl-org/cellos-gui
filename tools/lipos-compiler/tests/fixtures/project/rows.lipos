@@ -1,0 +1,27 @@
+// Types, a slotted component and a component carrying a struct: imported by
+// app.lipos (spec §3–§5). Compiled together in lipos-compiler's snapshots and
+// run against a hand-written Rust twin in lipos-eject-tests.
+enum Status { Online, Away, Offline }
+struct Contact { name: string, status: Status }
+extern struct Point { x: float, y: float }
+
+component ContactRow {
+    pub property <Contact> contact;
+    callback picked(c: Contact);
+
+    fn label(c: Contact) -> string { c.status == Status.Online ? "online" : "away" }
+
+    Row {
+        Text { text: contact.name; }
+        Text { text: label(contact); }
+        Button { text: "Pick"; clicked => { picked(contact); } }
+    }
+}
+
+component Page {
+    pub property <string> title;
+    Column {
+        Text { text: title; }
+        slot;
+    }
+}

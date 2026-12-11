@@ -1,0 +1,47 @@
+// Text input, keys and focus (spec §6.2): field options, `KeyArea`,
+// `name.focus()`, and `enabled`. The generated Rust is snapshotted, compiled
+// in lipos-eject-tests and run against a hand-written Rust twin.
+component Input {
+    pub property <string> name: "Ann";
+    pub property <string> notes;
+    pub property <string> pin;
+    pub property <int> keys;
+    pub property <string> last;
+    pub property <bool> locked;
+
+    fn start() { name_field.focus(); }
+
+    Column {
+        padding: 8px;
+        gap: 6px;
+
+        TextEdit as name_field {
+            text @= name;
+            max_length: 12;
+            edited(t) => { last = t; }
+        }
+        TextEdit {
+            text @= notes;
+            multiline: true;
+            height: 60px;
+            font_size: 14px;
+            placeholder: "Notes";
+        }
+        TextEdit { text @= pin; password: true; font_family: "mono"; }
+        TextEdit { text: "read only"; read_only: true; }
+        KeyArea {
+            key_pressed(event) => {
+                keys += 1;
+                last = event.key;
+                return event.key == "Enter";
+            }
+            key_released(event) => { last = "released \{event.key}"; }
+            Text { text: "keys: \{keys} last: \{last}"; background: #eeeeee; }
+        }
+        Row {
+            Button { text: "Focus name"; clicked => { start(); } }
+            Button { text: "Lock"; clicked => { locked = !locked; } }
+        }
+        Button { text: "Reset"; enabled: !locked; focusable: true; clicked => { keys = 0; } }
+    }
+}

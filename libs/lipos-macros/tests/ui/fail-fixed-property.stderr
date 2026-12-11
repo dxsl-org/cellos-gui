@@ -1,14 +1,14 @@
-error: lps!:4:34: property `count` cannot be read here: this value is set once, when the widget is built, and would not follow it
+error: lipos!:4:38: property `size` cannot be read here: this value is set once, when the widget is built, and would not follow it (to switch it, build each variant under `if`/`else`)
          |
-       4 |         Text { text: "n"; color: count; }
-         |                                  ^^^^^
- --> tests/ui/fail-fixed-property.rs:2:13
+       4 |         Text { text: "n"; font_size: size; }
+         |                                      ^^^^
+ --> tests/ui/fail-fixed-property.rs:2:15
   |
-2 |   lipos::lps!(r#"
-  |  _____________^
+2 |   lipos::lipos!(r#"
+  |  _______________^
 3 | |     component Panel {
-4 | |         property <int> count: 0;
-5 | |         Text { text: "n"; color: count; }
+4 | |         property <length> size: 12px;
+5 | |         Text { text: "n"; font_size: size; }
 6 | |     }
 7 | | "#);
   | |__^
