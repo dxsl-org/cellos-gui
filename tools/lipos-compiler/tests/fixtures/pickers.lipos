@@ -1,0 +1,25 @@
+// Pickers: a date picker in Vietnamese with a range and today marked, and
+// a twelve-hour time picker; the built-in `Date` and `Time` structs.
+component Pickers {
+    pub property <Date> day: Date { year: 2024, month: 1, day: 31 };
+    pub property <Time> alarm: Time { hour: 7, minute: 30 };
+    pub property <int> picks;
+    pub property <string> shown;
+
+    Column {
+        gap: 8px;
+        DatePicker {
+            value @= day;
+            today: Date { year: 2024, month: 1, day: 12 };
+            labels: vietnamese;
+            minimum: Date { year: 2023, month: 1, day: 1 };
+            maximum: Date { year: 2025, month: 12, day: 31 };
+            accepted(date) => {
+                picks += 1;
+                shown = "\{date.day}/\{date.month}";
+            }
+        }
+        TimePicker { value @= alarm; twelve_hour: true; }
+        Text { text: "\{alarm.hour}:\{alarm.minute} \{shown}"; }
+    }
+}

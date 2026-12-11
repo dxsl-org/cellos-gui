@@ -124,6 +124,8 @@ pub fn compile_files(root: &Path, files: &[PathBuf]) -> Result<Vec<Compiled>, Ve
             }
         }
         let mut imported = Imported::default();
+        let folder = unit.path.parent().unwrap_or(root).to_path_buf();
+        imported.assets = Some((root.to_path_buf(), folder));
         for (import, dep) in file.imports.iter().zip(&unit.deps) {
             let Some(dep_exports) = dep.and_then(|d| exports.get(&d)) else {
                 continue;

@@ -1,0 +1,12 @@
+// Media: a tinted SVG icon from a Rust function and a QR code of a
+// property (features `svg` and `qr` of lipos).
+component Media {
+    pub property <string> link: "https://example.com/lipos";
+    pub property <color> tint: #2a6;
+
+    Row {
+        gap: 8px;
+        Svg { source: tick_icon; colorize: tint; width: 24px; height: 24px; }
+        QrCode { data: link; cell_size: 2px; error_correction: high; }
+    }
+}

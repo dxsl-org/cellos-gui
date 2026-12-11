@@ -77,6 +77,19 @@ mod data {
     include!("../../lipos-compiler/tests/snapshots/data.rs");
 }
 
+mod pickers {
+    include!("../../lipos-compiler/tests/snapshots/pickers.rs");
+}
+
+mod media {
+    /// The icon `media.lipos` shows.
+    pub(crate) fn tick_icon() -> &'static str {
+        r#"<svg viewBox="0 0 24 24"><path d="M4 12l5 5L20 6" fill="none" stroke="black" stroke-width="2"/></svg>"#
+    }
+
+    include!("../../lipos-compiler/tests/snapshots/media.rs");
+}
+
 mod widgets {
     use lipos::prelude::widget::*;
 

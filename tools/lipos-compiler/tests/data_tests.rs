@@ -36,3 +36,21 @@ fn a_column_shows_one_text_field_of_the_row() {
             .contains("inside a `TableView`")
     );
 }
+
+#[test]
+fn date_and_time_are_built_in_structs() {
+    let src = "struct Date { y: int }\ncomponent T { Text { text: \"a\"; } }";
+    let diags = compile(src, &Options::file("t.lipos")).expect_err("an error");
+    assert_eq!(diags.len(), 1, "{diags:#?}");
+    assert!(
+        diags[0].message.contains("give the type another name"),
+        "{}",
+        diags[0].message
+    );
+    let src = "component T {\n    property <Date> d: Date { year: 2024, mnth: 1, day: 1 };\n    Text { text: \"a\"; }\n}";
+    let diags = compile(src, &Options::file("t.lipos")).expect_err("an error");
+    assert!(
+        diags[0].message.contains("it has year, month, day"),
+        "{diags:#?}"
+    );
+}

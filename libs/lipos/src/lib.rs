@@ -25,10 +25,14 @@ mod canvas;
 mod channel;
 mod close;
 mod component;
+pub mod date;
 mod dirty;
 pub mod event;
+mod feature_gates;
 mod focus;
 mod font_context;
+#[cfg(feature = "image-decode")]
+mod image_decode;
 pub mod layout;
 mod layout_cx;
 pub mod math;
@@ -46,6 +50,8 @@ mod render_ctx;
 mod renderer;
 pub mod signal;
 pub mod surface;
+#[cfg(feature = "svg")]
+mod svg;
 mod target;
 pub mod testing;
 pub mod text;
@@ -61,6 +67,8 @@ pub mod render {
         Bitmap, Canvas, Color, FramebufferCanvas, GradientStop, LinearGradient, Paint, Radii,
     };
     pub use crate::font_context::FontContext;
+    #[cfg(feature = "image-decode")]
+    pub use crate::image_decode::DecodeError;
     pub use crate::renderer::{Renderer, SharedTarget, TargetRenderer};
     pub use crate::target::{BufferTarget, PixelFormat, PixelRect, PixelTarget};
 }
@@ -104,6 +112,9 @@ pub mod __lipos {
         pub use crate::{column, row};
     }
     pub use crate::animation::{easing, Animated};
+    pub use crate::date::{Date, DateLabels, Time};
+    #[cfg(feature = "image-decode")]
+    pub use crate::image_decode::image_file;
     pub use crate::layout::Length;
     pub use crate::math;
     pub use crate::model::ModelRc;

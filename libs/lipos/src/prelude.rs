@@ -6,6 +6,7 @@
 //! `use lipos::{column, row};`: a glob import of `column` would be ambiguous
 //! with `core::column!`.
 
+pub use crate::date::{Date, DateLabels, Time};
 pub use crate::event::{Event, KeyCode, Modifiers, MouseButton};
 pub use crate::layout::Length;
 pub use crate::model::{Model, ModelEvent, ModelNotify, ModelRc, VecModel};

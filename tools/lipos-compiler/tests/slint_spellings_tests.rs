@@ -21,7 +21,7 @@ const CASES: &[(&str, &str)] = &[
     ("component T { pure function f() -> int { 1 } Text { text: \"a\"; } }", "write `fn name"),
     ("component T { Text { text: \"a\"; color: red; } }", "`red` is `#ff0000`"),
     ("component T { Text { text: \"a\"; background: @linear-gradient(90deg, #f00 0%, #00f 100%); } }", "linear_gradient(angle"),
-    ("component T { Image { source: @image-url(\"x.png\"); } }", "images come from Rust"),
+    ("component T { Image { source: @image-url(\"x.png\"); } }", "image_url(\"a.png\")"),
     ("component T { property <bool> c; Text { text: \"a\"; opacity: 1.0; states [ on when c : { opacity: 0.5; } ] } }", "states are written `states {"),
     ("component T { FocusScope { Text { text: \"a\"; } } }", "did you mean `KeyArea`"),
     ("component T { Flickable { Text { text: \"a\"; } } }", "did you mean `ScrollArea`"),

@@ -60,7 +60,7 @@ set by the method of the same name.
 - Widgets: `Text` (weights, italics, wrap, elide, alignment, font fallback), `Button`, `TextEdit`
   (single and multi line, selection, undo, clipboard, IME), `Checkbox`, `Switch`, `RadioGroup`, `SpinBox`,
   `Slider` (range, step, vertical), `ProgressBar`, `Spinner`,
-  `Dropdown`, filtering `ComboBox`, virtualised `ListView` and `TableView`, `TabWidget`, `Card`, `Image`, `Drawing`, `RichText`, `Markdown`,
+  `Dropdown`, filtering `ComboBox`, virtualised `ListView` and `TableView`, `DatePicker`, `TimePicker`, `TabWidget`, `Card`, `Image`, `Drawing`, `RichText`, `Markdown`,
   charts, dialogs and toasts.
 - Box properties on any widget (`Decoration`): background colour or linear gradient, rounded corners,
   border, opacity, clip, padding, `enabled`, `focusable`.
@@ -71,6 +71,9 @@ set by the method of the same name.
 - Time: `Timer`, `Animated` values with easing, `App::channel` to hand results from other threads (`std`).
 - Models: `VecModel`/`ModelRc` lists that rows follow.
 - Themes: light, dark and paper; `App::follow_palette` switches them from UI code.
+- Optional features, off by default: `image-decode` (`Bitmap::decode` for PNG and JPEG, and
+  `image_url("..")` in `.lipos`), `svg` (the `Svg` widget: icons drawn sharp at any size, tintable),
+  `qr` (the `QrCode` widget). Without them nothing is added to the build.
 
 `lipos::testing` runs a tree without a window: send clicks and keys, compare
 frames.

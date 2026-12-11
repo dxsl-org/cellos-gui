@@ -37,7 +37,9 @@ impl Types {
             return Some(ty);
         }
         if !self.visible.contains(name) {
-            return None;
+            return BUILT_IN
+                .contains(&name)
+                .then(|| Ty::Struct(name.to_string()));
         }
         Some(match self.defs.get(name)? {
             TypeDef::Struct(_) => Ty::Struct(name.to_string()),
@@ -50,6 +52,8 @@ impl Types {
         match (ty, ty_name(ty).and_then(|n| self.defs.get(n))) {
             (Ty::Struct(_), Some(TypeDef::Struct(fields))) => Some(fields),
             (Ty::Struct(n), None) if n == KEY_EVENT => Some(key_event_fields()),
+            (Ty::Struct(n), None) if n == "Date" => Some(date_fields()),
+            (Ty::Struct(n), None) if n == "Time" => Some(time_fields()),
             _ => None,
         }
     }
@@ -261,4 +265,23 @@ fn key_event_fields() -> &'static [(String, Ty)] {
         .map(|(n, t)| (String::from(n), t))
         .collect()
     })
+}
+
+/// Struct types every file can use: `lipos::date::{Date, Time}`.
+pub(crate) const BUILT_IN: &[&str] = &["Date", "Time"];
+
+fn int_fields(names: &[&str]) -> Vec<(String, Ty)> {
+    names.iter().map(|n| (String::from(*n), Ty::Int)).collect()
+}
+
+/// Fields of `lipos::date::Date`.
+fn date_fields() -> &'static [(String, Ty)] {
+    static FIELDS: std::sync::OnceLock<Vec<(String, Ty)>> = std::sync::OnceLock::new();
+    FIELDS.get_or_init(|| int_fields(&["year", "month", "day"]))
+}
+
+/// Fields of `lipos::date::Time`.
+fn time_fields() -> &'static [(String, Ty)] {
+    static FIELDS: std::sync::OnceLock<Vec<(String, Ty)>> = std::sync::OnceLock::new();
+    FIELDS.get_or_init(|| int_fields(&["hour", "minute"]))
 }

@@ -369,8 +369,8 @@ fn at_function_hint(name: Option<&str>) -> String {
             "only linear gradients are in this version: `linear_gradient(angle, c1, c2, ..)`".into()
         }
         Some("image-url" | "image") => {
-            "images come from Rust: `Image { source: my_bitmap_fn; }` with a function \
-             returning `Signal<Option<Bitmap>>`"
+            "a file next to this one is `image_url(\"a.png\")` (feature `image-decode` of \
+             lipos; `Svg` takes `.svg` files), or a Rust function returning a bitmap"
                 .into()
         }
         Some("tr") => "translations are not in this version; write the text".into(),

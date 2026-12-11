@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The data of the widget table (see `widgets.rs` for its shape).
 
-use super::widgets::{Args, Call, Children, HandlerSpec, Kind, PropSpec, Slot, Widget, ALIGN};
+use super::widgets::{
+    Args, Asset, Call, Children, HandlerSpec, Kind, PropSpec, Slot, Widget, ALIGN,
+};
 
 const fn arg(name: &'static str, slot: Slot, default: Option<&'static str>) -> PropSpec {
     PropSpec {
@@ -94,6 +96,17 @@ const JUSTIFY: &[(&str, &str)] = &[
     ("space_around", "SpaceAround"),
     ("space_evenly", "SpaceEvenly"),
 ];
+/// `error_correction: high;`
+const QR_LEVELS: &[(&str, &str)] = &[
+    ("low", "Low"),
+    ("medium", "Medium"),
+    ("quartile", "Quartile"),
+    ("high", "High"),
+];
+
+/// `labels: vietnamese;` — the ready-made `DateLabels`.
+const DATE_LABELS: &[(&str, &str)] = &[("english", "english()"), ("vietnamese", "vietnamese()")];
+
 const ALIGN_CONTENT: &[(&str, &str)] = &[
     ("start", "Start"),
     ("end", "End"),
@@ -405,6 +418,37 @@ pub(crate) const WIDGETS: &[Widget] = &[
         Children::None,
     ),
     widget(
+        "DatePicker",
+        "ui::DatePicker::new",
+        &[
+            arg(
+                "value",
+                Slot::Signal(Kind::Date),
+                Some("Signal::new(Date::default())"),
+            ),
+            method("today", Slot::Fixed(Kind::Date), "today"),
+            method("labels", Slot::Enum("DateLabels", DATE_LABELS), "labels"),
+            method("minimum", Slot::Fixed(Kind::Date), "minimum"),
+            method("maximum", Slot::Fixed(Kind::Date), "maximum"),
+        ],
+        &[on("accepted", "on_accepted", &[Kind::Date], Args::Direct)],
+        Children::None,
+    ),
+    widget(
+        "TimePicker",
+        "ui::TimePicker::new",
+        &[
+            arg(
+                "value",
+                Slot::Signal(Kind::Time),
+                Some("Signal::new(Time::default())"),
+            ),
+            method("twelve_hour", Slot::Flag, "twelve_hour"),
+        ],
+        &[],
+        Children::None,
+    ),
+    widget(
         "TableView",
         "ui::TableView::new",
         &[
@@ -551,9 +595,37 @@ pub(crate) const WIDGETS: &[Widget] = &[
         "Image",
         "ui::Image::new",
         &[
-            arg("source", Slot::RustValue, None),
+            arg("source", Slot::Asset(Asset::Image), None),
             method("width", Slot::Fixed(Kind::Float), "width"),
             method("height", Slot::Fixed(Kind::Float), "height"),
+        ],
+        &[],
+        Children::None,
+    ),
+    widget(
+        "Svg",
+        // Feature-gated: the macro names the `svg` feature when it is off.
+        "::lipos::__lipos_svg!(ui::Svg::new)",
+        &[
+            arg("source", Slot::Asset(Asset::Bytes), None),
+            method("colorize", Slot::Value(Kind::Color), "colorize"),
+            method("width", Slot::Fixed(Kind::Float), "width"),
+            method("height", Slot::Fixed(Kind::Float), "height"),
+        ],
+        &[],
+        Children::None,
+    ),
+    widget(
+        "QrCode",
+        "::lipos::__lipos_qr!(ui::QrCode::new)",
+        &[
+            arg("data", Slot::Value(Kind::Str), None),
+            method("cell_size", Slot::Fixed(Kind::Float), "cell_size"),
+            method(
+                "error_correction",
+                Slot::Enum("ui::QrErrorCorrection", QR_LEVELS),
+                "error_correction",
+            ),
         ],
         &[],
         Children::None,
@@ -622,8 +694,10 @@ mod tests {
         for w in WIDGETS {
             match SPELLED_OTHERWISE.iter().find(|(name, _)| *name == w.name) {
                 Some((_, builder)) => assert_eq!(w.builder, *builder, "{}", w.name),
+                // A feature-gated widget's builder is wrapped in its gate macro.
                 None => assert!(
-                    w.builder.starts_with(&format!("ui::{}::", w.name)),
+                    w.builder.starts_with(&format!("ui::{}::", w.name))
+                        || w.builder.ends_with(&format!("!(ui::{}::new)", w.name)),
                     "{} is built by {}, not its own type",
                     w.name,
                     w.builder
@@ -661,6 +735,8 @@ mod tests {
             include_str!("../../tests/fixtures/menus.lipos"),
             include_str!("../../tests/fixtures/layout.lipos"),
             include_str!("../../tests/fixtures/data.lipos"),
+            include_str!("../../tests/fixtures/pickers.lipos"),
+            include_str!("../../tests/fixtures/media.lipos"),
         ]
         .concat();
         let has = |needle: String| fixture.contains(&needle);

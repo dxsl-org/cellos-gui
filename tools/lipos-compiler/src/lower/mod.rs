@@ -8,6 +8,7 @@
 //! the tree and `IntoNode` handing it to a parent. Generated code names only
 //! `::lipos::__lipos` items and checks `ABI_V1`.
 
+mod assets;
 mod assign;
 mod brush;
 mod calls;
@@ -53,6 +54,7 @@ use types::Types;
 /// What the generated modules import; every generated name comes from here.
 const IMPORTS: &str = "use super::*;\nuse ::lipos::__lipos::{\n    \
     easing, format, math, ui, vec, AlignContent, AlignItems, Animated, Box, Callback, Color, CursorIcon,\n    \
+    Date, DateLabels, Time,\n    \
     FlexItem, FlexWrap, FocusHandle, FontWeight, HorizontalAlignment, IntoNode, Justify, KeyEvent, Length,\n    \
     ModelRc, Node, Paint, PopupHandle, Rc, Signal, String, TextOverflow, TextSpan, TextWrap, ToString,\n    \
     TreeSlot, Vec, VerticalAlignment,\n};\n\
@@ -159,6 +161,8 @@ pub(crate) struct Lower<'a> {
     pub pure_items: Vec<String>,
     pub action_lines: Vec<String>,
     pub diags: Vec<Diagnostic>,
+    /// See [`Imported::assets`].
+    pub assets: Option<(std::path::PathBuf, std::path::PathBuf)>,
 }
 
 impl<'a> Lower<'a> {
@@ -227,6 +231,9 @@ pub(crate) struct Imported {
     pub types: Types,
     /// The imported components.
     pub ifaces: HashMap<String, Iface>,
+    /// The crate root and this file's folder, where `image_url("..")` files
+    /// are found; `None` for source without a file (`lipos!`, `compile`).
+    pub assets: Option<(std::path::PathBuf, std::path::PathBuf)>,
 }
 
 /// What a file offers the files importing it.
@@ -282,6 +289,7 @@ pub(crate) fn generate<'a>(
         pure_items: Vec::new(),
         action_lines: Vec::new(),
         diags: Vec::new(),
+        assets: imported.assets,
     };
     for (span, message) in type_errors {
         lower.error(span, message);

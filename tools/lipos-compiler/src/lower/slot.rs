@@ -19,6 +19,8 @@ impl Kind {
             Kind::Brush => Ty::Brush,
             Kind::KeyEvent => Ty::Struct(String::from(super::types::KEY_EVENT)),
             Kind::Count => Ty::Int,
+            Kind::Date => Ty::Struct(String::from("Date")),
+            Kind::Time => Ty::Struct(String::from("Time")),
             Kind::StrList => Ty::List(Box::new(Ty::Str)),
         }
     }
@@ -128,6 +130,7 @@ impl Lower<'_> {
             Slot::Function => self.rust_item(value, false),
             Slot::RustValue => self.rust_item(value, true),
             Slot::Rows => self.table_rows(value),
+            Slot::Asset(kind) => self.asset(value, kind),
             // The element emits these: they are not one argument.
             Slot::Flag | Slot::Redraw => {
                 unreachable!("flags and redraw are emitted by the element")
@@ -225,7 +228,7 @@ impl Lower<'_> {
 
     /// A Rust item in a `Function`/`RustValue` slot: `name`, `a::b`, or
     /// `rust { .. }`; a value slot calls the function.
-    fn rust_item(&mut self, e: &Expr, call: bool) -> Option<String> {
+    pub(super) fn rust_item(&mut self, e: &Expr, call: bool) -> Option<String> {
         let path = match &e.kind {
             ExprKind::Name(n) if self.prop(n).is_none() && self.local(n).is_none() => n.clone(),
             ExprKind::Path(p) => p.join("::"),
