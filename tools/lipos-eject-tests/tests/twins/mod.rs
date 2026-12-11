@@ -6,6 +6,7 @@
 mod components_twin;
 mod input_twin;
 mod motion_twin;
+mod pointer_twin;
 mod project_twin;
 mod tabs_twin;
 mod todo_twin;
@@ -25,6 +26,12 @@ enum Step {
     Press(KeyCode),
     /// Time passing, in milliseconds.
     Advance(u32),
+    /// The pointer moving to a point.
+    Move(f32, f32),
+    /// A right (secondary) click.
+    RightClick(f32, f32),
+    /// The wheel turned at a point, in lines (positive scrolls up).
+    Wheel(f32, f32, f32),
 }
 
 /// Clicks a grid over the window, row by row, then types into whatever took
@@ -67,6 +74,21 @@ fn assert_twins<S: PartialEq + core::fmt::Debug>(
                 Step::Type(text) => ui.type_text(text),
                 Step::Press(key) => ui.press(key),
                 Step::Advance(ms) => ui.advance(ms),
+                Step::Move(x, y) => ui.send(&[Event::MouseMove {
+                    pos: Point::new(x, y),
+                }]),
+                Step::Wheel(x, y, delta_y) => ui.send(&[Event::Scroll {
+                    pos: Point::new(x, y),
+                    delta_x: 0.0,
+                    delta_y,
+                }]),
+                Step::RightClick(x, y) => {
+                    let (pos, button) = (Point::new(x, y), MouseButton::Right);
+                    ui.send(&[
+                        Event::MousePress { pos, button },
+                        Event::MouseRelease { pos, button },
+                    ]);
+                }
             }
         }
         check(&mut a, &mut b, &format!("after step {i}"));

@@ -174,6 +174,25 @@ impl Lower<'_> {
                 format!("{};", l.code)
             }
             ExprKind::MethodCall(obj, f, args)
+                if matches!(self.named(&obj.text), Some(Named::Popup)) =>
+            {
+                let params: Vec<(String, Ty)> = match f.text.as_str() {
+                    "show" | "close" => Vec::new(),
+                    "show_at" => vec![("x".into(), Ty::Float), ("y".into(), Ty::Float)],
+                    _ => {
+                        let message = self.member_error(obj, &f.text);
+                        self.error(f.span.clone(), message);
+                        return None;
+                    }
+                };
+                let (codes, parts) = self.args(e, f, args, &params, Mode::Handler, false)?;
+                parts.iter().for_each(|p| add_captures(captures, p));
+                if !captures.contains(&obj.text) {
+                    captures.push(obj.text.clone());
+                }
+                format!("{}.{}({});", obj.text, f.text, codes.join(", "))
+            }
+            ExprKind::MethodCall(obj, f, args)
                 if f.text == "focus" && args.is_empty() && self.focus_var(&obj.text).is_some() =>
             {
                 let var = self.focus_var(&obj.text).unwrap_or_default();

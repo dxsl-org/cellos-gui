@@ -48,6 +48,15 @@ const WIDTH: PropSpec = method("width", Slot::Length, "width");
 const HEIGHT: PropSpec = method("height", Slot::Length, "height");
 const COLOR: PropSpec = method("color", Slot::Fixed(Kind::Color), "color");
 const LINK: HandlerSpec = on("link", "on_link", &[Kind::Str], Args::Direct);
+const CURSORS: &[(&str, &str)] = &[
+    ("default", "Default"),
+    ("pointer", "Pointer"),
+    ("text", "Text"),
+    ("resize_horizontal", "ResizeHorizontal"),
+    ("resize_vertical", "ResizeVertical"),
+    ("move", "Move"),
+    ("not_allowed", "NotAllowed"),
+];
 
 const STACK: &[PropSpec] = &[
     PADDING,
@@ -306,7 +315,14 @@ pub(crate) const WIDGETS: &[Widget] = &[
     widget(
         "TouchArea",
         "ui::TouchArea::new",
-        &[],
+        &[
+            method("has_hover", Slot::Out(Kind::Bool), "has_hover"),
+            method(
+                "mouse_cursor",
+                Slot::Enum("CursorIcon", CURSORS),
+                "mouse_cursor",
+            ),
+        ],
         &[
             on("tapped", "on_tapped", &[], Args::Direct),
             on(
@@ -314,6 +330,19 @@ pub(crate) const WIDGETS: &[Widget] = &[
                 "on_dragged",
                 &[Kind::Float, Kind::Float],
                 Args::Point,
+            ),
+            on(
+                "secondary_tapped",
+                "on_secondary_tapped",
+                &[Kind::Float, Kind::Float],
+                Args::Point,
+            ),
+            on("double_tapped", "on_double_tapped", &[], Args::Direct),
+            on(
+                "scrolled",
+                "on_scrolled",
+                &[Kind::Float, Kind::Float],
+                Args::Direct,
             ),
         ],
         Children::One,
@@ -455,6 +484,7 @@ mod tests {
             include_str!("../../tests/fixtures/input.lipos"),
             include_str!("../../tests/fixtures/motion.lipos"),
             include_str!("../../tests/fixtures/tabs.lipos"),
+            include_str!("../../tests/fixtures/pointer.lipos"),
         ]
         .concat();
         let has = |needle: String| fixture.contains(&needle);

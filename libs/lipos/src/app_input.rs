@@ -63,6 +63,23 @@ impl App {
         }
     }
 
+    /// After a pointer move is routed: show the cursor the widget under the
+    /// pointer asked for (`EventCx::set_cursor`), the arrow if none did.
+    pub(super) fn after_move(&mut self, ev: &Event) {
+        if !matches!(ev, Event::MouseMove { .. }) {
+            return;
+        }
+        let cursor = self
+            .dirty_region
+            .borrow_mut()
+            .take_cursor()
+            .unwrap_or_default();
+        if cursor != self.cursor {
+            self.cursor = cursor;
+            self.platform.set_cursor(cursor);
+        }
+    }
+
     /// Tell the platform where text is typed when that changed.
     pub(super) fn report_text_input(&mut self) {
         let area = self.focused_text_area();

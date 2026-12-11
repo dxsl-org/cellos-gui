@@ -112,7 +112,7 @@ impl Lower<'_> {
 
     /// The handles in scope that `code` names: what a closure built here
     /// must capture by clone.
-    fn held_words(&self, code: &str) -> Vec<String> {
+    pub(super) fn held_words(&self, code: &str) -> Vec<String> {
         let mut out: Vec<String> = Vec::new();
         let code = without_strings(code);
         for word in code.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')) {
@@ -122,7 +122,7 @@ impl Lower<'_> {
                     self.props.iter().any(|p| p.var == word)
                         || self.callback(word).is_some()
                         || self.focus_vars.iter().any(|(_, v)| v == word)
-                        || matches!(self.named(word), Some(Named::Component(_)))
+                        || matches!(self.named(word), Some(Named::Component(_) | Named::Popup))
                 }
             };
             if held && !out.iter().any(|c| c == word) {

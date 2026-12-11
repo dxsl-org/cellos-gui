@@ -5,10 +5,10 @@
 mod __lipos_Motion {
     use super::*;
     use ::lipos::__lipos::{
-        easing, format, math, ui, vec, AlignContent, AlignItems, Animated, Box, Callback, Color, FlexItem,
-        FlexWrap, FocusHandle, FontWeight, HorizontalAlignment, IntoNode, Justify, KeyEvent, Length, ModelRc,
-        Node, Paint, Rc, Signal, String, TextOverflow, TextSpan, TextWrap, ToString, TreeSlot, Vec,
-        VerticalAlignment,
+        easing, format, math, ui, vec, AlignContent, AlignItems, Animated, Box, Callback, Color, CursorIcon,
+        FlexItem, FlexWrap, FocusHandle, FontWeight, HorizontalAlignment, IntoNode, Justify, KeyEvent, Length,
+        ModelRc, Node, Paint, PopupHandle, Rc, Signal, String, TextOverflow, TextSpan, TextWrap, ToString,
+        TreeSlot, Vec, VerticalAlignment,
     };
     const _: () = ::lipos::__lipos::ABI_V1;
 

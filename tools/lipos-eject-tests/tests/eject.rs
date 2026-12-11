@@ -57,6 +57,10 @@ mod tabs {
     include!("../../lipos-compiler/tests/snapshots/tabs.rs");
 }
 
+mod pointer {
+    include!("../../lipos-compiler/tests/snapshots/pointer.rs");
+}
+
 mod widgets {
     use lipos::prelude::widget::*;
 

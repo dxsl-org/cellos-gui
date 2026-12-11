@@ -148,11 +148,23 @@ impl Lower<'_> {
     }
 
     fn element(&mut self, el: &Element, in_flex: bool) -> Item {
+        if super::scope::is_popup(el) {
+            self.error(
+                el.name.span.clone(),
+                "a PopupWindow goes inside the element it opens next to",
+            );
+            return Item {
+                code: String::new(),
+                flex: Vec::new(),
+            };
+        }
         let el = &*self.with_states(el);
+        let (el, popups) = self.split_popups(el);
         let name = el.name.text.as_str();
-        let anims = self.animations(el, widgets::find(name));
-        let mut item = self.element_body(el, in_flex);
+        let anims = self.animations(&el, widgets::find(name));
+        let mut item = self.element_body(&el, in_flex);
         item.code = self.animated(anims, item.code);
+        item.code = self.with_popups(&popups, item.code);
         item
     }
 

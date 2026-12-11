@@ -99,7 +99,8 @@ impl Modifiers {
 #[non_exhaustive]
 pub enum Event {
     // BottomUp — dispatched by hit-testing, bubbles from leaf to root
-    /// Pointer moved.
+    /// Pointer moved. Adapters report a pointer leaving the window as a move
+    /// to `(-1, -1)`, outside every widget, so hover ends.
     MouseMove {
         /// New pointer position, screen-space pixels.
         pos: Point,
@@ -287,6 +288,25 @@ impl<'a> EventCx<'a> {
     /// passes to the tree below, and a press outside it closes it.
     pub fn push_popup(&self, widget: impl IntoNode) {
         self.push(OverlayEntry::popup(widget.into_node()));
+    }
+
+    /// [`push_popup`](Self::push_popup), with `widget` at its own size where
+    /// `placement` puts it next to `anchor` (flipping and kept in the window).
+    pub fn push_popup_at(
+        &self,
+        anchor: Rect,
+        placement: crate::popup::Placement,
+        widget: impl IntoNode,
+    ) {
+        let placed = crate::popup::Placed::new(widget, anchor, placement);
+        self.push(OverlayEntry::popup(alloc::boxed::Box::new(placed)));
+    }
+
+    /// Show `cursor` while the pointer is over this widget: call it while
+    /// handling a `MouseMove` inside the widget. The arrow returns when no
+    /// widget asks.
+    pub fn set_cursor(&self, cursor: crate::platform::CursorIcon) {
+        self.region.borrow_mut().set_cursor(cursor);
     }
 
     /// Close the topmost overlay after this event pass.

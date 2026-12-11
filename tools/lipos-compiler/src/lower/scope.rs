@@ -18,7 +18,8 @@ use super::widgets::{self, Slot};
 use super::{names, Conv, Lower, Named, Prop};
 use crate::syntax::ast::{Element, Node};
 
-/// Every element name declared inside a `for` body or `if` branch.
+/// Every element name declared inside a `for` body, an `if` branch or a
+/// `PopupWindow`.
 pub(crate) fn hidden_names(body: &[Node]) -> Vec<String> {
     fn walk(nodes: &[Node], nested: bool, out: &mut Vec<String>) {
         for node in nodes {
@@ -27,7 +28,7 @@ pub(crate) fn hidden_names(body: &[Node]) -> Vec<String> {
                     if let (Some(id), true) = (&el.id, nested) {
                         out.push(id.text.clone());
                     }
-                    walk(&el.children, nested, out);
+                    walk(&el.children, nested || is_popup(el), out);
                 }
                 Node::For(f) => walk(&f.body, true, out),
                 Node::If(i) => {
@@ -46,7 +47,7 @@ pub(crate) fn hidden_names(body: &[Node]) -> Vec<String> {
 }
 
 /// The named elements of one scope: in its nodes and their children, not in
-/// nested `for` bodies or `if` branches.
+/// nested `for` bodies, `if` branches or `PopupWindow` contents.
 fn named_elements(nodes: &[Node]) -> Vec<&Element> {
     fn walk<'n>(nodes: &'n [Node], out: &mut Vec<&'n Element>) {
         for node in nodes {
@@ -54,13 +55,21 @@ fn named_elements(nodes: &[Node]) -> Vec<&Element> {
                 if el.id.is_some() {
                     out.push(el);
                 }
-                walk(&el.children, out);
+                if !is_popup(el) {
+                    walk(&el.children, out);
+                }
             }
         }
     }
     let mut out = Vec::new();
     walk(nodes, &mut out);
     out
+}
+
+/// A `PopupWindow`: its content is built each time it opens, in a scope of
+/// its own.
+pub(crate) fn is_popup(el: &Element) -> bool {
+    el.name.text == "PopupWindow"
 }
 
 impl Lower<'_> {
@@ -110,6 +119,12 @@ impl Lower<'_> {
                     id.span.clone(),
                     format!("`{}` is already a name here", id.text),
                 );
+                continue;
+            }
+            if is_popup(el) {
+                // The name is the handle: `menu.show()`.
+                lines.push(format!("let {} = PopupHandle::new();", id.text));
+                self.named.push((id.text.clone(), Named::Popup));
                 continue;
             }
             if let Some(widget) = widgets::find(&el.name.text) {

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! What an app asks of the system it runs on: the clipboard and the input
-//! method's window. An adapter (`lipos-winit`) installs its own with
-//! [`App::set_platform`](crate::App::set_platform); without one an app keeps
-//! an in-app clipboard ([`LocalPlatform`]).
+//! What an app asks of the system it runs on: the clipboard, the input
+//! method's window and the mouse cursor's shape. An adapter (`lipos-winit`)
+//! installs its own with [`App::set_platform`](crate::App::set_platform);
+//! without one an app keeps an in-app clipboard ([`LocalPlatform`]).
 
 extern crate alloc;
 use alloc::string::String;
@@ -23,6 +23,32 @@ pub trait Platform {
     /// so the input method's window can sit next to it; `None` when no text
     /// field has the focus (input methods may switch off).
     fn set_text_input(&self, area: Option<Rect>);
+
+    /// Show `cursor` as the mouse cursor. The default does nothing: a system
+    /// without a mouse cursor ignores it.
+    fn set_cursor(&self, _cursor: CursorIcon) {}
+}
+
+/// The shape of the mouse cursor over a widget
+/// ([`EventCx::set_cursor`](crate::node::EventCx::set_cursor)).
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum CursorIcon {
+    /// The system's arrow.
+    #[default]
+    Default,
+    /// A hand: something to click.
+    Pointer,
+    /// An I-beam: text to select or type in.
+    Text,
+    /// Left-right arrows: an edge that resizes horizontally.
+    ResizeHorizontal,
+    /// Up-down arrows: an edge that resizes vertically.
+    ResizeVertical,
+    /// Four arrows: something to move.
+    Move,
+    /// A barred circle: an action that is not allowed here.
+    NotAllowed,
 }
 
 /// A clipboard inside the app and no input method: the default.

@@ -28,7 +28,7 @@ impl Kind {
 /// is what a named element exposes as a member (`input.text`).
 pub(crate) fn exposed(slot: Slot) -> Option<(Ty, Conv)> {
     match slot {
-        Slot::Bound(kind) | Slot::Signal(kind) => Some((kind.ty(), Conv::Plain)),
+        Slot::Bound(kind) | Slot::Signal(kind) | Slot::Out(kind) => Some((kind.ty(), Conv::Plain)),
         Slot::Index => Some((Ty::Int, Conv::Index)),
         _ => None,
     }
@@ -53,7 +53,7 @@ impl Lower<'_> {
             );
             return None;
         }
-        if binding.two_way && !matches!(slot, Slot::Bound(_) | Slot::Signal(_)) {
+        if binding.two_way && !matches!(slot, Slot::Bound(_) | Slot::Signal(_) | Slot::Out(_)) {
             self.error(
                 binding.name.span.clone(),
                 format!(
@@ -72,8 +72,19 @@ impl Lower<'_> {
                 self.shared(value, kind).map(|p| format!("&{p}"))
             }
             Slot::Bound(kind) => self.reactive(value, kind, true),
-            Slot::Signal(kind) if binding.two_way => {
+            Slot::Signal(kind) | Slot::Out(kind) if binding.two_way => {
                 self.shared(value, kind).map(|p| format!("{p}.clone()"))
+            }
+            Slot::Out(_) => {
+                self.error(
+                    binding.name.span.clone(),
+                    format!(
+                        "the widget sets `{0}`: share a property with it (`{0} @= p;`), or name the \
+                         element and read `name.{0}`",
+                        binding.name.text
+                    ),
+                );
+                None
             }
             Slot::Signal(kind) => {
                 if let Some(p) = self.prop_name(value) {

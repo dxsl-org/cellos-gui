@@ -32,6 +32,9 @@ pub(crate) enum Slot {
     Bound(Kind),
     /// A `Signal<T>` the widget writes into: `@=` a property, or a constant.
     Signal(Kind),
+    /// A `Signal<T>` only the widget writes (`has_hover`): `@=` a property, or
+    /// read through the element's name.
+    Out(Kind),
     /// An int held as `Signal<Option<usize>>` the widget writes into (`-1` is
     /// none): a constant, or a member of the named element.
     Index,

@@ -193,14 +193,14 @@ impl Node for DropdownPopup {
         let item_h = self.item_height;
         let w = self.anchor.w;
         let h = (self.items.len() as f32 * item_h).min(Self::MAX_H);
-        let x = self.anchor.x;
-        // Prefer below; fall back to above when not enough room.
-        let y = if self.anchor.y + self.anchor.h + h <= constraints.max.h {
-            self.anchor.y + self.anchor.h
-        } else {
-            (self.anchor.y - h).max(0.0)
-        };
-        self.bounds.set(Rect { x, y, w, h });
+        let size = Size::new(w, h);
+        let at = crate::popup::place(
+            self.anchor,
+            size,
+            constraints.max,
+            crate::popup::Placement::Below,
+        );
+        self.bounds.set(Rect::from_origin_size(at, size));
         Size::new(w, h)
     }
 

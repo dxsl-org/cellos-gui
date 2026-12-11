@@ -49,6 +49,10 @@ pub struct DirtyRect {
     layout_dirty: bool,
     layout_in_place: bool,
     focus_request: bool,
+    /// The cursor a widget under the pointer asked for during this move.
+    cursor: Option<crate::platform::CursorIcon>,
+    /// Popups opened or closed from code ([`PopupHandle`](crate::popup::PopupHandle)).
+    overlay_actions: Vec<crate::overlay::OverlayAction>,
     measures: Vec<Rc<dyn Measure>>,
     clocks: Vec<alloc::rc::Weak<dyn Clock>>,
 }
@@ -61,6 +65,8 @@ impl DirtyRect {
             layout_dirty: false,
             layout_in_place: false,
             focus_request: false,
+            cursor: None,
+            overlay_actions: Vec::new(),
             measures: Vec::new(),
             clocks: Vec::new(),
         }
@@ -92,6 +98,24 @@ impl DirtyRect {
 
     pub(crate) fn take_focus_request(&mut self) -> bool {
         core::mem::replace(&mut self.focus_request, false)
+    }
+
+    /// A widget under the pointer wants `cursor` (the last asker wins).
+    pub(crate) fn set_cursor(&mut self, cursor: crate::platform::CursorIcon) {
+        self.cursor = Some(cursor);
+    }
+
+    pub(crate) fn take_cursor(&mut self) -> Option<crate::platform::CursorIcon> {
+        self.cursor.take()
+    }
+
+    /// Queue an overlay change made outside an event pass.
+    pub(crate) fn push_overlay(&mut self, action: crate::overlay::OverlayAction) {
+        self.overlay_actions.push(action);
+    }
+
+    pub(crate) fn take_overlay_actions(&mut self) -> Vec<crate::overlay::OverlayAction> {
+        core::mem::take(&mut self.overlay_actions)
     }
 
     /// Union `rect` into the accumulated damage region.

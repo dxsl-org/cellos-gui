@@ -62,7 +62,9 @@ set by the method of the same name.
   charts, dialogs and toasts.
 - Box properties on any widget (`Decoration`): background colour or linear gradient, rounded corners,
   border, opacity, clip, padding, `enabled`, `focusable`.
-- Input: `TouchArea`, `KeyArea`, `FocusHandle`.
+- Input: `TouchArea` (taps, drags, right and double clicks, wheel, hover, cursor shape), `KeyArea`,
+  `FocusHandle`.
+- Popups: `PopupAnchor` + `PopupHandle` (open next to a widget or at a point), `Dialog`, `Toast`.
 - Time: `Timer`, `Animated` values with easing, `App::channel` to hand results from other threads (`std`).
 - Models: `VecModel`/`ModelRc` lists that rows follow.
 - Themes: light, dark and paper; `App::follow_palette` switches them from UI code.

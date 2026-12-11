@@ -40,6 +40,7 @@ pub mod navigation;
 pub mod node;
 mod overlay;
 pub mod platform;
+pub mod popup;
 pub mod prelude;
 mod render_ctx;
 mod renderer;
@@ -106,6 +107,8 @@ pub mod __lipos {
     pub use crate::layout::Length;
     pub use crate::math;
     pub use crate::model::ModelRc;
+    pub use crate::platform::CursorIcon;
+    pub use crate::popup::PopupHandle;
     pub use crate::render::{Color, Paint};
     pub use crate::text::{
         FontWeight, HorizontalAlignment, TextOverflow, TextWrap, VerticalAlignment,

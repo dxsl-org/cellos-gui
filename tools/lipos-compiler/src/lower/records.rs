@@ -212,6 +212,10 @@ impl Lower<'_> {
             Some(Named::Component(c)) => {
                 format!("`{member}` is not a `pub property` of component `{c}`")
             }
+            Some(Named::Popup) => format!(
+                "a PopupWindow has no members; call `{o}.show()`, `{o}.show_at(x, y)` or \
+                 `{o}.close()`"
+            ),
             None if self.hidden.iter().any(|h| h == o) => format!(
                 "`{o}` is declared inside a `for` body or an `if` branch and is only visible there"
             ),

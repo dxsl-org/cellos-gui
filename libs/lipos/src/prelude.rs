@@ -10,6 +10,8 @@ pub use crate::event::{Event, KeyCode, Modifiers, MouseButton};
 pub use crate::layout::Length;
 pub use crate::model::{Model, ModelEvent, ModelNotify, ModelRc, VecModel};
 pub use crate::node::IntoNode;
+pub use crate::platform::CursorIcon;
+pub use crate::popup::{Placement, PopupHandle};
 pub use crate::render::{Bitmap, Color, Paint};
 pub use crate::signal::{Computed, Signal};
 pub use crate::text::{

@@ -137,6 +137,8 @@ pub struct App {
     text_input: Option<crate::layout::Rect>,
     /// The last left press, for double clicks.
     clicks: app_input::Clicks,
+    /// The mouse cursor last shown.
+    cursor: crate::platform::CursorIcon,
     /// Receivers of values from other threads, and what wakes the adapter.
     #[cfg(feature = "std")]
     inboxes: Vec<crate::channel::Inbox>,
@@ -181,6 +183,7 @@ impl App {
             platform: Rc::new(crate::platform::LocalPlatform::default()),
             text_input: None,
             clicks: app_input::Clicks::default(),
+            cursor: crate::platform::CursorIcon::Default,
             #[cfg(feature = "std")]
             inboxes: Vec::new(),
             #[cfg(feature = "std")]
@@ -425,6 +428,7 @@ impl App {
             // Route event: topmost overlay wins, then falls through if non-blocking.
             self.dispatch(ev);
             self.after_press(ev);
+            self.after_move(ev);
         }
 
         // ── Software key-repeat injection ─────────────────────────────────────
@@ -608,7 +612,9 @@ impl App {
     fn drain_action_queue(&mut self) {
         // Collect into a local vec to release the borrow on action_queue before
         // mutating `self.overlays` / `self.toast_entries`.
-        let actions: Vec<OverlayAction> = self.action_queue.borrow_mut().drain(..).collect();
+        let mut actions: Vec<OverlayAction> = self.action_queue.borrow_mut().drain(..).collect();
+        // Popups opened or closed through their handles, in or out of events.
+        actions.extend(self.dirty_region.borrow_mut().take_overlay_actions());
         for action in actions {
             match action {
                 OverlayAction::Push(entry) => {
@@ -618,6 +624,12 @@ impl App {
                 OverlayAction::Pop => {
                     self.overlays.pop();
                     self.layout_dirty = true;
+                }
+                OverlayAction::Close(id) => {
+                    let before = self.overlays.len();
+                    self.overlays
+                        .retain(|o| o.owner.as_ref().is_none_or(|owner| owner.id() != id));
+                    self.layout_dirty |= self.overlays.len() != before;
                 }
                 OverlayAction::ShowToast(config) => {
                     let widget = crate::widgets::toast::Toast::new(&config);

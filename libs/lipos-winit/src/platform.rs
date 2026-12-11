@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The system clipboard and input method for a Lipos app in a winit window.
+//! The system clipboard, input method and mouse cursor for a Lipos app in a
+//! winit window.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use lipos::layout::Rect;
+use lipos::platform::CursorIcon;
 use lipos::Platform;
 use winit::dpi::{PhysicalPosition, PhysicalSize};
-use winit::window::Window;
+use winit::window::{CursorIcon as Shape, Window};
 
 /// Clipboard through `arboard` (an in-app one when the system has none),
 /// the input method through the window.
@@ -57,5 +59,21 @@ impl Platform for WinitPlatform {
             }
             None => self.window.set_ime_allowed(false),
         }
+    }
+
+    fn set_cursor(&self, cursor: CursorIcon) {
+        self.window.set_cursor(shape(cursor));
+    }
+}
+
+fn shape(cursor: CursorIcon) -> Shape {
+    match cursor {
+        CursorIcon::Pointer => Shape::Pointer,
+        CursorIcon::Text => Shape::Text,
+        CursorIcon::ResizeHorizontal => Shape::EwResize,
+        CursorIcon::ResizeVertical => Shape::NsResize,
+        CursorIcon::Move => Shape::Move,
+        CursorIcon::NotAllowed => Shape::NotAllowed,
+        _ => Shape::Default,
     }
 }

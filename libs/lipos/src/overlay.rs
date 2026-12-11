@@ -21,6 +21,9 @@ pub(crate) struct OverlayEntry {
     pub(crate) blocking: bool,
     /// A press outside `widget.bounds()` closes it.
     pub(crate) dismiss_outside: bool,
+    /// The [`PopupHandle`](crate::popup::PopupHandle) that opened it, told
+    /// when the entry goes, whatever removes it.
+    pub(crate) owner: Option<crate::popup::Owner>,
 }
 
 impl OverlayEntry {
@@ -29,6 +32,7 @@ impl OverlayEntry {
             widget,
             blocking: true,
             dismiss_outside: false,
+            owner: None,
         }
     }
 
@@ -37,6 +41,7 @@ impl OverlayEntry {
             widget,
             blocking: false,
             dismiss_outside: true,
+            owner: None,
         }
     }
 }
@@ -45,6 +50,8 @@ impl OverlayEntry {
 pub(crate) enum OverlayAction {
     Push(OverlayEntry),
     Pop,
+    /// Close the overlay a popup handle opened (by [`Owner::id`](crate::popup::Owner::id)).
+    Close(usize),
     ShowToast(ToastConfig),
 }
 

@@ -1,0 +1,37 @@
+// Pointer input and popups: a TouchArea that reports hover, right clicks and
+// double clicks, a context menu opened at the pointer, and a popup opened
+// below a button.
+component Pointer {
+    pub property <bool> hot;
+    pub property <int> picks;
+    pub property <int> doubles;
+    pub property <string> last: "none";
+    pub property <float> wheel;
+
+    Column {
+        padding: 8px;
+        gap: 4px;
+        TouchArea {
+            has_hover @= hot;
+            mouse_cursor: pointer;
+            secondary_tapped(x, y) => { menu.show_at(x, y); }
+            double_tapped => { doubles += 1; }
+            scrolled(dx, dy) => { wheel += dy; }
+            Text { text: hot ? "Over me" : "Point here"; width: 120px; height: 30px; }
+            PopupWindow as menu {
+                Column {
+                    background: #303030;
+                    Button { text: "Copy"; clicked => { last = "copy"; picks += 1; menu.close(); } }
+                    Button { text: "Paste"; clicked => { last = "paste"; picks += 1; menu.close(); } }
+                }
+            }
+        }
+        Button {
+            text: "More";
+            clicked => { more.show(); }
+            PopupWindow as more {
+                Text { text: "Picked \{picks}: \{last}"; background: #303030; }
+            }
+        }
+    }
+}

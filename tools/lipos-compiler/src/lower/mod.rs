@@ -26,6 +26,7 @@ mod lists;
 mod methods;
 mod motion;
 mod names;
+mod popups;
 mod records;
 mod repeat;
 mod scope;
@@ -48,10 +49,10 @@ use types::Types;
 
 /// What the generated modules import; every generated name comes from here.
 const IMPORTS: &str = "use super::*;\nuse ::lipos::__lipos::{\n    \
-    easing, format, math, ui, vec, AlignContent, AlignItems, Animated, Box, Callback, Color, FlexItem,\n    \
-    FlexWrap, FocusHandle, FontWeight, HorizontalAlignment, IntoNode, Justify, KeyEvent, Length, ModelRc,\n    \
-    Node, Paint, Rc, Signal, String, TextOverflow, TextSpan, TextWrap, ToString, TreeSlot, Vec,\n    \
-    VerticalAlignment,\n};\n\
+    easing, format, math, ui, vec, AlignContent, AlignItems, Animated, Box, Callback, Color, CursorIcon,\n    \
+    FlexItem, FlexWrap, FocusHandle, FontWeight, HorizontalAlignment, IntoNode, Justify, KeyEvent, Length,\n    \
+    ModelRc, Node, Paint, PopupHandle, Rc, Signal, String, TextOverflow, TextSpan, TextWrap, ToString,\n    \
+    TreeSlot, Vec, VerticalAlignment,\n};\n\
     const _: () = ::lipos::__lipos::ABI_V1;\n";
 
 /// Lint allowances for generated code: it is complete, not tidy.
@@ -105,6 +106,8 @@ pub(crate) enum Named {
     Widget(&'static widgets::Widget),
     /// Another component of the file, by name.
     Component(String),
+    /// A `PopupWindow`: its name is its `PopupHandle`.
+    Popup,
 }
 
 /// A function of the component being lowered.

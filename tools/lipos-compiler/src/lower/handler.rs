@@ -184,7 +184,7 @@ impl Lower<'_> {
                 && (self.props.iter().any(|p| p.var == word)
                     || self.callback(word).is_some()
                     || self.func(word).is_some()
-                    || matches!(self.named(word), Some(Named::Component(_))));
+                    || matches!(self.named(word), Some(Named::Component(_) | Named::Popup)));
             if (is_loop || held) && !captures.iter().any(|c| c == word) {
                 captures.push(word.to_string());
             }

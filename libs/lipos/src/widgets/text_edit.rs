@@ -291,6 +291,11 @@ impl Node for TextEdit {
     }
 
     fn event(&mut self, event: &crate::event::Event, cx: &crate::event::EventCx<'_>) -> bool {
+        if let crate::event::Event::MouseMove { pos } = event {
+            if self.bounds.get().contains(*pos) {
+                cx.set_cursor(crate::platform::CursorIcon::Text);
+            }
+        }
         self.handle(event, cx)
     }
 

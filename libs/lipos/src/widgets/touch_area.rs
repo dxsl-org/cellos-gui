@@ -2,7 +2,8 @@
 //! TouchArea — transparent hit-zone for raw gesture capture.
 //!
 //! Wraps a child widget and intercepts pointer/touch events before they
-//! reach the child. Fires `on_tapped` on short press-release, `on_dragged` on moves.
+//! reach the child: taps, drags, secondary (right) clicks, double clicks and
+//! the wheel, plus whether the pointer is over it.
 
 extern crate alloc;
 use alloc::boxed::Box;
@@ -11,32 +12,44 @@ use core::cell::Cell;
 use crate::event::{Event, EventCx, MouseButton};
 use crate::layout::{Constraints, Point, Rect, Size};
 use crate::node::Node;
+use crate::platform::CursorIcon;
 use crate::render_ctx::RenderCtx;
+use crate::signal::Signal;
 
 /// Pixel distance below which a press-release sequence counts as a tap.
 const TAP_THRESHOLD: f32 = 8.0;
 
 /// Transparent gesture layer wrapping a child widget.
 ///
-/// All pointer and touch events within bounds are captured; the child only
-/// receives events that TouchArea does not consume.
+/// Presses it has a handler for are captured; anything else reaches the
+/// child. Points it reports are relative to its top-left corner.
 pub struct TouchArea {
     child: Box<dyn Node>,
     on_tap: Option<Box<dyn Fn()>>,
     on_drag: Option<Box<dyn Fn(Point)>>, // delta from press point
+    on_secondary: Option<Box<dyn Fn(Point)>>,
+    on_double: Option<Box<dyn Fn()>>,
+    on_scroll: Option<Box<dyn Fn(f32, f32)>>,
+    hovered: Option<Signal<bool>>,
+    cursor: Option<CursorIcon>,
     press_pos: Cell<Option<Point>>,
-    last_pos: Cell<Point>,
+    secondary_pos: Cell<Option<Point>>,
 }
 
 impl TouchArea {
-    /// A gesture layer around `child` with no tap or drag handler.
+    /// A gesture layer around `child` with no handlers.
     pub fn new(child: impl crate::node::IntoNode) -> Self {
         Self {
             child: child.into_node(),
             on_tap: None,
             on_drag: None,
+            on_secondary: None,
+            on_double: None,
+            on_scroll: None,
+            hovered: None,
+            cursor: None,
             press_pos: Cell::new(None),
-            last_pos: Cell::new(Point::new(0.0, 0.0)),
+            secondary_pos: Cell::new(None),
         }
     }
 
@@ -52,6 +65,94 @@ impl TouchArea {
         self.on_drag = Some(Box::new(f));
         self
     }
+
+    /// Fire `f(at)` on a secondary (right) click: press and release inside,
+    /// close together. `at` is the release point, relative to the area.
+    pub fn on_secondary_tapped(mut self, f: impl Fn(Point) + 'static) -> Self {
+        self.on_secondary = Some(Box::new(f));
+        self
+    }
+
+    /// Fire `f` on a double click inside the area (the first click is still
+    /// a tap).
+    pub fn on_double_tapped(mut self, f: impl Fn() + 'static) -> Self {
+        self.on_double = Some(Box::new(f));
+        self
+    }
+
+    /// Fire `f(dx, dy)` for wheel or touchpad scrolling over the area, in
+    /// lines (positive `dy` scrolls up); the child then sees no wheel.
+    pub fn on_scrolled(mut self, f: impl Fn(f32, f32) + 'static) -> Self {
+        self.on_scroll = Some(Box::new(f));
+        self
+    }
+
+    /// Keep `hovered` true while the mouse pointer is over the area.
+    pub fn has_hover(mut self, hovered: Signal<bool>) -> Self {
+        self.hovered = Some(hovered);
+        self
+    }
+
+    /// Show `cursor` while the mouse pointer is over the area.
+    pub fn mouse_cursor(mut self, cursor: CursorIcon) -> Self {
+        self.cursor = Some(cursor);
+        self
+    }
+
+    fn local(&self, pos: Point) -> Point {
+        let b = self.child.bounds();
+        Point::new(pos.x - b.x, pos.y - b.y)
+    }
+
+    fn begin(&self, pos: Point) -> bool {
+        let inside = self.child.bounds().contains(pos);
+        if inside && (self.on_tap.is_some() || self.on_drag.is_some()) {
+            self.press_pos.set(Some(pos));
+            return true;
+        }
+        false
+    }
+
+    /// A drag in progress takes the move; `false` when there is none.
+    fn drag(&self, pos: Point) -> bool {
+        let Some(start) = self.press_pos.get() else {
+            return false;
+        };
+        if let Some(cb) = &self.on_drag {
+            cb(Point::new(pos.x - start.x, pos.y - start.y));
+        }
+        true
+    }
+
+    fn end(&self, pos: Point) -> bool {
+        let Some(start) = self.press_pos.take() else {
+            return false;
+        };
+        if close(start, pos) {
+            if let Some(cb) = &self.on_tap {
+                cb();
+            }
+        }
+        true
+    }
+
+    fn hover(&self, pos: Point, cx: &EventCx<'_>) {
+        let inside = self.child.bounds().contains(pos);
+        if let Some(h) = &self.hovered {
+            if *h.get() != inside {
+                h.set(inside);
+            }
+        }
+        if let (true, Some(cursor)) = (inside, self.cursor) {
+            cx.set_cursor(cursor);
+        }
+    }
+}
+
+/// Squared distance — `f32::sqrt` is not available in `no_std`.
+fn close(a: Point, b: Point) -> bool {
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    dx * dx + dy * dy < TAP_THRESHOLD * TAP_THRESHOLD
 }
 
 impl Node for TouchArea {
@@ -73,65 +174,62 @@ impl Node for TouchArea {
 
     fn event(&mut self, event: &Event, cx: &EventCx<'_>) -> bool {
         let bounds = self.child.bounds();
-
-        let handle_begin = |pos: Point| -> bool {
-            if bounds.contains(pos) {
-                self.press_pos.set(Some(pos));
-                self.last_pos.set(pos);
-                true
-            } else {
-                false
-            }
-        };
-
-        let handle_move = |pos: Point| -> bool {
-            if self.press_pos.get().is_some() {
-                self.last_pos.set(pos);
-                if let Some(start) = self.press_pos.get() {
-                    let delta = Point::new(pos.x - start.x, pos.y - start.y);
-                    if let Some(cb) = &self.on_drag {
-                        cb(delta);
-                    }
-                }
-                true
-            } else {
-                false
-            }
-        };
-
-        let handle_end = |pos: Point| -> bool {
-            if let Some(start) = self.press_pos.get() {
-                self.press_pos.set(None);
-                let dx = pos.x - start.x;
-                let dy = pos.y - start.y;
-                // Squared distance — avoids f32::sqrt() unavailable in no_std
-                if dx * dx + dy * dy < TAP_THRESHOLD * TAP_THRESHOLD {
-                    if let Some(cb) = &self.on_tap {
-                        cb();
-                    }
-                }
-                true
-            } else {
-                false
-            }
-        };
-
-        match event {
+        let handled = match event {
             Event::MousePress {
                 pos,
                 button: MouseButton::Left,
-            } => handle_begin(*pos),
-            Event::MouseMove { pos } => handle_move(*pos),
+            }
+            | Event::TouchBegin { pos, finger_id: 0 } => self.begin(*pos),
+            Event::MouseMove { pos } => {
+                self.hover(*pos, cx);
+                self.drag(*pos)
+            }
+            Event::TouchMove { pos, finger_id: 0 } => self.drag(*pos),
             Event::MouseRelease {
                 pos,
                 button: MouseButton::Left,
-            } => handle_end(*pos),
-            Event::TouchBegin { pos, finger_id: 0 } => handle_begin(*pos),
-            Event::TouchMove { pos, finger_id: 0 } => handle_move(*pos),
-            Event::TouchEnd { pos, finger_id: 0 } => handle_end(*pos),
-            // Pass remaining events to child
-            other => self.child.event(other, cx),
-        }
+            }
+            | Event::TouchEnd { pos, finger_id: 0 } => self.end(*pos),
+            Event::MousePress {
+                pos,
+                button: MouseButton::Right,
+            } if self.on_secondary.is_some() && bounds.contains(*pos) => {
+                self.secondary_pos.set(Some(*pos));
+                true
+            }
+            Event::MouseRelease {
+                pos,
+                button: MouseButton::Right,
+            } => match (self.secondary_pos.take(), &self.on_secondary) {
+                (Some(start), Some(cb)) => {
+                    if bounds.contains(*pos) && close(start, *pos) {
+                        cb(self.local(*pos));
+                    }
+                    true
+                }
+                _ => false,
+            },
+            Event::DoubleClick { pos } if self.on_double.is_some() && bounds.contains(*pos) => {
+                if let Some(cb) = &self.on_double {
+                    cb();
+                }
+                true
+            }
+            Event::Scroll {
+                pos,
+                delta_x,
+                delta_y,
+            } if self.on_scroll.is_some() && bounds.contains(*pos) => {
+                if let Some(cb) = &self.on_scroll {
+                    cb(*delta_x, *delta_y);
+                }
+                true
+            }
+            _ => false,
+        };
+        // What the area did not take reaches the child, moves included, so
+        // the child's own hover keeps working.
+        handled || self.child.event(event, cx)
     }
 
     fn child_count(&self) -> usize {
@@ -146,3 +244,7 @@ impl Node for TouchArea {
         (index == 0).then_some(&mut *self.child)
     }
 }
+
+#[cfg(test)]
+#[path = "touch_area_tests.rs"]
+mod tests;
