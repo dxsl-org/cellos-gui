@@ -135,10 +135,20 @@ impl App {
         self.repaint_focus(old);
     }
 
-    /// Route a key or character: Tab moves focus; anything else goes to the
-    /// focused node. Enter it ignores activates it; Escape it ignores closes
-    /// the topmost overlay.
+    /// Route a key or character: a menu on top takes it first; Tab moves
+    /// focus; anything else goes to the focused node. Enter it ignores
+    /// activates it; Escape it ignores closes the topmost overlay.
     pub(super) fn route_key(&mut self, ev: &Event) {
+        if self.overlays.last().is_some_and(|top| top.takes_keys) {
+            let platform = alloc::rc::Rc::clone(&self.platform);
+            let cx = crate::event::EventCx::new(&self.dirty_region, &self.action_queue)
+                .with_platform(&*platform);
+            if let Some(top) = self.overlays.last_mut() {
+                if top.widget.event(ev, &cx) {
+                    return;
+                }
+            }
+        }
         if let Event::KeyPress {
             key: KeyCode::Tab,
             modifiers,

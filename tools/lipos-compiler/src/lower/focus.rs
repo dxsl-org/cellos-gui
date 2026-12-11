@@ -11,6 +11,8 @@ pub(crate) const FOCUSABLE: &[&str] = &[
     "Button",
     "Checkbox",
     "Slider",
+    "Switch",
+    "RadioGroup",
     "TabWidget",
 ];
 

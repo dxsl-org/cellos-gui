@@ -23,6 +23,7 @@ mod functions;
 mod handler;
 mod iface;
 mod lists;
+mod menus;
 mod methods;
 mod motion;
 mod names;

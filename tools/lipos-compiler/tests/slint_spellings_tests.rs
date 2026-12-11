@@ -28,7 +28,6 @@ const CASES: &[(&str, &str)] = &[
     ("component T { VerticalBox { } }", "did you mean `Column`"),
     ("component T { HorizontalLayout { spacing: 4px; Text { text: \"a\"; } } }", "did you mean `Row`"),
     ("component T { GridLayout { } }", "nest `Row`s in a `Column`"),
-    ("component T { Switch { } }", "use a `Checkbox`"),
     ("component T { property <image> i; Text { text: \"a\"; } }", "images are Rust values"),
     ("component T { property <string> s; Text { text: \"a\" + s; } }", "join text with"),
     ("component T { property <int> x; Button { text: \"a\"; clicked => { x++; } } }", "write `x += 1;`"),

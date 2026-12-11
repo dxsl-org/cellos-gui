@@ -21,6 +21,8 @@ pub(crate) struct OverlayEntry {
     pub(crate) blocking: bool,
     /// A press outside `widget.bounds()` closes it.
     pub(crate) dismiss_outside: bool,
+    /// Keys go to it before the focused widget (menus).
+    pub(crate) takes_keys: bool,
     /// The [`PopupHandle`](crate::popup::PopupHandle) that opened it, told
     /// when the entry goes, whatever removes it.
     pub(crate) owner: Option<crate::popup::Owner>,
@@ -32,6 +34,7 @@ impl OverlayEntry {
             widget,
             blocking: true,
             dismiss_outside: false,
+            takes_keys: false,
             owner: None,
         }
     }
@@ -41,7 +44,16 @@ impl OverlayEntry {
             widget,
             blocking: false,
             dismiss_outside: true,
+            takes_keys: false,
             owner: None,
+        }
+    }
+
+    /// A popup that takes the keys while it is on top (a menu).
+    pub(crate) fn menu(widget: Box<dyn Node>) -> Self {
+        Self {
+            takes_keys: true,
+            ..Self::popup(widget)
         }
     }
 }

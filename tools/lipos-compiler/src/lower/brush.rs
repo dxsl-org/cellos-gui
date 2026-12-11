@@ -24,6 +24,8 @@ pub(crate) const DECORATION: &[PropSpec] = &[
         slot: Slot::Fixed(Kind::Float),
         call: Call::Method("padding"),
     },
+    // Last: `Decoration::tooltip` returns the `Tooltip` around the rest.
+    deco("tooltip", Kind::Str),
 ];
 
 const fn deco(name: &'static str, kind: Kind) -> PropSpec {

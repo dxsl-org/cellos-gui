@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Slider — horizontal drag widget for parameter tuning (speed, gain, threshold).
+//! Slider — drag widget for a number in a range (speed, gain, threshold),
+//! horizontal or vertical.
 
 extern crate alloc;
 use alloc::boxed::Box;
@@ -7,75 +8,193 @@ use alloc::vec::Vec;
 use core::cell::Cell;
 
 use crate::dirty::DirtyRegion;
-use crate::event::{Event, EventCx, MouseButton};
+use crate::event::{Event, EventCx, KeyCode, MouseButton};
 use crate::layout::{Constraints, Length, Point, Rect, Size};
 use crate::node::Node;
 use crate::render_ctx::RenderCtx;
 use crate::signal::SubscriptionHandle;
 use crate::value::Value;
 
-const HEIGHT: f32 = 24.0; // total widget height (track + thumb headroom)
-const TRACK_H: f32 = 4.0; // track bar height in pixels
-const THUMB_R: f32 = 8.0; // thumb circle radius
+const THICKNESS: f32 = 24.0; // across the track (track + thumb headroom)
+const TRACK_H: f32 = 4.0; // track bar thickness in pixels
+const THUMB_R: f32 = 8.0; // thumb half-size
+const NATURAL: f32 = 120.0; // along the track when the length is `shrink`
 
-/// Horizontal slider — value in `[0.0, 1.0]`.
+/// A number in `[minimum, maximum]` (default `[0.0, 1.0]`), set by dragging,
+/// clicking the track or the keys (arrows by one step, Page Up/Down by ten,
+/// Home/End to the ends). With a `step` the value snaps to
+/// `minimum + k * step`.
 ///
-/// The signal is readable from outside; on_change fires whenever the user drags.
-/// Supports both mouse and touch input.
+/// The signal is readable from outside; `on_changed` fires on every change
+/// the user makes. Supports both mouse and touch input.
 pub struct Slider {
     focus: Option<crate::FocusHandle>,
-    /// Current normalized value `[0.0, 1.0]`.
     pub(crate) value: Value<f32>,
     on_change: Option<Box<dyn Fn(f32)>>,
+    minimum: f32,
+    maximum: f32,
+    step: f32,
+    vertical: bool,
     dragging: Cell<bool>,
     /// Bounds cached from the last `layout()` call, used in `event()`.
     bounds_cache: Cell<Rect>,
-    /// Width (natural: 120 px).
     width: Length,
+    height: Length,
 }
 
 impl Slider {
-    /// Width of the widget (default: Fill).
-    pub fn width(mut self, width: impl Into<Length>) -> Self {
-        self.width = width.into();
-        self
-    }
-
-    /// A slider filling its width, bound to `value` in `[0.0, 1.0]`.
+    /// A horizontal slider filling its width, bound to `value` in `[0.0, 1.0]`.
     pub fn new(value: impl Into<Value<f32>>) -> Self {
         Self {
             focus: None,
             value: value.into(),
             on_change: None,
+            minimum: 0.0,
+            maximum: 1.0,
+            step: 0.0,
+            vertical: false,
             dragging: Cell::new(false),
             bounds_cache: Cell::new(Rect::ZERO),
             width: Length::Fill,
+            height: Length::Fill,
         }
     }
 
-    /// Register a callback fired with the new value on every drag update.
+    /// The smallest value (default 0).
+    pub fn minimum(mut self, minimum: f32) -> Self {
+        self.minimum = minimum;
+        self
+    }
+
+    /// The largest value (default 1).
+    pub fn maximum(mut self, maximum: f32) -> Self {
+        self.maximum = maximum;
+        self
+    }
+
+    /// Snap to multiples of `step` from the minimum (0: no snapping; the keys
+    /// then move by a hundredth of the range).
+    pub fn step(mut self, step: f32) -> Self {
+        self.step = step.max(0.0);
+        self
+    }
+
+    /// Run bottom (minimum) to top (maximum), filling the height.
+    pub fn vertical(mut self) -> Self {
+        self.vertical = true;
+        self
+    }
+
+    /// Width of a horizontal slider (default: fill).
+    pub fn width(mut self, width: impl Into<Length>) -> Self {
+        self.width = width.into();
+        self
+    }
+
+    /// Height of a vertical slider (default: fill).
+    pub fn height(mut self, height: impl Into<Length>) -> Self {
+        self.height = height.into();
+        self
+    }
+
+    /// Register a callback fired with the new value on every user change.
     pub fn on_changed(mut self, f: impl Fn(f32) + 'static) -> Self {
         self.on_change = Some(Box::new(f));
         self
     }
-}
 
-impl Slider {
     /// Let `handle.focus()` give this widget the keyboard focus.
     pub fn focus_handle(mut self, handle: &crate::FocusHandle) -> Self {
         self.focus = Some(handle.clone());
         self
     }
+
+    fn span(&self) -> f32 {
+        (self.maximum - self.minimum).max(0.0)
+    }
+
+    /// `v` snapped to the step and clamped to the range.
+    fn fit(&self, v: f32) -> f32 {
+        let v = if self.step > 0.0 {
+            self.minimum + crate::math::round((v - self.minimum) / self.step) as f32 * self.step
+        } else {
+            v
+        };
+        v.clamp(self.minimum, self.minimum + self.span())
+    }
+
+    /// Where `v` sits along the track, 0 at the minimum, 1 at the maximum.
+    fn fraction(&self, v: f32) -> f32 {
+        if self.span() > 0.0 {
+            ((v - self.minimum) / self.span()).clamp(0.0, 1.0)
+        } else {
+            0.0
+        }
+    }
+
+    /// The track inside `b`: (start, length) along the slider's axis.
+    fn track(&self, b: Rect) -> (f32, f32) {
+        if self.vertical {
+            (b.y + THUMB_R, (b.h - THUMB_R * 2.0).max(1.0))
+        } else {
+            (b.x + THUMB_R, (b.w - THUMB_R * 2.0).max(1.0))
+        }
+    }
+
+    fn at(&self, pos: Point) -> f32 {
+        let (start, len) = self.track(self.bounds_cache.get());
+        let t = if self.vertical {
+            1.0 - (pos.y - start) / len
+        } else {
+            (pos.x - start) / len
+        };
+        self.minimum + t.clamp(0.0, 1.0) * self.span()
+    }
+
+    /// Set the value the user chose; `true` (the event is used) either way.
+    fn choose(&self, v: f32) -> bool {
+        let v = self.fit(v);
+        if v != *self.value.get() {
+            self.value.set(v);
+            if let Some(cb) = &self.on_change {
+                cb(v);
+            }
+        }
+        true
+    }
+
+    fn key_step(&self) -> f32 {
+        if self.step > 0.0 {
+            self.step
+        } else {
+            self.span() / 100.0
+        }
+    }
+
+    fn key(&self, key: KeyCode) -> Option<f32> {
+        let v = *self.value.get();
+        let s = self.key_step();
+        Some(match key {
+            KeyCode::Left | KeyCode::Down => v - s,
+            KeyCode::Right | KeyCode::Up => v + s,
+            KeyCode::PageDown => v - s * 10.0,
+            KeyCode::PageUp => v + s * 10.0,
+            KeyCode::Home => self.minimum,
+            KeyCode::End => self.maximum,
+            _ => return None,
+        })
+    }
 }
 
 impl Node for Slider {
     fn layout(&mut self, constraints: Constraints, _cx: &mut crate::layout::LayoutCx<'_>) -> Size {
-        let size = constraints.constrain(Size {
-            w: self.width.resolve(constraints.max.w, 120.0),
-            h: HEIGHT,
+        let size = constraints.constrain(if self.vertical {
+            Size::new(THICKNESS, self.height.resolve(constraints.max.h, NATURAL))
+        } else {
+            Size::new(self.width.resolve(constraints.max.w, NATURAL), THICKNESS)
         });
-        let bounds = Rect::from_origin_size(constraints.origin, size);
-        self.bounds_cache.set(bounds);
+        self.bounds_cache
+            .set(Rect::from_origin_size(constraints.origin, size));
         size
     }
 
@@ -85,65 +204,49 @@ impl Node for Slider {
 
     fn paint(&self, cx: &mut RenderCtx<'_>) {
         let b = self.bounds_cache.get();
-        let cy = b.y + b.h * 0.5;
-        let track = Rect {
-            x: b.x + THUMB_R,
-            y: cy - TRACK_H * 0.5,
-            w: b.w - THUMB_R * 2.0,
-            h: TRACK_H,
+        let (start, len) = self.track(b);
+        let t = self.fraction(*self.value.get());
+        let half = TRACK_H * 0.5;
+        // (track, filled part, thumb centre) along the axis.
+        let (track, filled, centre) = if self.vertical {
+            let cx_ = b.x + b.w * 0.5;
+            let track = Rect::new(cx_ - half, start, TRACK_H, len);
+            let fill_h = len * t;
+            let filled = Rect::new(cx_ - half, start + len - fill_h, TRACK_H, fill_h);
+            (track, filled, Point::new(cx_, start + len - fill_h))
+        } else {
+            let cy = b.y + b.h * 0.5;
+            let track = Rect::new(start, cy - half, len, TRACK_H);
+            let filled = Rect::new(start, cy - half, len * t, TRACK_H);
+            (track, filled, Point::new(start + len * t, cy))
         };
-
-        // Track
         cx.canvas.fill_rect(track, cx.theme.slider_track());
-
-        // Filled portion
-        let v = self.value.get().clamp(0.0, 1.0);
-        let filled = Rect {
-            x: track.x,
-            y: track.y,
-            w: track.w * v,
-            h: track.h,
-        };
-        if filled.w > 0.0 {
+        if filled.w > 0.0 && filled.h > 0.0 {
             cx.canvas.fill_rect(filled, cx.theme.accent());
         }
 
-        // Thumb — drawn as a small square (circle approximation, no trig needed)
-        let tx = b.x + THUMB_R + (b.w - THUMB_R * 2.0) * v - THUMB_R;
-        let ty = cy - THUMB_R;
-        let thumb = Rect {
-            x: tx,
-            y: ty,
-            w: THUMB_R * 2.0,
-            h: THUMB_R * 2.0,
-        };
+        // Thumb — a small square (no trig needed) with a thin border.
+        let thumb = Rect::new(
+            centre.x - THUMB_R,
+            centre.y - THUMB_R,
+            THUMB_R * 2.0,
+            THUMB_R * 2.0,
+        );
         let thumb_color = if self.dragging.get() {
             cx.theme.button_pressed()
         } else {
             cx.theme.accent()
         };
         cx.canvas.fill_rect(thumb, thumb_color);
-        // Thin border around thumb
         let border = cx.theme.border();
-        for (a, bb) in [
-            (
-                Point::new(thumb.x, thumb.y),
-                Point::new(thumb.x + thumb.w, thumb.y),
-            ),
-            (
-                Point::new(thumb.x + thumb.w, thumb.y),
-                Point::new(thumb.x + thumb.w, thumb.y + thumb.h),
-            ),
-            (
-                Point::new(thumb.x + thumb.w, thumb.y + thumb.h),
-                Point::new(thumb.x, thumb.y + thumb.h),
-            ),
-            (
-                Point::new(thumb.x, thumb.y + thumb.h),
-                Point::new(thumb.x, thumb.y),
-            ),
+        let (l, t_, r, bt) = (thumb.x, thumb.y, thumb.x + thumb.w, thumb.y + thumb.h);
+        for (a, z) in [
+            (Point::new(l, t_), Point::new(r, t_)),
+            (Point::new(r, t_), Point::new(r, bt)),
+            (Point::new(r, bt), Point::new(l, bt)),
+            (Point::new(l, bt), Point::new(l, t_)),
         ] {
-            cx.canvas.draw_line(a, bb, border);
+            cx.canvas.draw_line(a, z, border);
         }
     }
 
@@ -158,40 +261,27 @@ impl Node for Slider {
     fn event(&mut self, event: &Event, cx: &EventCx<'_>) -> bool {
         let b = self.bounds_cache.get();
         let was_dragging = self.dragging.get();
-        let track_x = b.x + THUMB_R;
-        let track_w = (b.w - THUMB_R * 2.0).max(1.0);
-
-        let set_from_pos = |pos: Point| -> bool {
-            let v = ((pos.x - track_x) / track_w).clamp(0.0, 1.0);
-            self.value.set(v);
-            if let Some(cb) = &self.on_change {
-                cb(v);
-            }
-            true
-        };
-
         let consumed = match event {
             Event::MousePress {
                 pos,
                 button: MouseButton::Left,
-            } if b.contains(*pos) => {
-                self.dragging.set(true);
-                set_from_pos(*pos)
             }
-            Event::MouseMove { pos } if self.dragging.get() => set_from_pos(*pos),
-            Event::MouseRelease { .. } => {
+            | Event::TouchBegin { pos, finger_id: 0 }
+                if b.contains(*pos) =>
+            {
+                self.dragging.set(true);
+                self.choose(self.at(*pos))
+            }
+            Event::MouseMove { pos } | Event::TouchMove { pos, finger_id: 0 }
+                if self.dragging.get() =>
+            {
+                self.choose(self.at(*pos))
+            }
+            Event::MouseRelease { .. } | Event::TouchEnd { finger_id: 0, .. } => {
                 self.dragging.set(false);
                 false
             }
-            Event::TouchBegin { pos, finger_id: 0 } if b.contains(*pos) => {
-                self.dragging.set(true);
-                set_from_pos(*pos)
-            }
-            Event::TouchMove { pos, finger_id: 0 } if self.dragging.get() => set_from_pos(*pos),
-            Event::TouchEnd { finger_id: 0, .. } => {
-                self.dragging.set(false);
-                false
-            }
+            Event::KeyPress { key, .. } => self.key(*key).is_some_and(|v| self.choose(v)),
             _ => false,
         };
         // The thumb colour follows the drag state; value changes repaint
@@ -215,3 +305,7 @@ impl Node for Slider {
         handles
     }
 }
+
+#[cfg(test)]
+#[path = "slider_tests.rs"]
+mod tests;

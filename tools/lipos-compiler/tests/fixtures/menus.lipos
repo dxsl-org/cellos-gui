@@ -1,0 +1,40 @@
+// Menus and hints: a menu bar, a context menu with a check mark, a disabled
+// item and a submenu, and tooltips.
+component Menus {
+    pub property <string> last: "none";
+    pub property <bool> wrap: true;
+    pub property <bool> can_paste;
+
+    Column {
+        gap: 0px;
+        MenuBar {
+            Menu {
+                title: "File";
+                MenuItem { title: "New"; shortcut: "Ctrl+N"; activated => { last = "new"; } }
+                MenuSeparator { }
+                MenuItem { title: "Quit"; activated => { last = "quit"; } }
+            }
+            Menu {
+                title: "View";
+                MenuItem { title: "Wrap lines"; checked: wrap; activated => { wrap = !wrap; } }
+            }
+        }
+        ContextMenuArea {
+            Menu {
+                MenuItem { title: "Copy"; shortcut: "Ctrl+C"; activated => { last = "copy"; } }
+                MenuItem { title: "Paste"; enabled: can_paste; activated => { last = "paste"; } }
+                Menu {
+                    title: "Case";
+                    MenuItem { title: "UPPER"; activated => { last = "upper"; } }
+                }
+            }
+            Text {
+                text: "Last: \{last}";
+                width: 200px;
+                height: 60px;
+                tooltip: "Right-click for the menu";
+            }
+        }
+        Button { text: "Paste on"; tooltip: "Lets Paste be chosen"; clicked => { can_paste = true; } }
+    }
+}

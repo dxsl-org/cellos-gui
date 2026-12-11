@@ -107,6 +107,12 @@ pub(crate) enum Children {
     Flex,
     /// `Tab { title: ..; page }` elements, each a `.tab(title, page)` call.
     Tabs,
+    /// `MenuItem`, `MenuSeparator` and `Menu` elements: a menu's entries.
+    Menu,
+    /// One `Menu` (the menu) and one other child (the area).
+    ContextMenu,
+    /// `Menu { title: ..; .. }` elements, left to right.
+    Menus,
 }
 
 #[derive(Debug)]
@@ -156,10 +162,7 @@ pub(crate) fn missing_hint(name: &str) -> Option<&'static str> {
              `border_color`; an empty box is `Space { width: ..; height: ..; background: ..; }`"
         }
         "GridLayout" => "grids are not in this version: nest `Row`s in a `Column`",
-        "Switch" => "not in this version: use a `Checkbox`",
-        "SpinBox" => "not in this version: use a `Slider`, or a `TextEdit` with buttons",
         "Tab" => "a `Tab` goes directly inside a `TabWidget`",
-        "PopupWindow" => "popups are built in Rust (`EventCx::push_popup`, `Dialog`)",
         "Window" => "the window is the app's (`lipos_winit::run`); start the tree with a layout",
         _ => return None,
     })

@@ -302,6 +302,19 @@ impl<'a> EventCx<'a> {
         self.push(OverlayEntry::popup(alloc::boxed::Box::new(placed)));
     }
 
+    /// [`push_popup_at`](Self::push_popup_at) for a popup that takes the
+    /// keys while it is on top, before the focused widget: a menu or a
+    /// picker.
+    pub fn push_menu_at(
+        &self,
+        anchor: Rect,
+        placement: crate::popup::Placement,
+        widget: impl IntoNode,
+    ) {
+        let placed = crate::popup::Placed::new(widget, anchor, placement);
+        self.push(OverlayEntry::menu(alloc::boxed::Box::new(placed)));
+    }
+
     /// Show `cursor` while the pointer is over this widget: call it while
     /// handling a `MouseMove` inside the widget. The arrow returns when no
     /// widget asks.

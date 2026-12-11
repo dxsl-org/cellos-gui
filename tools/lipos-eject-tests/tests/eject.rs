@@ -61,6 +61,14 @@ mod pointer {
     include!("../../lipos-compiler/tests/snapshots/pointer.rs");
 }
 
+mod controls {
+    include!("../../lipos-compiler/tests/snapshots/controls.rs");
+}
+
+mod menus {
+    include!("../../lipos-compiler/tests/snapshots/menus.rs");
+}
+
 mod widgets {
     use lipos::prelude::widget::*;
 

@@ -1,0 +1,35 @@
+// Settings controls: a switch, a radio group, a spin box, a slider over a
+// stepped range, a vertical slider and spinners.
+component Controls {
+    pub property <bool> wifi;
+    pub property <int> method: 0;
+    pub property <int> delay: 300;
+    pub property <float> volume: 40;
+    pub property <float> level: 0.25;
+    pub property <int> changes;
+
+    Row {
+        gap: 8px;
+        Column {
+            gap: 4px;
+            Switch { checked @= wifi; label: "Wi-Fi"; toggled(on) => { changes += 1; } }
+            RadioGroup {
+                selected @= method;
+                options: ["Telex", "VNI", "VIQR"];
+                selected(index) => { changes += 1; }
+            }
+            RadioGroup { options: ["A", "B"]; horizontal: true; }
+            SpinBox {
+                value @= delay;
+                minimum: 0;
+                maximum: 1000;
+                step: 50;
+                width: 140px;
+                changed(v) => { changes += 1; }
+            }
+            Slider { value @= volume; minimum: 0; maximum: 100; step: 10; width: 160px; }
+            Row { gap: 4px; Spinner { } Spinner { progress: level; } }
+        }
+        Slider { value @= level; vertical: true; height: 120px; changed(v) => { changes += 1; } }
+    }
+}

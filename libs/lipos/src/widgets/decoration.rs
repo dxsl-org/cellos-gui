@@ -208,6 +208,12 @@ impl Decoration {
         self.look.focusable = focusable.into();
         self
     }
+
+    /// The decorated widget with the hint `text` under the pointer when the
+    /// mouse rests on it (a [`Tooltip`](super::Tooltip)); call it last.
+    pub fn tooltip(self, text: impl Into<Value<alloc::string::String>>) -> super::Tooltip {
+        super::Tooltip::new(self, text)
+    }
 }
 
 impl Decoration {

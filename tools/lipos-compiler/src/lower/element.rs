@@ -148,6 +148,13 @@ impl Lower<'_> {
     }
 
     fn element(&mut self, el: &Element, in_flex: bool) -> Item {
+        if super::menus::MENU_PARTS.contains(&el.name.text.as_str()) {
+            self.stray_menu_part(el);
+            return Item {
+                code: String::new(),
+                flex: Vec::new(),
+            };
+        }
         if super::scope::is_popup(el) {
             self.error(
                 el.name.span.clone(),
@@ -168,7 +175,7 @@ impl Lower<'_> {
         item
     }
 
-    fn element_body(&mut self, el: &Element, in_flex: bool) -> Item {
+    pub(super) fn element_body(&mut self, el: &Element, in_flex: bool) -> Item {
         let name = el.name.text.as_str();
         let Some(widget) = widgets::find(name) else {
             let code = self.component_use(el);
@@ -283,6 +290,13 @@ impl Lower<'_> {
                 calls.splice(0..0, tabs);
                 call(widget.builder, &args)
             }
+            Children::Menu => {
+                let entries = self.menu_entries(el);
+                calls.splice(0..0, entries);
+                call(widget.builder, &args)
+            }
+            Children::ContextMenu => call(widget.builder, &self.context_menu(el)),
+            Children::Menus => call(widget.builder, &[self.menu_bar(el)]),
         };
         let code = chain(base, &calls);
         Item {

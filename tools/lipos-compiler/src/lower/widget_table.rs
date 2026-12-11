@@ -222,7 +222,15 @@ pub(crate) const WIDGETS: &[Widget] = &[
     widget(
         "Slider",
         "ui::Slider::new",
-        &[arg("value", Slot::Bound(Kind::Float), Some("0.0")), WIDTH],
+        &[
+            arg("value", Slot::Bound(Kind::Float), Some("0.0")),
+            method("minimum", Slot::Fixed(Kind::Float), "minimum"),
+            method("maximum", Slot::Fixed(Kind::Float), "maximum"),
+            method("step", Slot::Fixed(Kind::Float), "step"),
+            method("vertical", Slot::Flag, "vertical"),
+            WIDTH,
+            HEIGHT,
+        ],
         &[on("changed", "on_changed", &[Kind::Float], Args::Direct)],
         Children::None,
     ),
@@ -234,6 +242,47 @@ pub(crate) const WIDGETS: &[Widget] = &[
             method("label", Slot::Value(Kind::Str), "label"),
         ],
         &[on("toggled", "on_toggled", &[Kind::Bool], Args::Direct)],
+        Children::None,
+    ),
+    widget(
+        "Switch",
+        "ui::Switch::new",
+        &[
+            arg("checked", Slot::Bound(Kind::Bool), Some("false")),
+            method("label", Slot::Value(Kind::Str), "label"),
+        ],
+        &[on("toggled", "on_toggled", &[Kind::Bool], Args::Direct)],
+        Children::None,
+    ),
+    widget(
+        "RadioGroup",
+        "ui::RadioGroup::new",
+        &[
+            arg("selected", Slot::Bound(Kind::Int), Some("-1")),
+            arg("options", Slot::Value(Kind::StrList), None),
+            method("horizontal", Slot::Flag, "horizontal"),
+        ],
+        &[on("selected", "on_selected", &[Kind::Int], Args::Direct)],
+        Children::None,
+    ),
+    widget(
+        "SpinBox",
+        "ui::SpinBox::new",
+        &[
+            arg("value", Slot::Bound(Kind::Int), Some("0")),
+            method("minimum", Slot::Fixed(Kind::Int), "minimum"),
+            method("maximum", Slot::Fixed(Kind::Int), "maximum"),
+            method("step", Slot::Fixed(Kind::Int), "step"),
+            WIDTH,
+        ],
+        &[on("changed", "on_changed", &[Kind::Int], Args::Direct)],
+        Children::None,
+    ),
+    widget(
+        "Spinner",
+        "ui::Spinner::new",
+        &[method("progress", Slot::Value(Kind::Float), "progress")],
+        &[],
         Children::None,
     ),
     widget(
@@ -311,6 +360,33 @@ pub(crate) const WIDGETS: &[Widget] = &[
             on_bool("key_released", "on_key_released", &[Kind::KeyEvent]),
         ],
         Children::One,
+    ),
+    widget(
+        "ContextMenuArea",
+        "ui::ContextMenuArea::new",
+        &[],
+        &[],
+        Children::ContextMenu,
+    ),
+    widget("MenuBar", "ui::MenuBar::new", &[], &[], Children::Menus),
+    widget(
+        "Menu",
+        "ui::Menu::new",
+        &[arg("title", Slot::Fixed(Kind::Str), Some("\"\""))],
+        &[],
+        Children::Menu,
+    ),
+    widget(
+        "MenuItem",
+        "ui::MenuItem::new",
+        &[
+            arg("title", Slot::Fixed(Kind::Str), None),
+            method("shortcut", Slot::Fixed(Kind::Str), "shortcut"),
+            method("enabled", Slot::Value(Kind::Bool), "enabled"),
+            method("checked", Slot::Value(Kind::Bool), "checked"),
+        ],
+        &[on("activated", "on_activated", &[], Args::Direct)],
+        Children::None,
     ),
     widget(
         "TouchArea",
@@ -485,6 +561,8 @@ mod tests {
             include_str!("../../tests/fixtures/motion.lipos"),
             include_str!("../../tests/fixtures/tabs.lipos"),
             include_str!("../../tests/fixtures/pointer.lipos"),
+            include_str!("../../tests/fixtures/controls.lipos"),
+            include_str!("../../tests/fixtures/menus.lipos"),
         ]
         .concat();
         let has = |needle: String| fixture.contains(&needle);
