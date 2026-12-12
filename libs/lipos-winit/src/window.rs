@@ -28,6 +28,8 @@ pub struct Window {
     max_size: Option<(u32, u32)>,
     resizable: bool,
     centered: bool,
+    #[cfg_attr(not(feature = "system-appearance"), allow(dead_code))]
+    system_font: bool,
 }
 
 impl Window {
@@ -40,6 +42,7 @@ impl Window {
             max_size: None,
             resizable: true,
             centered: false,
+            system_font: true,
         }
     }
 
@@ -68,6 +71,15 @@ impl Window {
         self
     }
 
+    /// Draw [`run`](Self::run)'s text with the OS's UI font (default `true`,
+    /// with the `system-appearance` feature; see [`system_fonts`](crate::system_fonts))
+    /// or with the bundled Inter (`false`). [`run_app`](Self::run_app) apps
+    /// choose their fonts themselves.
+    pub fn system_font(mut self, on: bool) -> Self {
+        self.system_font = on;
+        self
+    }
+
     /// Show the tree `root` builds and run until the window is closed (by the
     /// user, or through [`App::close_handle`]). `root` runs once the window
     /// exists. Errors: the event loop could not start, or the window or its
@@ -77,6 +89,14 @@ impl Window {
         F: FnOnce() -> N + 'static,
         N: IntoNode,
     {
+        #[cfg(feature = "system-appearance")]
+        if self.system_font {
+            return self.run_app(move |renderer| {
+                let mut app = App::with_fonts(root().into_node(), renderer, crate::system_fonts());
+                app.set_font_size(TEXT_PX);
+                app
+            });
+        }
         self.run_app(move |renderer| {
             App::new(root().into_node(), renderer).with_font(lipos_fonts::INTER_REGULAR, TEXT_PX)
         })

@@ -2,7 +2,7 @@
 //! Button v2 — clickable widget with a `Box<dyn Fn()>` callback.
 
 extern crate alloc;
-use crate::canvas::{Paint, Radii};
+use crate::canvas::Paint;
 use alloc::{boxed::Box, string::String};
 
 use crate::event::{Event, EventCx, MouseButton};
@@ -11,9 +11,6 @@ use crate::node::Node;
 use crate::render_ctx::RenderCtx;
 use crate::text::{FontWeight, TextStyle};
 use crate::value::Value;
-use lipos_raster::CONTROL_RADIUS;
-
-const PAD: f32 = 6.0;
 
 /// Clickable button.
 ///
@@ -74,13 +71,14 @@ impl Button {
 impl Node for Button {
     fn layout(&mut self, constraints: Constraints, cx: &mut crate::layout::LayoutCx<'_>) -> Size {
         let o = cx.font.options(&self.style);
+        let m = cx.theme.metrics();
         let fonts = cx.font.fonts();
         let desired = Size {
             w: fonts
                 .shape_spaced(&self.label.get(), o.font, o.px, o.letter_spacing)
                 .width
-                + PAD * 2.0,
-            h: fonts.line_height(o.font, o.px) + PAD * 2.0,
+                + m.control_pad_x * 2.0,
+            h: (fonts.line_height(o.font, o.px) + m.control_pad_y * 2.0).max(m.control_min_height),
         };
         let size = constraints.constrain(desired);
         self.bounds = Rect::from_origin_size(constraints.origin, size);
@@ -100,12 +98,13 @@ impl Node for Button {
             cx.theme.button_normal()
         };
         let b = self.bounds;
+        let shape = cx.theme.shape();
         cx.canvas
-            .fill_round_rect(b, Radii::all(CONTROL_RADIUS as f32), &Paint::from(bg));
+            .fill_round_rect(b, shape.control(), &Paint::from(bg));
         cx.canvas.stroke_round_rect(
             b,
-            Radii::all(CONTROL_RADIUS as f32),
-            1.0,
+            shape.control(),
+            shape.border_width,
             &Paint::from(cx.theme.border()),
         );
 

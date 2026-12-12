@@ -29,7 +29,6 @@ use crate::render_ctx::RenderCtx;
 use crate::signal::{Signal, SubscriptionHandle};
 use crate::value::Value;
 
-const DEFAULT_ITEM_H: f32 = 28.0;
 const SCROLL_SPEED: f32 = 3.0;
 
 // ── Private free-function helpers ──────────────────────────────────────────
@@ -77,7 +76,10 @@ pub struct ListView {
     /// Currently selected item index, or `None`.
     pub(crate) selected: Signal<Option<usize>>,
     on_select: Option<Box<dyn Fn(usize)>>,
+    /// Row height in use: `fixed_height`, else the theme's at the last layout.
     item_height: f32,
+    /// Row height the app set with [`item_height`](Self::item_height).
+    fixed_height: Option<f32>,
     scroll_offset: Cell<f32>,
     bounds_cache: Cell<Rect>,
     /// Optional per-row height map.  `None` = fixed-height mode (default).
@@ -113,7 +115,8 @@ impl ListView {
             items: items.into(),
             selected: Signal::new(None),
             on_select: None,
-            item_height: DEFAULT_ITEM_H,
+            item_height: crate::theme::Metrics::DEFAULT.list_row_height,
+            fixed_height: None,
             scroll_offset: Cell::new(0.0),
             bounds_cache: Cell::new(Rect::ZERO),
             width: Length::Fill,
@@ -125,10 +128,12 @@ impl ListView {
         }
     }
 
-    /// Override the per-item height in pixels (default: 28).  Only applies in
-    /// fixed-height mode (no `item_heights` signal provided).
+    /// Override the per-item height in pixels (default: the theme's
+    /// `metrics().list_row_height`, 28). Only applies in fixed-height mode (no
+    /// `item_heights` signal provided).
     pub fn item_height(mut self, h: f32) -> Self {
         self.item_height = h;
+        self.fixed_height = Some(h);
         self
     }
 
@@ -200,7 +205,10 @@ impl ListView {
 }
 
 impl Node for ListView {
-    fn layout(&mut self, constraints: Constraints, _cx: &mut crate::layout::LayoutCx<'_>) -> Size {
+    fn layout(&mut self, constraints: Constraints, cx: &mut crate::layout::LayoutCx<'_>) -> Size {
+        self.item_height = self
+            .fixed_height
+            .unwrap_or(cx.theme.metrics().list_row_height);
         let rows_h = match &self.item_heights {
             Some(heights) => heights.get().iter().sum(),
             None => self.items.get().len() as f32 * self.item_height,
@@ -291,7 +299,7 @@ impl Node for ListView {
                             break;
                         }
                         let item_y = b.y + prefix[i] - scroll;
-                        let item_h = heights.get(i).copied().unwrap_or(DEFAULT_ITEM_H);
+                        let item_h = heights.get(i).copied().unwrap_or(self.item_height);
                         let item_rect = Rect {
                             x: b.x,
                             y: item_y,

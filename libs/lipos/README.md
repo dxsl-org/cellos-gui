@@ -18,8 +18,8 @@ signal repaints only the widgets that read it.
 | `lipos-winit` | Desktop adapter: winit window plus softbuffer presentation (std) | MIT OR Apache-2.0 |
 
 A platform plugs in through `lipos::render::PixelTarget` (a CPU pixel buffer
-plus damage), feeds `lipos::event::Event`s and may set the system palette with
-`lipos::theme::set_system`. `lipos` itself depends on no OS crate.
+plus damage), feeds `lipos::event::Event`s and may report the system appearance with
+`lipos::theme::set_system_appearance`. `lipos` itself depends on no OS crate.
 
 ## One API, two ways to write it
 
@@ -70,7 +70,12 @@ set by the method of the same name.
   `ContextMenuArea`, `Menu`, `MenuItem`), `Tooltip`, `Dialog`, `Toast`.
 - Time: `Timer`, `Animated` values with easing, `App::channel` to hand results from other threads (`std`).
 - Models: `VecModel`/`ModelRc` lists that rows follow.
-- Themes: light, dark and paper; `App::follow_palette` switches them from UI code.
+- Themes: light, dark and paper; `App::follow_palette` switches them from UI code. A `Theme` sets
+  colours and design tokens: `shape()` (corner radii, outline width), `metrics()` (control padding
+  and heights, indicator, slider, scroll bar and row sizes), `state_layer()` (hover and pressed
+  tint), `focus_ring()`, `elevation()` (popup and dialog shadows) and `window_backdrop()` (Mica,
+  Acrylic, vibrancy; drawn as their solid fallback colours until an adapter can show them). The defaults are the compact
+  desktop look; `KioskTheme` shows touch-sized controls.
 - Optional features, off by default: `image-decode` (`Bitmap::decode` for PNG and JPEG, and
   `image_url("..")` in `.lipos`), `svg` (the `Svg` widget: icons drawn sharp at any size, tintable),
   `qr` (the `QrCode` widget). Without them nothing is added to the build.

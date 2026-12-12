@@ -18,7 +18,6 @@ use crate::signal::{SubscriptionHandle, WeakSignal};
 use crate::text::FontFamily;
 use crate::value::Value;
 use crate::FocusHandle;
-use lipos_raster::CONTROL_RADIUS;
 
 pub(super) const PADDING: f32 = 4.0;
 
@@ -263,15 +262,16 @@ impl Node for TextEdit {
         } else {
             (cx.theme.input_bg(), cx.theme.border())
         };
-        let radii = Radii::all(CONTROL_RADIUS as f32);
+        let shape = cx.theme.shape();
+        let (radii, edge) = (shape.control(), shape.border_width);
         cx.canvas.fill_round_rect(b, radii, &Paint::from(bg));
         cx.canvas
-            .stroke_round_rect(b, radii, 1.0, &Paint::from(border));
+            .stroke_round_rect(b, radii, edge, &Paint::from(border));
         let area = Rect::new(
-            b.x + 1.0,
-            b.y + 1.0,
-            (b.w - 2.0).max(0.0),
-            (b.h - 2.0).max(0.0),
+            b.x + edge,
+            b.y + edge,
+            (b.w - edge * 2.0).max(0.0),
+            (b.h - edge * 2.0).max(0.0),
         );
         cx.canvas.push_clip(area, Radii::ZERO);
         self.paint_text(cx);

@@ -3,10 +3,23 @@
 //!
 //! Widgets read colors/spacing from `cx.theme` instead of hardcoding values.
 
-use crate::canvas::Color;
+use crate::canvas::{BoxShadow, Color};
 
+mod appearance;
+mod backdrop;
 mod system;
-pub use system::{serial as system_serial, set_system, system, system_palette};
+mod tokens;
+#[cfg(test)]
+mod tokens_tests;
+pub use appearance::{Contrast, SystemAppearance};
+pub(crate) use backdrop::window_fill;
+pub use backdrop::Backdrop;
+pub(crate) use system::reduced_motion;
+pub use system::{
+    serial as system_serial, set_system_appearance, system, system_appearance, system_palette,
+};
+pub(crate) use tokens::draw_elevation;
+pub use tokens::{Elevation, FocusRing, Metrics, Shape, StateLayer};
 
 // ─── Theme trait ───────────────────────────────────────────────────────────
 
@@ -101,12 +114,42 @@ pub trait Theme: 'static {
         self.border()
     }
 
-    // ─── Focus & Status tokens ──────────────────────────────────────────────
+    // ─── Shape, state, focus and elevation ──────────────────────────────────
 
-    /// Focus ring outline color for keyboard navigation.
-    fn focus_ring(&self) -> Color {
-        self.accent()
+    /// Corner radii and outline width of controls and panels.
+    fn shape(&self) -> Shape {
+        Shape::DEFAULT
     }
+
+    /// Sizes of controls (padding, rows, indicators, scroll bars).
+    fn metrics(&self) -> Metrics {
+        Metrics::DEFAULT
+    }
+
+    /// Tint strength of hovered and pressed filled controls.
+    fn state_layer(&self) -> StateLayer {
+        StateLayer::DEFAULT
+    }
+
+    /// The ring around the widget with the keyboard focus (default: a square
+    /// 2 px ring in the accent colour).
+    fn focus_ring(&self) -> FocusRing {
+        FocusRing::new(self.accent())
+    }
+
+    /// The shadow under a surface floating at `level`; `None` draws it flat
+    /// (the default).
+    fn elevation(&self, _level: Elevation) -> Option<BoxShadow> {
+        None
+    }
+
+    /// The window material behind every widget (default: none, `bg()`).
+    /// Shown as that material's solid fallback colour.
+    fn window_backdrop(&self) -> Backdrop {
+        Backdrop::None
+    }
+
+    // ─── Status tokens ──────────────────────────────────────────────────────
 
     /// Unsaved/dirty document badge color.
     fn badge_dirty(&self) -> Color {
@@ -178,10 +221,6 @@ impl Theme for DarkTheme {
     fn input_focused_border(&self) -> Color {
         Color::rgb(80, 130, 240)
     }
-
-    fn focus_ring(&self) -> Color {
-        Color::rgb(80, 130, 240)
-    }
     fn link(&self) -> Color {
         Color::rgb(90, 145, 255)
     }
@@ -229,10 +268,6 @@ impl Theme for LightTheme {
         Color::rgb(242, 246, 255)
     }
     fn input_focused_border(&self) -> Color {
-        Color::rgb(35, 90, 215)
-    }
-
-    fn focus_ring(&self) -> Color {
         Color::rgb(35, 90, 215)
     }
     fn link(&self) -> Color {
@@ -313,6 +348,19 @@ impl Theme for KioskTheme {
     // Solid blue selection highlight (opaque for maximum contrast on kiosk displays).
     fn list_selected_bg(&self) -> Color {
         Color::rgb(0, 100, 200)
+    }
+
+    // Touch targets of at least 48 px (above the 44 px guideline).
+    fn metrics(&self) -> Metrics {
+        Metrics::DEFAULT
+            .with_control_pad(16.0, 12.0)
+            .with_control_min_height(48.0)
+            .with_row_height(48.0)
+            .with_indicator(28.0, 3.0)
+            .with_label_gap(12.0)
+            .with_slider(8.0, 14.0)
+            .with_scrollbar(12.0, 48.0)
+            .with_rows(56.0, 48.0, 8.0)
     }
 }
 
@@ -434,10 +482,6 @@ impl Theme for PaperTheme {
         Color::rgb(255, 254, 250)
     }
     fn input_focused_border(&self) -> Color {
-        Color::rgb(156, 91, 40)
-    }
-
-    fn focus_ring(&self) -> Color {
         Color::rgb(156, 91, 40)
     }
 

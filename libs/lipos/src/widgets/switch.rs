@@ -14,7 +14,6 @@ use crate::render_ctx::RenderCtx;
 use crate::signal::SubscriptionHandle;
 use crate::value::Value;
 
-const HEIGHT: f32 = 24.0;
 const TRACK_W: f32 = 36.0;
 const TRACK_H: f32 = 20.0;
 const KNOB: f32 = 14.0;
@@ -81,7 +80,10 @@ impl Node for Switch {
         };
         let size = constraints.constrain(Size::new(
             2.0 + TRACK_W + text_w + 2.0,
-            HEIGHT.max(cx.font.line_height() + 4.0),
+            cx.theme
+                .metrics()
+                .row_height
+                .max(cx.font.line_height() + 4.0),
         ));
         self.bounds
             .set(Rect::from_origin_size(constraints.origin, size));

@@ -17,8 +17,8 @@ use crate::layout::{Constraints, Point, Rect, Size};
 use crate::node::Node;
 use crate::render_ctx::RenderCtx;
 use crate::signal::SubscriptionHandle;
+use crate::theme::Elevation;
 use crate::theme::Theme;
-use lipos_raster::PANEL_RADIUS;
 
 /// Severity stripe: a small pill inset from the left edge, clear of the
 /// panel's rounded corners.
@@ -116,12 +116,11 @@ impl Node for Toast {
     fn paint(&self, cx: &mut RenderCtx<'_>) {
         let b = self.bounds.get();
         let theme = cx.theme;
-        cx.canvas.fill_round_rect(
-            b,
-            Radii::all(PANEL_RADIUS as f32),
-            &Paint::from(theme.surface()),
-        );
-        let corner = PANEL_RADIUS as f32;
+        let shape = theme.shape();
+        crate::theme::draw_elevation(cx, Elevation::Popup, b, shape.panel());
+        cx.canvas
+            .fill_round_rect(b, shape.panel(), &Paint::from(theme.surface()));
+        let corner = shape.panel_radius;
         let stripe = Rect {
             x: b.x + STRIPE_INSET,
             y: b.y + corner,
@@ -135,8 +134,8 @@ impl Node for Toast {
         );
         cx.canvas.stroke_round_rect(
             b,
-            Radii::all(PANEL_RADIUS as f32),
-            1.0,
+            shape.panel(),
+            shape.border_width,
             &Paint::from(theme.border()),
         );
         let text_y = b.y + (b.h - cx.line_height()) * 0.5;

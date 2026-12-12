@@ -8,12 +8,15 @@
 //! `lipos::theme::system_serial`.
 
 use display_proto::AppearancePalette;
-use lipos::theme::SystemPalette;
+use lipos::theme::{SystemAppearance, SystemPalette};
 
-/// Copy the palette ostd last recorded into `lipos::theme::set_system`.
+/// Copy the palette ostd last recorded into
+/// `lipos::theme::set_system_appearance`. The compositor reports only the
+/// palette: accent, contrast, motion and text size stay at their defaults.
 pub fn sync() {
-    lipos::theme::set_system(
-        from_appearance(ostd::display::appearance::palette()),
+    let palette = from_appearance(ostd::display::appearance::palette());
+    lipos::theme::set_system_appearance(
+        &SystemAppearance::DEFAULT.with_palette(palette),
         ostd::display::appearance::serial(),
     );
 }

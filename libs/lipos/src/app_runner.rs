@@ -170,7 +170,11 @@ impl App {
             renderer,
             scale: 1.0,
             close: crate::close::CloseHandle::default(),
-            font_ctx: FontContext::from_fonts(fonts),
+            font_ctx: {
+                let mut ctx = FontContext::from_fonts(fonts);
+                ctx.set_text_scale(crate::theme::system_appearance().text_scale);
+                ctx
+            },
             dirty_region,
             dirty_handles: Vec::new(),
             layout_dirty: true,
@@ -271,9 +275,10 @@ impl App {
         }
     }
 
-    /// The default text size in pixels.
+    /// The default text size in pixels, as set (the system text scale is
+    /// applied on top when drawing).
     pub fn font_size(&self) -> f32 {
-        self.font_ctx.size_px()
+        self.font_ctx.base_size_px()
     }
 
     /// Draw the default font at `size_px` (e.g. after a DPI change); the next
@@ -340,11 +345,16 @@ impl App {
                 .collect();
             &logical[..]
         };
-        // ── Follow the system palette ─────────────────────────────────────────
+        // ── Follow the system appearance ──────────────────────────────────────
         let serial = crate::theme::system_serial();
         if serial != self.theme_serial {
             self.theme_serial = serial;
             if self.theme.is_none() {
+                self.layout_dirty = true;
+            }
+            // The text size preference applies to every app, themed or not.
+            let scale = crate::theme::system_appearance().text_scale;
+            if self.font_ctx.set_text_scale(scale) {
                 self.layout_dirty = true;
             }
         }
@@ -571,7 +581,7 @@ impl App {
                 crate::layout::Rect::new(0.0, 0.0, canvas.width() as f32, canvas.height() as f32);
             let repaint = damage.unwrap_or(surface);
             canvas.push_clip(repaint, Radii::ZERO);
-            canvas.fill_rect(repaint, theme.bg().with_alpha(255));
+            canvas.fill_rect(repaint, crate::theme::window_fill(theme));
             let mut cx = RenderCtx {
                 canvas,
                 font: font_ctx,
@@ -600,8 +610,17 @@ impl App {
 
             // Post-paint focus ring — drawn on top of all widget content.
             if let Some(b) = focus_bounds {
+                let ring = cx.theme.focus_ring();
+                let radii = if ring.follows_shape {
+                    let r = cx.theme.shape().control_radius + ring.offset;
+                    Radii::all(r.max(0.0))
+                } else {
+                    Radii::ZERO
+                };
+                let o = ring.offset;
+                let b = crate::layout::Rect::new(b.x - o, b.y - o, b.w + o * 2.0, b.h + o * 2.0);
                 cx.canvas
-                    .stroke_round_rect(b, Radii::ZERO, 2.0, &Paint::from(cx.theme.accent()));
+                    .stroke_round_rect(b, radii, ring.width, &Paint::from(ring.color));
             }
             cx.canvas.pop_clip();
         });

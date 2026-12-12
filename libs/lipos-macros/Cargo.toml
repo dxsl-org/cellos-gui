@@ -2,7 +2,7 @@
 name = "lipos-macros"
 version = "0.3.0"
 edition = "2021"
-rust-version = "1.88"
+rust-version = "1.89"
 license = "MIT OR Apache-2.0"
 description = "The lipos! macro: Lipos .lipos components inline in Rust"
 repository = "https://github.com/dxsl-org/lipos"

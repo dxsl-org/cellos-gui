@@ -2,7 +2,7 @@
 //! Checkbox — toggleable boolean widget with optional text label.
 
 extern crate alloc;
-use crate::canvas::{Paint, Radii};
+use crate::canvas::Paint;
 use alloc::{boxed::Box, string::String, vec::Vec};
 use core::cell::Cell;
 
@@ -13,16 +13,6 @@ use crate::node::Node;
 use crate::render_ctx::RenderCtx;
 use crate::signal::SubscriptionHandle;
 use crate::value::Value;
-use lipos_raster::CONTROL_RADIUS;
-
-/// Total widget height in pixels.
-const HEIGHT: f32 = 24.0;
-/// Side length of the toggle box.
-const BOX_SIZE: f32 = 16.0;
-/// Stroke width of the check mark, in pixels.
-const CHECK_WIDTH: f32 = 2.0;
-/// Horizontal gap between box right edge and label text.
-const LABEL_GAP: f32 = 6.0;
 
 /// Boolean toggle with a checkmark glyph and an optional text label.
 ///
@@ -75,15 +65,16 @@ impl Node for Checkbox {
     fn layout(&mut self, constraints: Constraints, cx: &mut crate::layout::LayoutCx<'_>) -> Size {
         // As wide as the box and its label, like a button: in a row it leaves
         // the rest of the line to its siblings.
+        let m = cx.theme.metrics();
         let label = self.label.get();
         let text_w = if label.is_empty() {
             0.0
         } else {
-            LABEL_GAP + cx.font.measure(&label)
+            m.label_gap + cx.font.measure(&label)
         };
         let size = constraints.constrain(Size {
-            w: 2.0 + BOX_SIZE + text_w + 2.0,
-            h: HEIGHT.max(cx.font.line_height() + 4.0),
+            w: 2.0 + m.indicator_size + text_w + 2.0,
+            h: m.row_height.max(cx.font.line_height() + 4.0),
         });
         self.bounds_cache
             .set(Rect::from_origin_size(constraints.origin, size));
@@ -96,25 +87,25 @@ impl Node for Checkbox {
 
     fn paint(&self, cx: &mut RenderCtx<'_>) {
         let b = self.bounds_cache.get();
+        let m = cx.theme.metrics();
+        let side = m.indicator_size;
 
         // Vertically center the box within the widget height.
-        let box_y = b.y + (b.h - BOX_SIZE) * 0.5;
+        let box_y = b.y + (b.h - side) * 0.5;
         let box_rect = Rect {
             x: b.x + 2.0,
             y: box_y,
-            w: BOX_SIZE,
-            h: BOX_SIZE,
+            w: side,
+            h: side,
         };
 
-        cx.canvas.fill_round_rect(
-            box_rect,
-            Radii::all(CONTROL_RADIUS as f32),
-            &Paint::from(cx.theme.input_bg()),
-        );
+        let shape = cx.theme.shape();
+        cx.canvas
+            .fill_round_rect(box_rect, shape.control(), &Paint::from(cx.theme.input_bg()));
         cx.canvas.stroke_round_rect(
             box_rect,
-            Radii::all(CONTROL_RADIUS as f32),
-            1.0,
+            shape.control(),
+            shape.border_width,
             &Paint::from(cx.theme.border()),
         );
 
@@ -123,19 +114,21 @@ impl Node for Checkbox {
             let check = cx.theme.check_color();
             let (x0, y0) = (box_rect.x, box_rect.y);
             let (x1, y1) = (x0 + box_rect.w, y0 + box_rect.h);
+            // Insets proportional to the box (3.5 and 4 px in a 16 px box).
+            let (ix, iy) = (side * 0.21875, side * 0.25);
             // Left segment: bottom-left corner towards center-bottom
-            let start = Point::new(x0 + 3.5, y0 + BOX_SIZE * 0.5);
-            let mid = Point::new(x0 + BOX_SIZE * 0.4, y1 - 4.0);
+            let start = Point::new(x0 + ix, y0 + side * 0.5);
+            let mid = Point::new(x0 + side * 0.4, y1 - iy);
             // Right segment: center-bottom up to top-right
-            let end = Point::new(x1 - 3.5, y0 + 4.0);
-            cx.canvas.stroke_line(start, mid, CHECK_WIDTH, check);
-            cx.canvas.stroke_line(mid, end, CHECK_WIDTH, check);
+            let end = Point::new(x1 - ix, y0 + iy);
+            cx.canvas.stroke_line(start, mid, m.indicator_stroke, check);
+            cx.canvas.stroke_line(mid, end, m.indicator_stroke, check);
         }
 
         // Label text (if non-empty)
         let label = self.label.get();
         if !label.is_empty() {
-            let lx = b.x + 2.0 + BOX_SIZE + LABEL_GAP;
+            let lx = b.x + 2.0 + side + m.label_gap;
             let ly = b.y + (b.h - cx.line_height()) * 0.5;
             let color = cx.theme.text_primary();
             cx.draw_text(Point::new(lx, ly.max(b.y)), &label, color);

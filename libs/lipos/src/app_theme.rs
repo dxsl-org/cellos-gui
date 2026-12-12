@@ -21,7 +21,7 @@ impl PaletteFollow {
     /// The theme to draw with when the app set none of its own.
     pub(crate) fn theme(&self) -> &'static dyn Theme {
         match &self.palette {
-            Some((p, _)) => p.get().theme(),
+            Some((p, _)) => p.get().system_theme(),
             None => crate::theme::system(),
         }
     }

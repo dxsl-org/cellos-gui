@@ -19,7 +19,7 @@
 //! ```
 
 extern crate alloc;
-use crate::canvas::{Paint, Radii};
+use crate::canvas::Paint;
 use alloc::{string::String, vec::Vec};
 use core::cell::Cell;
 
@@ -29,7 +29,7 @@ use crate::layout::{Constraints, Length, Point, Rect, Size};
 use crate::node::Node;
 use crate::render_ctx::RenderCtx;
 use crate::signal::{Signal, SubscriptionHandle};
-use lipos_raster::{CONTROL_RADIUS, PANEL_RADIUS};
+use crate::theme::Elevation;
 
 /// Inset of popup row highlights from the panel edge.
 const ROW_INSET: f32 = 2.0;
@@ -107,12 +107,13 @@ impl Node for Dropdown {
         } else {
             theme.button_normal()
         };
+        let shape = theme.shape();
         cx.canvas
-            .fill_round_rect(b, Radii::all(CONTROL_RADIUS as f32), &Paint::from(bg));
+            .fill_round_rect(b, shape.control(), &Paint::from(bg));
         cx.canvas.stroke_round_rect(
             b,
-            Radii::all(CONTROL_RADIUS as f32),
-            1.0,
+            shape.control(),
+            shape.border_width,
             &Paint::from(theme.border()),
         );
 
@@ -177,19 +178,21 @@ impl DropdownPopup {
             anchor,
             bounds: Cell::new(Rect::ZERO),
             hovered: None,
-            item_height: Self::ITEM_H,
+            item_height: crate::theme::Metrics::DEFAULT.menu_row_height,
         }
     }
 
-    /// Item row height in pixels.
-    const ITEM_H: f32 = 32.0;
     /// Maximum popup height before clipping.
     const MAX_H: f32 = 200.0;
 }
 
 impl Node for DropdownPopup {
     fn layout(&mut self, constraints: Constraints, cx: &mut crate::layout::LayoutCx<'_>) -> Size {
-        self.item_height = Self::ITEM_H.max(cx.font.line_height() + 16.0);
+        self.item_height = cx
+            .theme
+            .metrics()
+            .menu_row_height
+            .max(cx.font.line_height() + 16.0);
         let item_h = self.item_height;
         let w = self.anchor.w;
         let h = (self.items.len() as f32 * item_h).min(Self::MAX_H);
@@ -213,12 +216,11 @@ impl Node for DropdownPopup {
         let item_h = self.item_height;
         let current = self.selected.get();
         let theme = cx.theme;
+        let shape = theme.shape();
 
-        cx.canvas.fill_round_rect(
-            b,
-            Radii::all(PANEL_RADIUS as f32),
-            &Paint::from(theme.surface()),
-        );
+        crate::theme::draw_elevation(cx, Elevation::Popup, b, shape.panel());
+        cx.canvas
+            .fill_round_rect(b, shape.panel(), &Paint::from(theme.surface()));
 
         for (i, item) in self.items.iter().enumerate() {
             let iy = b.y + i as f32 * item_h;
@@ -232,14 +234,14 @@ impl Node for DropdownPopup {
             let fg = if self.hovered == Some(i) {
                 cx.canvas.fill_round_rect(
                     row,
-                    Radii::all(CONTROL_RADIUS as f32),
+                    shape.control(),
                     &Paint::from(theme.button_hovered()),
                 );
                 theme.text_primary()
             } else if item.as_str() == current.as_str() {
                 cx.canvas.fill_round_rect(
                     row,
-                    Radii::all(CONTROL_RADIUS as f32),
+                    shape.control(),
                     &Paint::from(theme.list_selected_bg()),
                 );
                 theme.list_selected_fg()
@@ -252,8 +254,8 @@ impl Node for DropdownPopup {
 
         cx.canvas.stroke_round_rect(
             b,
-            Radii::all(PANEL_RADIUS as f32),
-            1.0,
+            shape.panel(),
+            shape.border_width,
             &Paint::from(theme.border()),
         );
     }

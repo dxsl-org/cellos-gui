@@ -12,7 +12,7 @@
 //! consumes all events; clicks outside the dialog bounds also pop it.
 
 extern crate alloc;
-use crate::canvas::{Paint, Radii};
+use crate::canvas::Paint;
 use alloc::{boxed::Box, string::String, vec::Vec};
 use core::cell::Cell;
 
@@ -22,8 +22,8 @@ use crate::layout::{Constraints, Length, Point, Rect, Size};
 use crate::node::Node;
 use crate::render_ctx::RenderCtx;
 use crate::signal::SubscriptionHandle;
-use crate::widgets::style::{self, HOVER_TINT, PRESSED_TINT};
-use lipos_raster::{CONTROL_RADIUS, PANEL_RADIUS};
+use crate::theme::Elevation;
+use crate::widgets::style;
 
 // ─── DialogButton ────────────────────────────────────────────────────────────
 
@@ -185,17 +185,17 @@ impl Node for Dialog {
     fn paint(&self, cx: &mut RenderCtx<'_>) {
         let b = self.bounds.get();
         let theme = cx.theme;
+        let shape = theme.shape();
+        let layer = theme.state_layer();
 
-        // Card panel with a 1 px outline.
-        cx.canvas.fill_round_rect(
-            b,
-            Radii::all(PANEL_RADIUS as f32),
-            &Paint::from(theme.surface()),
-        );
+        // Raised panel with an outline.
+        crate::theme::draw_elevation(cx, Elevation::Dialog, b, shape.panel());
+        cx.canvas
+            .fill_round_rect(b, shape.panel(), &Paint::from(theme.surface()));
         cx.canvas.stroke_round_rect(
             b,
-            Radii::all(PANEL_RADIUS as f32),
-            1.0,
+            shape.panel(),
+            shape.border_width,
             &Paint::from(theme.border()),
         );
 
@@ -215,9 +215,9 @@ impl Node for Dialog {
             let (bg, fg) = if btn.is_primary {
                 let accent = theme.accent();
                 let bg = if btn.pressed {
-                    style::tint(theme, accent, PRESSED_TINT)
+                    style::tint(theme, accent, layer.pressed)
                 } else if btn.hovered {
-                    style::tint(theme, accent, HOVER_TINT)
+                    style::tint(theme, accent, layer.hover)
                 } else {
                     accent
                 };
@@ -233,12 +233,12 @@ impl Node for Dialog {
                 (bg, theme.text_primary())
             };
             cx.canvas
-                .fill_round_rect(bb, Radii::all(CONTROL_RADIUS as f32), &Paint::from(bg));
+                .fill_round_rect(bb, shape.control(), &Paint::from(bg));
             if !btn.is_primary {
                 cx.canvas.stroke_round_rect(
                     bb,
-                    Radii::all(CONTROL_RADIUS as f32),
-                    1.0,
+                    shape.control(),
+                    shape.border_width,
                     &Paint::from(theme.border()),
                 );
             }
@@ -319,7 +319,7 @@ mod tests {
     use crate::node::Node;
     use crate::theme::{Theme, DARK_THEME, LIGHT_THEME};
     use crate::widgets::style::test_support::{fills, paint_node, strokes, text_color};
-    use crate::widgets::style::{text_on, tint, HOVER_TINT};
+    use crate::widgets::style::{text_on, tint};
 
     #[test]
     fn a_button_runs_its_callback_then_closes_the_dialog() {
@@ -371,7 +371,10 @@ mod tests {
                 },
             );
             let painted = fills(&paint_node(&mut dialog, theme));
-            assert_eq!(painted[2].1, tint(theme, theme.accent(), HOVER_TINT));
+            assert_eq!(
+                painted[2].1,
+                tint(theme, theme.accent(), theme.state_layer().hover)
+            );
         }
     }
 }

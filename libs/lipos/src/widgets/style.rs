@@ -22,13 +22,9 @@ pub(crate) fn text_on(theme: &dyn Theme, fill: Color) -> Color {
     }
 }
 
-/// `tint` strength for a hovered filled control.
-pub(crate) const HOVER_TINT: u8 = 36;
-/// `tint` strength for a pressed filled control.
-pub(crate) const PRESSED_TINT: u8 = 72;
-
 /// Hover/pressed state of a filled control: tint `fill` towards the theme's
-/// text colour (lightens on dark themes, darkens on light ones).
+/// text colour (lightens on dark themes, darkens on light ones) by `alpha`,
+/// one of the theme's [`StateLayer`](crate::theme::StateLayer) strengths.
 pub(crate) fn tint(theme: &dyn Theme, fill: Color, alpha: u8) -> Color {
     Color::blend_over(theme.text_primary().with_alpha(alpha), fill)
 }

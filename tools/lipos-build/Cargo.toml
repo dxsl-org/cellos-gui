@@ -6,7 +6,7 @@
 name        = "lipos-build"
 version     = "0.3.0"
 edition     = "2021"
-rust-version = "1.88"
+rust-version = "1.89"
 license     = "MIT OR Apache-2.0"
 description = "Cargo build helper: compiles Lipos .lipos files to Rust at build time"
 repository  = "https://github.com/dxsl-org/lipos"

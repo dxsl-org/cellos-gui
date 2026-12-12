@@ -2,7 +2,7 @@
 name = "lipos"
 version = "0.3.0"
 edition = "2021"
-rust-version = "1.88"
+rust-version = "1.89"
 license = "MIT OR Apache-2.0"
 description = "no_std retained UI toolkit with direct pixel rendering"
 repository = "https://github.com/dxsl-org/lipos"

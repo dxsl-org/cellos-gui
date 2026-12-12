@@ -60,7 +60,11 @@ impl<T: Lerp> Clock for State<T> {
             let Some(r) = run.as_mut() else {
                 return;
             };
-            r.elapsed = r.elapsed.saturating_add(dt_ms).min(self.duration);
+            r.elapsed = if crate::theme::reduced_motion() {
+                self.duration
+            } else {
+                r.elapsed.saturating_add(dt_ms).min(self.duration)
+            };
             let t = (self.easing)(r.elapsed as f32 / self.duration as f32);
             let value = r.from.lerp(&r.to, t);
             if r.elapsed >= self.duration {

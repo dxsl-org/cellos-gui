@@ -25,11 +25,20 @@ mod embedded;
 mod error;
 mod input;
 mod platform;
+#[cfg(all(feature = "system-appearance", target_os = "linux"))]
+mod portal;
+#[cfg(all(feature = "system-appearance", target_os = "linux"))]
+mod portal_appearance;
 mod present;
+mod system_appearance;
+#[cfg(feature = "system-appearance")]
+mod system_font;
 mod window;
 
 pub use embedded::Embedded;
 pub use error::Error;
+#[cfg(feature = "system-appearance")]
+pub use system_font::system_fonts;
 pub use window::Window;
 
 use lipos::render::Renderer;

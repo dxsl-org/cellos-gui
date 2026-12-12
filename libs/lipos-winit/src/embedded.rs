@@ -12,13 +12,12 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use lipos::event::{Event, Modifiers};
 use lipos::layout::Point;
 use lipos::render::{BufferTarget, Renderer, TargetRenderer};
-use lipos::theme::SystemPalette;
 use lipos::App;
 use winit::event::{Ime, WindowEvent};
 use winit::window::{Theme, Window, WindowId};
@@ -26,14 +25,11 @@ use winit::window::{Theme, Window, WindowId};
 use crate::input;
 use crate::platform::WinitPlatform;
 use crate::present::Presenter;
+use crate::system_appearance::{self, Attachment};
 use crate::Error;
 
 /// Tick period while the app has running timers.
 const FRAME: Duration = Duration::from_millis(16);
-
-/// Serial of the system palette, shared by every window: the palette is
-/// process-wide, so each change must bump it past every earlier one.
-static THEME_SERIAL: AtomicU32 = AtomicU32::new(0);
 
 /// A Lipos `App` attached to a winit window the host created, for hosts that
 /// run their own event loop (several windows, custom user events, windows
@@ -77,6 +73,8 @@ pub struct Embedded {
     requested: bool,
     /// UI code asked to close; reported once by `take_close_request`.
     close: bool,
+    /// Follows the system appearance until dropped with the window.
+    _appearance: Attachment,
 }
 
 impl Embedded {
@@ -99,7 +97,12 @@ impl Embedded {
         let mut app = make(Box::new(TargetRenderer::from_shared(back)));
         app.set_scale(window.scale_factor() as f32);
         app.set_platform(Box::new(WinitPlatform::new(window.clone())));
-        app.set_waker(wake);
+        let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(wake);
+        app.set_waker({
+            let wake = wake.clone();
+            move || wake()
+        });
+        let appearance = system_appearance::attach(wake, dark(window.theme()));
         let mut embedded = Self {
             app,
             presenter,
@@ -110,9 +113,9 @@ impl Embedded {
             last_frame: Instant::now(),
             requested: false,
             close: false,
+            _appearance: appearance,
             window,
         };
-        set_theme(embedded.window.theme());
         embedded.redraw();
         Ok(embedded)
     }
@@ -143,9 +146,10 @@ impl Embedded {
                 self.redraw();
             }
             WindowEvent::ThemeChanged(theme) => {
-                set_theme(Some(*theme));
+                system_appearance::window_theme(dark(Some(*theme)));
                 self.redraw();
             }
+            WindowEvent::Focused(true) => system_appearance::focused(),
             WindowEvent::ModifiersChanged(m) => self.mods = input::modifiers(m.state()),
             WindowEvent::CursorMoved { position, .. } => {
                 self.cursor = Point::new(position.x as f32, position.y as f32);
@@ -240,13 +244,8 @@ impl Embedded {
     }
 }
 
-/// Linux reports no window theme (X11) or only an app-chosen one
-/// (Wayland), so it stays Light there.
-fn set_theme(theme: Option<Theme>) {
-    let palette = match theme {
-        Some(Theme::Dark) => SystemPalette::Dark,
-        _ => SystemPalette::Light,
-    };
-    let serial = THEME_SERIAL.fetch_add(1, Ordering::Relaxed).wrapping_add(1);
-    lipos::theme::set_system(palette, serial);
+/// Whether a winit window theme is dark. Linux reports no window theme (X11)
+/// or only an app-chosen one (Wayland): `None` there.
+fn dark(theme: Option<Theme>) -> Option<bool> {
+    theme.map(|t| t == Theme::Dark)
 }

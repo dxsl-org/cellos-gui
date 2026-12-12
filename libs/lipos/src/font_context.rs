@@ -8,7 +8,10 @@ use crate::text::{FontId, Fonts, LayoutOptions, TextRun, TextStyle};
 pub struct FontContext {
     fonts: Fonts,
     font: FontId,
+    /// Default size as designed, before `text_scale`.
     size_px: f32,
+    /// The user's text size preference (1: as designed).
+    text_scale: f32,
 }
 
 impl Default for FontContext {
@@ -24,6 +27,32 @@ impl FontContext {
             fonts,
             font: FontId::UI,
             size_px: 16.0,
+            text_scale: 1.0,
+        }
+    }
+
+    /// Draw every text size `scale` times larger (the system's text size
+    /// preference). Returns whether it changed; non-finite or non-positive
+    /// values are ignored.
+    pub fn set_text_scale(&mut self, scale: f32) -> bool {
+        if !scale.is_finite() || scale <= 0.0 || scale == self.text_scale {
+            return false;
+        }
+        self.text_scale = scale;
+        true
+    }
+
+    /// The text size preference applied to every size (1: as designed).
+    pub fn text_scale(&self) -> f32 {
+        self.text_scale
+    }
+
+    /// `px` with the text scale, kept within the sizes the atlas draws.
+    fn scaled(&self, px: f32) -> f32 {
+        if self.text_scale == 1.0 {
+            px
+        } else {
+            (px * self.text_scale).min(128.0)
         }
     }
 
@@ -59,8 +88,13 @@ impl FontContext {
         ok
     }
 
-    /// The default text size in pixels.
+    /// The default text size in pixels, text scale included.
     pub fn size_px(&self) -> f32 {
+        self.scaled(self.size_px)
+    }
+
+    /// The default text size as set, before the text scale.
+    pub fn base_size_px(&self) -> f32 {
         self.size_px
     }
 
@@ -83,13 +117,16 @@ impl FontContext {
     pub fn options(&self, style: &TextStyle) -> LayoutOptions {
         LayoutOptions {
             letter_spacing: style.letter_spacing,
-            ..LayoutOptions::new(style.font(&self.fonts), style.size.unwrap_or(self.size_px))
+            ..LayoutOptions::new(
+                style.font(&self.fonts),
+                self.scaled(style.size.unwrap_or(self.size_px)),
+            )
         }
     }
 
     /// `text` shaped in the default font at the default size.
     pub fn shape(&self, text: &str) -> TextRun {
-        self.fonts.shape(text, self.font, self.size_px)
+        self.fonts.shape(text, self.font, self.size_px())
     }
 
     /// `text` shaped in the default font at `px` pixels.
@@ -99,7 +136,7 @@ impl FontContext {
 
     /// Advance width of `text` at the default size.
     pub fn measure(&self, text: &str) -> f32 {
-        self.fonts.measure(text, self.font, self.size_px)
+        self.fonts.measure(text, self.font, self.size_px())
     }
 
     /// Advance width of `text` at `px` pixels.
@@ -109,7 +146,7 @@ impl FontContext {
 
     /// Line height at the default size.
     pub fn line_height(&self) -> f32 {
-        self.fonts.line_height(self.font, self.size_px)
+        self.fonts.line_height(self.font, self.size_px())
     }
 
     /// Line height at `px` pixels.

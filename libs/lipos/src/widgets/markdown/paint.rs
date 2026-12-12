@@ -3,11 +3,10 @@
 
 use super::block_layout::{Body, LaidBlock, CODE_PAD};
 use super::parse::MarkdownBlock;
-use crate::canvas::{Paint, Radii};
+use crate::canvas::Paint;
 use crate::layout::{Point, Rect};
 use crate::render_ctx::RenderCtx;
 use crate::widgets::text::wrap::paint_words;
-use lipos_raster::PANEL_RADIUS;
 
 /// Paint `blocks` laid out as `laid` inside `b`; blocks outside the clip are
 /// skipped. `px` is the body text size (list bullets).
@@ -55,15 +54,13 @@ pub(super) fn paint_blocks(
                 paint_words(&wrapped.words, spans, origin, color, cx);
             }
             (Body::Code { size_px, line_h }, MarkdownBlock::CodeBlock { lines, .. }) => {
-                cx.canvas.fill_round_rect(
-                    rect,
-                    Radii::all(PANEL_RADIUS as f32),
-                    &Paint::from(theme.surface()),
-                );
+                let shape = theme.shape();
+                cx.canvas
+                    .fill_round_rect(rect, shape.panel(), &Paint::from(theme.surface()));
                 cx.canvas.stroke_round_rect(
                     rect,
-                    Radii::all(PANEL_RADIUS as f32),
-                    1.0,
+                    shape.panel(),
+                    shape.border_width,
                     &Paint::from(theme.border()),
                 );
                 // Only the lines inside the clip: a long listing costs what shows.

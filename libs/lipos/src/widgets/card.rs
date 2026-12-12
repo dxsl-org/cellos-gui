@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Card — a padded panel: [`Decoration`](super::Decoration) with the theme's
-//! surface, border and panel radius.
+//! surface, border and [`Shape`](crate::theme::Shape).
 
 extern crate alloc;
 use super::decoration::Look;
@@ -13,7 +13,6 @@ use crate::event::{Event, EventCx};
 use crate::layout::{Constraints, Point, Rect, Size};
 use crate::node::{MeasureOrLayout, Node};
 use crate::render_ctx::RenderCtx;
-use lipos_raster::PANEL_RADIUS;
 
 /// Container that draws a tinted panel behind its child widget.
 ///
@@ -34,8 +33,6 @@ impl Card {
             child: child.into_node(),
             padding: 8.0,
             look: Look {
-                radius: Value::constant(PANEL_RADIUS as f32),
-                border_width: Value::constant(1.0),
                 themed: true,
                 ..Look::plain()
             },

@@ -25,6 +25,37 @@ lipos_winit::Window::new("Settings", (600, 420))
 Lengths are logical pixels; the window's DPI scale is applied for you.
 `cargo run --example counter` shows a counter and a dropdown.
 
+## System appearance
+
+Apps follow the OS's look while they run: light or dark mode, the accent
+colour (darkened or lightened where it would not read on the palette),
+high contrast, reduced motion and the text size. On Linux all of it comes
+from the XDG settings portal (`org.freedesktop.appearance`, with GNOME's
+`enable-animations`, `text-scaling-factor` and, on Ubuntu, the Yaru theme's
+accent where the portal has no key), and changes arrive as the portal
+announces them. On Windows it comes from `UISettings` and
+`AccessibilitySettings`, read again on their change events and when a window
+gains focus. On macOS it comes from AppKit (the app's effective appearance,
+`controlAccentColor`, the workspace's accessibility options), read when a
+window gains focus or its theme changes and when AppKit announces that the
+system colours or accessibility display options changed; macOS has no app
+text size setting.
+Where nothing is reported (no session bus on Linux) the window's own light or
+dark theme is used. An app with its own theme
+(`App::set_theme`) keeps its colours; motion and text size still apply.
+`cargo run --example appearance` shows what is read.
+
+`run` draws with the OS's UI font, read from the user's machine (nothing is
+bundled): Segoe UI Variable / Segoe UI with Segoe UI Semibold on Windows, SF
+on macOS (no separate semibold face: Inter SemiBold), and the desktop's
+interface font on Linux (GNOME's `font-name`, located with fontdb). Inter
+remains the fallback for missing characters and is used when no OS font is
+found; `Window::system_font(false)` keeps Inter. `lipos_winit::system_fonts()`
+gives the same `Fonts` to apps built with `run_app` or `Embedded`.
+
+Turn both off with `default-features = false` (drops zbus, fontdb and the
+platform crates).
+
 ## Embedding in your own event loop
 
 A host that owns its winit loop (several windows, custom user events, a

@@ -7,7 +7,7 @@
 name = "lipos-winit"
 version = "0.3.0"
 edition = "2021"
-rust-version = "1.88"
+rust-version = "1.89"
 license = "MIT OR Apache-2.0"
 description = "Desktop platform adapter for Lipos (winit window + softbuffer presentation)"
 repository = "https://github.com/dxsl-org/lipos"
@@ -21,4 +21,25 @@ lipos-fonts = { path = "../lipos-fonts", version = "0.3.0" }
 winit = "0.30"
 softbuffer = "0.4"
 arboard = { version = "3", default-features = false }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62.2", optional = true, features = ["UI_ViewManagement"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = { version = "0.6", optional = true }
+block2 = { version = "0.6", optional = true }
+objc2-foundation = { version = "0.3", optional = true, default-features = false, features = ["std", "block2", "NSArray", "NSNotification", "NSObject", "NSOperation", "NSString"] }
+objc2-app-kit = { version = "0.3", optional = true, default-features = false, features = ["std", "objc2-core-foundation", "NSAccessibility", "NSAppearance", "NSApplication", "NSColor", "NSColorSpace", "NSResponder", "NSWorkspace"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = { version = "6", optional = true, default-features = false, features = ["default-rt"] }
+futures-core = { version = "0.3", optional = true, default-features = false }
+fontdb = { version = "0.24", optional = true, default-features = false, features = ["std", "fs", "fontconfig"] }
+
+[features]
+default = ["system-appearance"]
+# Follow the OS's accent colour, light or dark mode, contrast, reduced motion
+# and text size (the settings portal on Linux, UISettings on Windows, AppKit
+# on macOS), and draw with the OS's UI font (fontdb on Linux).
+system-appearance = ["dep:windows", "dep:objc2", "dep:block2", "dep:objc2-foundation", "dep:objc2-app-kit", "dep:zbus", "dep:futures-core", "dep:fontdb"]
 

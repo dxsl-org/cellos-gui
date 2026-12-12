@@ -28,8 +28,6 @@ use crate::node::Node;
 use crate::render_ctx::RenderCtx;
 
 const SCROLL_SPEED: f32 = 30.0;
-const SCROLLBAR_W: f32 = 6.0;
-const THUMB_MIN_H: f32 = 24.0;
 /// Thumb opacity over the track: `text_secondary` at ~55% reads clearly on
 /// both light and dark surfaces without competing with content.
 const THUMB_ALPHA: u8 = 140;
@@ -51,6 +49,8 @@ pub struct ScrollArea {
     last: Cell<Option<Constraints>>,
     /// A scroll changed the offset since the last layout.
     scrolled: Cell<bool>,
+    /// Scroll bar width from the theme at the last layout or measure.
+    bar_w: Cell<f32>,
 }
 
 impl ScrollArea {
@@ -66,6 +66,7 @@ impl ScrollArea {
             bounds_cache: Cell::new(Rect::ZERO),
             last: Cell::new(None),
             scrolled: Cell::new(false),
+            bar_w: Cell::new(crate::theme::Metrics::DEFAULT.scrollbar_width),
         }
     }
 
@@ -81,16 +82,20 @@ impl ScrollArea {
         let w = if self.horizontal {
             UNBOUNDED
         } else {
-            (constraints.max.w - SCROLLBAR_W).max(0.0)
+            (constraints.max.w - self.bar_w.get()).max(0.0)
         };
         Size::new(w, UNBOUNDED)
     }
 
     /// The viewport size for content of `content` size.
     fn viewport(&self, constraints: Constraints, content: Size) -> Size {
-        let bar = if self.horizontal { SCROLLBAR_W } else { 0.0 };
+        let bar = if self.horizontal {
+            self.bar_w.get()
+        } else {
+            0.0
+        };
         constraints.constrain(Size {
-            w: constraints.fill_w(content.w + SCROLLBAR_W),
+            w: constraints.fill_w(content.w + self.bar_w.get()),
             h: constraints.fill_h(content.h + bar),
         })
     }
@@ -104,7 +109,7 @@ impl ScrollArea {
     }
 
     fn max_scroll_x(&self) -> f32 {
-        (self.content_width.get() - (self.bounds_cache.get().w - SCROLLBAR_W)).max(0.0)
+        (self.content_width.get() - (self.bounds_cache.get().w - self.bar_w.get())).max(0.0)
     }
 
     /// Maximum scroll offset — zero when content fits in the viewport.
@@ -115,6 +120,7 @@ impl ScrollArea {
 
 impl Node for ScrollArea {
     fn layout(&mut self, constraints: Constraints, cx: &mut LayoutCx<'_>) -> Size {
+        self.bar_w.set(cx.theme.metrics().scrollbar_width);
         self.last.set(Some(constraints));
         self.scrolled.set(false);
         let max = self.content_max(constraints);
@@ -138,6 +144,7 @@ impl Node for ScrollArea {
     }
 
     fn measure(&mut self, constraints: Constraints, cx: &mut LayoutCx<'_>) -> Size {
+        self.bar_w.set(cx.theme.metrics().scrollbar_width);
         let content = self.child.measure(
             Constraints::new(constraints.origin, self.content_max(constraints)),
             cx,
@@ -176,32 +183,41 @@ impl Node for ScrollArea {
         let content_h = self.content_height.get();
         if content_h > b.h {
             let track = Rect {
-                x: b.x + b.w - SCROLLBAR_W,
+                x: b.x + b.w - self.bar_w.get(),
                 y: b.y,
-                w: SCROLLBAR_W,
+                w: self.bar_w.get(),
                 h: b.h,
             };
             cx.canvas.fill_rect(track, cx.theme.surface());
 
             let max_scroll = (content_h - b.h).max(1.0);
             let thumb_ratio = b.h / content_h;
-            let thumb_h = (thumb_ratio * b.h).max(THUMB_MIN_H).min(b.h);
+            let thumb_h = (thumb_ratio * b.h)
+                .max(cx.theme.metrics().scroll_thumb_min)
+                .min(b.h);
             let thumb_top = b.y + (scroll / max_scroll) * (b.h - thumb_h);
             let thumb = Rect {
                 x: track.x + 1.0,
                 y: thumb_top.clamp(b.y, b.y + b.h - thumb_h),
-                w: SCROLLBAR_W - 2.0,
+                w: self.bar_w.get() - 2.0,
                 h: thumb_h,
             };
             let thumb_color = cx.theme.text_secondary().with_alpha(THUMB_ALPHA);
             cx.canvas.fill_rect(thumb, thumb_color);
         }
         let content_w = self.content_width.get();
-        if self.horizontal && content_w > b.w - SCROLLBAR_W {
-            let room = (b.w - SCROLLBAR_W).max(1.0);
-            let thumb_w = (room * room / content_w).max(THUMB_MIN_H).min(room);
+        if self.horizontal && content_w > b.w - self.bar_w.get() {
+            let room = (b.w - self.bar_w.get()).max(1.0);
+            let thumb_w = (room * room / content_w)
+                .max(cx.theme.metrics().scroll_thumb_min)
+                .min(room);
             let x = b.x + self.scroll_x.get() / (content_w - room).max(1.0) * (room - thumb_w);
-            let thumb = Rect::new(x, b.y + b.h - SCROLLBAR_W + 1.0, thumb_w, SCROLLBAR_W - 2.0);
+            let thumb = Rect::new(
+                x,
+                b.y + b.h - self.bar_w.get() + 1.0,
+                thumb_w,
+                self.bar_w.get() - 2.0,
+            );
             cx.canvas
                 .fill_rect(thumb, cx.theme.text_secondary().with_alpha(THUMB_ALPHA));
         }

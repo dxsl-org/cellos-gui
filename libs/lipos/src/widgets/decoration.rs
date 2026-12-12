@@ -20,8 +20,10 @@ use crate::value::Value;
 mod shadow;
 use shadow::ShadowLook;
 
-/// How a decorated box looks. `None` colors come from the theme when
-/// `themed` (a [`Card`](super::Card)), else draw nothing.
+/// How a decorated box looks. When `themed` (a [`Card`](super::Card)) the
+/// radius and outline width come from the theme's
+/// [`Shape`](crate::theme::Shape) and `None` colors from its palette;
+/// otherwise `None` colors draw nothing.
 pub(crate) struct Look {
     pub background: Option<Value<Paint>>,
     pub radius: Value<f32>,
@@ -70,7 +72,12 @@ impl Look {
         if group {
             cx.canvas.push_opacity(alpha);
         }
-        let radii = Radii::all(*self.radius.get());
+        let shape = cx.theme.shape();
+        let radii = if self.themed {
+            shape.panel()
+        } else {
+            Radii::all(*self.radius.get())
+        };
         self.shadow.paint(b, radii, cx);
         let background = match &self.background {
             Some(paint) => Some(paint.get().clone()),
@@ -87,7 +94,11 @@ impl Look {
         } else {
             content(cx);
         }
-        let width = *self.border_width.get();
+        let width = if self.themed {
+            shape.border_width
+        } else {
+            *self.border_width.get()
+        };
         let color = match &self.border_color {
             Some(c) => Some(*c.get()),
             None if self.themed => Some(cx.theme.border()),

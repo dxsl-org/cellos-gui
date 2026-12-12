@@ -15,9 +15,6 @@ use crate::render_ctx::RenderCtx;
 use crate::signal::SubscriptionHandle;
 use crate::value::Value;
 
-const ROW: f32 = 24.0;
-const DOT: f32 = 16.0;
-const LABEL_GAP: f32 = 6.0;
 /// Between options of a horizontal group.
 const H_GAP: f32 = 16.0;
 
@@ -81,12 +78,13 @@ impl RadioGroup {
 
 impl Node for RadioGroup {
     fn layout(&mut self, constraints: Constraints, cx: &mut crate::layout::LayoutCx<'_>) -> Size {
-        let row_h = ROW.max(cx.font.line_height() + 4.0);
+        let m = cx.theme.metrics();
+        let row_h = m.row_height.max(cx.font.line_height() + 4.0);
         let origin = constraints.origin;
         self.rows.clear();
         let (mut x, mut y, mut w) = (origin.x, origin.y, 0.0_f32);
         for option in self.options.get().iter() {
-            let ow = 2.0 + DOT + LABEL_GAP + cx.font.measure(option) + 2.0;
+            let ow = 2.0 + m.indicator_size + m.label_gap + cx.font.measure(option) + 2.0;
             self.rows.push(Rect::new(x, y, ow, row_h));
             if self.horizontal {
                 x += ow + H_GAP;
@@ -109,24 +107,28 @@ impl Node for RadioGroup {
     fn paint(&self, cx: &mut RenderCtx<'_>) {
         let selected = *self.selected.get();
         let options = self.options.get();
+        let m = cx.theme.metrics();
+        let (d, edge) = (m.indicator_size, cx.theme.shape().border_width);
         for (i, (row, option)) in self.rows.iter().zip(options.iter()).enumerate() {
-            let dot = Rect::new(row.x + 2.0, row.y + (row.h - DOT) * 0.5, DOT, DOT);
-            let round = Radii::all(DOT * 0.5);
+            let dot = Rect::new(row.x + 2.0, row.y + (row.h - d) * 0.5, d, d);
+            let round = Radii::all(d * 0.5);
             cx.canvas
                 .fill_round_rect(dot, round, &Paint::from(cx.theme.input_bg()));
             cx.canvas
-                .stroke_round_rect(dot, round, 1.0, &Paint::from(cx.theme.border()));
+                .stroke_round_rect(dot, round, edge, &Paint::from(cx.theme.border()));
             if i as i32 == selected {
-                let inner = Rect::new(dot.x + 4.0, dot.y + 4.0, DOT - 8.0, DOT - 8.0);
+                // The selected mark fills the middle half of the dot.
+                let inset = d * 0.25;
+                let inner = Rect::new(dot.x + inset, dot.y + inset, d * 0.5, d * 0.5);
                 cx.canvas.fill_round_rect(
                     inner,
-                    Radii::all((DOT - 8.0) * 0.5),
+                    Radii::all(d * 0.25),
                     &Paint::from(cx.theme.check_color()),
                 );
             }
             let ly = row.y + (row.h - cx.line_height()) * 0.5;
             let color = cx.theme.text_primary();
-            cx.draw_text(Point::new(dot.x + DOT + LABEL_GAP, ly), option, color);
+            cx.draw_text(Point::new(dot.x + d + m.label_gap, ly), option, color);
         }
     }
 

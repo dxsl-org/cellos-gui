@@ -218,8 +218,9 @@ pub fn draw_themed_panel(
     w: u32,
     h: u32,
 ) {
-    fill_round_rect(surf, x, y, w, h, PANEL_RADIUS, theme.surface());
-    stroke_round_rect(surf, x, y, w, h, PANEL_RADIUS, theme.border());
+    let radius = theme.shape().panel_radius as u32;
+    fill_round_rect(surf, x, y, w, h, radius, theme.surface());
+    stroke_round_rect(surf, x, y, w, h, radius, theme.border());
 }
 
 /// Draw a themed button using theme tokens (Normal / Hovered / Primary).

@@ -6,14 +6,13 @@ use alloc::{rc::Rc, vec::Vec};
 use core::cell::Cell;
 
 use super::{Menu, MenuEntry};
-use crate::canvas::{Paint, Radii};
+use crate::canvas::Paint;
 use crate::event::{Event, EventCx, KeyCode, MouseButton};
 use crate::layout::{Constraints, Point, Rect, Size};
 use crate::node::Node;
 use crate::popup::Placement;
 use crate::render_ctx::RenderCtx;
 
-const PAD: f32 = 4.0;
 const SEPARATOR_H: f32 = 9.0;
 const MIN_W: f32 = 160.0;
 /// Room left of a title for a check mark.
@@ -147,6 +146,7 @@ impl MenuPopup {
 impl Node for MenuPopup {
     fn layout(&mut self, constraints: Constraints, cx: &mut crate::layout::LayoutCx<'_>) -> Size {
         let row_h = (cx.font.line_height() + 10.0).max(28.0);
+        let pad = cx.theme.metrics().popup_pad;
         let mut w = MIN_W;
         for entry in &self.menu.entries {
             let (title, shortcut) = match entry {
@@ -159,21 +159,21 @@ impl Node for MenuPopup {
             } else {
                 SHORTCUT_GAP + cx.font.measure(shortcut)
             };
-            w = w.max(MARK_W + cx.font.measure(title) + keys + 12.0 + PAD * 2.0);
+            w = w.max(MARK_W + cx.font.measure(title) + keys + 12.0 + pad * 2.0);
         }
         let origin = constraints.origin;
         self.rows.clear();
-        let mut y = origin.y + PAD;
+        let mut y = origin.y + pad;
         for entry in &self.menu.entries {
             let h = match entry {
                 MenuEntry::Separator => SEPARATOR_H,
                 _ => row_h,
             };
             self.rows
-                .push(Rect::new(origin.x + PAD, y, w - PAD * 2.0, h));
+                .push(Rect::new(origin.x + pad, y, w - pad * 2.0, h));
             y += h;
         }
-        let size = Size::new(w, y + PAD - origin.y);
+        let size = Size::new(w, y + pad - origin.y);
         self.bounds = Rect::from_origin_size(origin, size);
         size
     }
@@ -184,11 +184,17 @@ impl Node for MenuPopup {
 
     fn paint(&self, cx: &mut RenderCtx<'_>) {
         let theme = cx.theme;
-        let round = Radii::all(6.0);
+        let shape = theme.shape();
+        let round = shape.panel();
+        crate::theme::draw_elevation(cx, crate::theme::Elevation::Popup, self.bounds, round);
         cx.canvas
             .fill_round_rect(self.bounds, round, &Paint::from(theme.surface()));
-        cx.canvas
-            .stroke_round_rect(self.bounds, round, 1.0, &Paint::from(theme.border()));
+        cx.canvas.stroke_round_rect(
+            self.bounds,
+            round,
+            shape.border_width,
+            &Paint::from(theme.border()),
+        );
         let line_h = cx.line_height();
         for (i, (row, entry)) in self.rows.iter().zip(&self.menu.entries).enumerate() {
             let (title, right, checked, enabled) = match entry {
@@ -212,7 +218,7 @@ impl Node for MenuPopup {
             if self.current.get() == Some(i) || self.open.get() == Some(i) {
                 cx.canvas.fill_round_rect(
                     *row,
-                    Radii::all(4.0),
+                    shape.control(),
                     &Paint::from(theme.button_hovered()),
                 );
             }

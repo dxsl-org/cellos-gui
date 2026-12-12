@@ -15,9 +15,6 @@ use crate::render_ctx::RenderCtx;
 use crate::signal::SubscriptionHandle;
 use crate::value::Value;
 
-const THICKNESS: f32 = 24.0; // across the track (track + thumb headroom)
-const TRACK_H: f32 = 4.0; // track bar thickness in pixels
-const THUMB_R: f32 = 8.0; // thumb half-size
 const NATURAL: f32 = 120.0; // along the track when the length is `shrink`
 
 /// A number in `[minimum, maximum]` (default `[0.0, 1.0]`), set by dragging,
@@ -38,6 +35,8 @@ pub struct Slider {
     dragging: Cell<bool>,
     /// Bounds cached from the last `layout()` call, used in `event()`.
     bounds_cache: Cell<Rect>,
+    /// Thumb half-size from the theme at the last `layout()`.
+    thumb_r: f32,
     width: Length,
     height: Length,
 }
@@ -55,6 +54,7 @@ impl Slider {
             vertical: false,
             dragging: Cell::new(false),
             bounds_cache: Cell::new(Rect::ZERO),
+            thumb_r: crate::theme::Metrics::DEFAULT.thumb_radius,
             width: Length::Fill,
             height: Length::Fill,
         }
@@ -134,10 +134,11 @@ impl Slider {
 
     /// The track inside `b`: (start, length) along the slider's axis.
     fn track(&self, b: Rect) -> (f32, f32) {
+        let r = self.thumb_r;
         if self.vertical {
-            (b.y + THUMB_R, (b.h - THUMB_R * 2.0).max(1.0))
+            (b.y + r, (b.h - r * 2.0).max(1.0))
         } else {
-            (b.x + THUMB_R, (b.w - THUMB_R * 2.0).max(1.0))
+            (b.x + r, (b.w - r * 2.0).max(1.0))
         }
     }
 
@@ -187,11 +188,15 @@ impl Slider {
 }
 
 impl Node for Slider {
-    fn layout(&mut self, constraints: Constraints, _cx: &mut crate::layout::LayoutCx<'_>) -> Size {
+    fn layout(&mut self, constraints: Constraints, cx: &mut crate::layout::LayoutCx<'_>) -> Size {
+        let m = cx.theme.metrics();
+        self.thumb_r = m.thumb_radius;
+        // Across the track: room for the thumb with some headroom.
+        let thickness = m.row_height.max(m.thumb_radius * 2.0);
         let size = constraints.constrain(if self.vertical {
-            Size::new(THICKNESS, self.height.resolve(constraints.max.h, NATURAL))
+            Size::new(thickness, self.height.resolve(constraints.max.h, NATURAL))
         } else {
-            Size::new(self.width.resolve(constraints.max.w, NATURAL), THICKNESS)
+            Size::new(self.width.resolve(constraints.max.w, NATURAL), thickness)
         });
         self.bounds_cache
             .set(Rect::from_origin_size(constraints.origin, size));
@@ -206,18 +211,19 @@ impl Node for Slider {
         let b = self.bounds_cache.get();
         let (start, len) = self.track(b);
         let t = self.fraction(*self.value.get());
-        let half = TRACK_H * 0.5;
+        let track_h = cx.theme.metrics().track_thickness;
+        let half = track_h * 0.5;
         // (track, filled part, thumb centre) along the axis.
         let (track, filled, centre) = if self.vertical {
             let cx_ = b.x + b.w * 0.5;
-            let track = Rect::new(cx_ - half, start, TRACK_H, len);
+            let track = Rect::new(cx_ - half, start, track_h, len);
             let fill_h = len * t;
-            let filled = Rect::new(cx_ - half, start + len - fill_h, TRACK_H, fill_h);
+            let filled = Rect::new(cx_ - half, start + len - fill_h, track_h, fill_h);
             (track, filled, Point::new(cx_, start + len - fill_h))
         } else {
             let cy = b.y + b.h * 0.5;
-            let track = Rect::new(start, cy - half, len, TRACK_H);
-            let filled = Rect::new(start, cy - half, len * t, TRACK_H);
+            let track = Rect::new(start, cy - half, len, track_h);
+            let filled = Rect::new(start, cy - half, len * t, track_h);
             (track, filled, Point::new(start + len * t, cy))
         };
         cx.canvas.fill_rect(track, cx.theme.slider_track());
@@ -226,12 +232,8 @@ impl Node for Slider {
         }
 
         // Thumb — a small square (no trig needed) with a thin border.
-        let thumb = Rect::new(
-            centre.x - THUMB_R,
-            centre.y - THUMB_R,
-            THUMB_R * 2.0,
-            THUMB_R * 2.0,
-        );
+        let r = self.thumb_r;
+        let thumb = Rect::new(centre.x - r, centre.y - r, r * 2.0, r * 2.0);
         let thumb_color = if self.dragging.get() {
             cx.theme.button_pressed()
         } else {
