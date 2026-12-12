@@ -158,6 +158,10 @@ pub trait Canvas {
     /// A 1 px line from `a` to `b`, both ends included.
     fn draw_line(&mut self, a: Point, b: Point, color: Color);
 
+    /// A line `width` pixels wide from `a` to `b` with round ends, for short
+    /// strokes such as check marks.
+    fn stroke_line(&mut self, a: Point, b: Point, width: f32, color: Color);
+
     /// Draw `run` (from [`Fonts::shape`]) with its line's top-left at
     /// `origin`. `fonts` holds the font data its glyph ids refer to.
     fn draw_text_run(&mut self, origin: Point, run: &TextRun, color: Color, fonts: &Fonts);

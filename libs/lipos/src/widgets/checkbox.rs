@@ -19,6 +19,8 @@ use lipos_raster::CONTROL_RADIUS;
 const HEIGHT: f32 = 24.0;
 /// Side length of the toggle box.
 const BOX_SIZE: f32 = 16.0;
+/// Stroke width of the check mark, in pixels.
+const CHECK_WIDTH: f32 = 2.0;
 /// Horizontal gap between box right edge and label text.
 const LABEL_GAP: f32 = 6.0;
 
@@ -116,18 +118,18 @@ impl Node for Checkbox {
             &Paint::from(cx.theme.border()),
         );
 
-        // Checkmark: two-segment ✓ path when checked
+        // Checkmark: two round-ended strokes (✓) when checked
         if *self.checked.get() {
             let check = cx.theme.check_color();
             let (x0, y0) = (box_rect.x, box_rect.y);
             let (x1, y1) = (x0 + box_rect.w, y0 + box_rect.h);
             // Left segment: bottom-left corner towards center-bottom
-            let start = Point::new(x0 + 3.0, y0 + BOX_SIZE * 0.55);
-            let mid = Point::new(x0 + BOX_SIZE * 0.35, y1 - 3.0);
+            let start = Point::new(x0 + 3.5, y0 + BOX_SIZE * 0.5);
+            let mid = Point::new(x0 + BOX_SIZE * 0.4, y1 - 4.0);
             // Right segment: center-bottom up to top-right
-            let end = Point::new(x1 - 3.0, y0 + 4.0);
-            cx.canvas.draw_line(start, mid, check);
-            cx.canvas.draw_line(mid, end, check);
+            let end = Point::new(x1 - 3.5, y0 + 4.0);
+            cx.canvas.stroke_line(start, mid, CHECK_WIDTH, check);
+            cx.canvas.stroke_line(mid, end, CHECK_WIDTH, check);
         }
 
         // Label text (if non-empty)

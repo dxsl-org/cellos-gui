@@ -167,6 +167,11 @@ impl Canvas for FramebufferCanvas<'_> {
             .line_smooth(a.x, a.y, b.x, b.y, color.as_bgra_bytes());
     }
 
+    fn stroke_line(&mut self, a: Point, b: Point, width: f32, color: Color) {
+        self.raster()
+            .line_wide(a.x, a.y, b.x, b.y, width, color.as_bgra_bytes());
+    }
+
     fn draw_text_run(&mut self, origin: Point, run: &TextRun, color: Color, fonts: &Fonts) {
         let clip = self.clip().ints;
         let size = (self.width, self.height, self.stride as usize);

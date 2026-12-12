@@ -108,6 +108,11 @@ impl Canvas for ScaledCanvas<'_> {
         }
     }
 
+    fn stroke_line(&mut self, a: Point, b: Point, width: f32, color: Color) {
+        let (a, b) = (self.point(a), self.point(b));
+        self.inner.stroke_line(a, b, self.len(width), color);
+    }
+
     fn draw_text_run(&mut self, origin: Point, run: &TextRun, color: Color, fonts: &Fonts) {
         let run = scaled_run(run, self.scale);
         let origin = self.point(origin);

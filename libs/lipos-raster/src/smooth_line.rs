@@ -53,6 +53,45 @@ impl Canvas<'_> {
         let (x, y) = if steep { (v, u) } else { (u, v) };
         self.pixel(x, y, color);
     }
+
+    /// An anti-aliased line `width` pixels wide with round ends, from
+    /// (`x0`, `y0`) to (`x1`, `y1`); coordinates name pixels as in
+    /// [`Canvas::line_smooth`]. A pixel is covered by
+    /// `clamp(width / 2 + 0.5 − d)`, `d` its distance to the segment. Cost is
+    /// the line's bounding box inside the clip: meant for short strokes
+    /// (check marks, icons), not long slanted lines.
+    pub fn line_wide(&mut self, x0: f32, y0: f32, x1: f32, y1: f32, width: f32, color: Bgra) {
+        let [x0, y0, x1, y1, width] = [x0, y0, x1, y1, width].map(f64::from);
+        if ![x0, y0, x1, y1, width].iter().all(|v| v.is_finite()) || width <= 0.0 {
+            return;
+        }
+        let reach = width / 2.0 + 1.0;
+        let left = floor(x0.min(x1) - reach).max(self.x0 as f64) as i64;
+        let right = (floor(x0.max(x1) + reach) + 1.0).min(self.x1 as f64) as i64;
+        let top = floor(y0.min(y1) - reach).max(self.y0 as f64) as i64;
+        let bottom = (floor(y0.max(y1) + reach) + 1.0).min(self.y1 as f64) as i64;
+        let (dx, dy) = (x1 - x0, y1 - y0);
+        let length2 = dx * dx + dy * dy;
+        let edge256 = ((width / 2.0 + 0.5) * 256.0) as i64;
+        for y in top..bottom {
+            for x in left..right {
+                let (px, py) = (x as f64 - x0, y as f64 - y0);
+                let t = if length2 == 0.0 {
+                    0.0
+                } else {
+                    ((px * dx + py * dy) / length2).clamp(0.0, 1.0)
+                };
+                let (ex, ey) = (px - t * dx, py - t * dy);
+                let d256 = super::smooth::isqrt64(((ex * ex + ey * ey) * 65536.0) as u64) as i64;
+                let cov = (edge256 - d256).clamp(0, 256) as u32;
+                if cov > 0 {
+                    let mut c = color;
+                    c[3] = ((u32::from(c[3]) * cov + 128) >> 8) as u8;
+                    self.pixel(x, y, c);
+                }
+            }
+        }
+    }
 }
 
 fn floor(v: f64) -> f64 {

@@ -95,3 +95,27 @@ fn far_off_and_non_finite_lines_are_cheap_or_skipped() {
     let nan = draw(|c| c.line_smooth(f32::NAN, 0.0, 5.0, 5.0, WHITE));
     assert!(nan.iter().all(|&v| v == 0));
 }
+
+#[test]
+fn a_wide_line_covers_its_width_with_round_ends() {
+    let px = draw(|c| c.line_wide(5.0, 10.0, 30.0, 10.0, 2.0, WHITE));
+    let column = |x: u32| -> u32 { (0..W).map(|y| u32::from(px[(y * W + x) as usize])).sum() };
+    for x in 8..28 {
+        assert!(
+            column(x).abs_diff(2 * 255) <= 4,
+            "column {x}: {}",
+            column(x)
+        );
+    }
+    assert!(column(4) > 0 && column(4) < column(8), "the end rounds off");
+    assert_eq!(column(3), 0, "nothing before the cap");
+    assert_eq!(column(33), 0, "nothing past the end and its cap");
+    let dot = draw(|c| c.line_wide(10.0, 10.0, 10.0, 10.0, 3.0, WHITE));
+    assert_eq!(
+        dot[(10 * W + 10) as usize],
+        255,
+        "a zero-length line is a dot"
+    );
+    let nan = draw(|c| c.line_wide(f32::NAN, 0.0, 5.0, 5.0, 2.0, WHITE));
+    assert!(nan.iter().all(|&v| v == 0));
+}

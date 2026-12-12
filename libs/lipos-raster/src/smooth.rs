@@ -75,7 +75,7 @@ fn corner_coverage(r: u32, col: u32, row: u32) -> u32 {
     (128 - (dist256 - 256 * i64::from(r))).clamp(0, i64::from(OPAQUE)) as u32
 }
 
-fn isqrt64(n: u64) -> u64 {
+pub(crate) fn isqrt64(n: u64) -> u64 {
     if n < 2 {
         return n;
     }

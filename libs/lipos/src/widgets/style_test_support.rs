@@ -57,6 +57,9 @@ impl Canvas for Recorder {
     fn draw_line(&mut self, _a: Point, _b: Point, color: Color) {
         self.ops.push(Op::Line(color));
     }
+    fn stroke_line(&mut self, _a: Point, _b: Point, _width: f32, color: Color) {
+        self.ops.push(Op::Line(color));
+    }
     fn draw_text_run(&mut self, _pos: Point, run: &TextRun, color: Color, fonts: &Fonts) {
         let chars = &mut self.chars;
         let text = run
