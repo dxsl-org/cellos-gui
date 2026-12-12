@@ -1,0 +1,252 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! [`Embedded`]: one Lipos `App` in a window of an event loop the host owns.
+//!
+//! Frame contract:
+//! - input is buffered as Lipos events and [`Embedded::about_to_wait`] asks
+//!   for a redraw;
+//! - `RedrawRequested` ticks the app and presents what it damaged; a redraw we
+//!   did not ask for (the window system lost the contents) presents the whole
+//!   frame;
+//! - while the app has timers (animations, toasts) ticks continue every
+//!   `FRAME`; otherwise the window sleeps until the next input.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::{Duration, Instant};
+
+use lipos::event::{Event, Modifiers};
+use lipos::layout::Point;
+use lipos::render::{BufferTarget, Renderer, TargetRenderer};
+use lipos::theme::SystemPalette;
+use lipos::App;
+use winit::event::{Ime, WindowEvent};
+use winit::window::{Theme, Window, WindowId};
+
+use crate::input;
+use crate::platform::WinitPlatform;
+use crate::present::Presenter;
+use crate::Error;
+
+/// Tick period while the app has running timers.
+const FRAME: Duration = Duration::from_millis(16);
+
+/// Serial of the system palette, shared by every window: the palette is
+/// process-wide, so each change must bump it past every earlier one.
+static THEME_SERIAL: AtomicU32 = AtomicU32::new(0);
+
+/// A Lipos `App` attached to a winit window the host created, for hosts that
+/// run their own event loop (several windows, custom user events, windows
+/// drawn by other means beside it).
+///
+/// The host owns the loop and the window's lifetime; per window it:
+/// - forwards that window's events to [`handle_event`](Self::handle_event);
+/// - calls [`about_to_wait`](Self::about_to_wait) from its own
+///   `about_to_wait` and sleeps no later than the earliest deadline returned;
+/// - calls [`wake`](Self::wake) when the `wake` callback given to
+///   [`new`](Self::new) fired (it may fire on any thread);
+/// - closes the window on `CloseRequested` or when
+///   [`take_close_request`](Self::take_close_request) is true, by dropping
+///   the `Embedded` (and its window).
+///
+/// ```no_run
+/// use std::rc::Rc;
+/// use lipos::prelude::*;
+/// # fn host(window: winit::window::Window) -> Result<(), lipos_winit::Error> {
+/// let mut ui = lipos_winit::Embedded::new(
+///     Rc::new(window),
+///     |renderer| App::new(Text::new("Hello").into_node(), renderer)
+///         .with_font(lipos_fonts::INTER_REGULAR, 16.0),
+///     || { /* send a user event; its handler calls `ui.wake()` */ },
+/// )?;
+/// // In `window_event` for `ui.id()`:      ui.handle_event(&event)?;
+/// // In `about_to_wait`:                   let next = ui.about_to_wait();
+/// # let _ = &mut ui; Ok(()) }
+/// ```
+pub struct Embedded {
+    window: Rc<Window>,
+    app: App,
+    presenter: Presenter,
+    pending: Vec<Event>,
+    cursor: Point,
+    mods: Modifiers,
+    /// An input method is composing for us: typed text arrives as its commits.
+    ime: bool,
+    last_frame: Instant,
+    /// We asked for the next `RedrawRequested` (input, resize, timers).
+    requested: bool,
+    /// UI code asked to close; reported once by `take_close_request`.
+    close: bool,
+}
+
+impl Embedded {
+    /// Attach a Lipos app to a window the host created. `make` builds the
+    /// `App` from the window's renderer (the same maker as
+    /// [`run_app`](crate::run_app)). `wake` is called from any thread when
+    /// the app received a value from another thread; the host must then call
+    /// [`wake`](Self::wake) on its loop thread (e.g. through its
+    /// `EventLoopProxy`). Errors: the softbuffer surface could not be made.
+    pub fn new(
+        window: Rc<Window>,
+        make: impl FnOnce(Box<dyn Renderer>) -> App,
+        wake: impl Fn() + Send + Sync + 'static,
+    ) -> Result<Self, Error> {
+        let back = Rc::new(RefCell::new(BufferTarget::new(1, 1)));
+        let mut presenter = Presenter::new(window.clone(), back.clone())
+            .map_err(|e| Error::Surface(e.to_string()))?;
+        let size = window.inner_size();
+        presenter.resize(size.width, size.height);
+        let mut app = make(Box::new(TargetRenderer::from_shared(back)));
+        app.set_scale(window.scale_factor() as f32);
+        app.set_platform(Box::new(WinitPlatform::new(window.clone())));
+        app.set_waker(wake);
+        let mut embedded = Self {
+            app,
+            presenter,
+            pending: Vec::new(),
+            cursor: Point::new(0.0, 0.0),
+            mods: Modifiers::default(),
+            ime: false,
+            last_frame: Instant::now(),
+            requested: false,
+            close: false,
+            window,
+        };
+        set_theme(embedded.window.theme());
+        embedded.redraw();
+        Ok(embedded)
+    }
+
+    /// The window the app is drawn in.
+    pub fn window(&self) -> &Rc<Window> {
+        &self.window
+    }
+
+    /// The id of [`window`](Self::window), to route events.
+    pub fn id(&self) -> WindowId {
+        self.window.id()
+    }
+
+    /// Feed one event of this window. `CloseRequested` is ignored (the host
+    /// decides); `RedrawRequested` ticks the app and presents the frame.
+    /// Errors: the frame could not be presented.
+    pub fn handle_event(&mut self, event: &WindowEvent) -> Result<(), Error> {
+        match event {
+            WindowEvent::Resized(size) => {
+                if self.presenter.resize(size.width, size.height) {
+                    self.app.mark_dirty();
+                    self.redraw();
+                }
+            }
+            WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
+                self.app.set_scale(*scale_factor as f32);
+                self.redraw();
+            }
+            WindowEvent::ThemeChanged(theme) => {
+                set_theme(Some(*theme));
+                self.redraw();
+            }
+            WindowEvent::ModifiersChanged(m) => self.mods = input::modifiers(m.state()),
+            WindowEvent::CursorMoved { position, .. } => {
+                self.cursor = Point::new(position.x as f32, position.y as f32);
+                self.pending.push(Event::MouseMove { pos: self.cursor });
+            }
+            WindowEvent::CursorLeft { .. } => {
+                // Off every widget, so hover ends.
+                self.cursor = Point::new(-1.0, -1.0);
+                self.pending.push(Event::MouseMove { pos: self.cursor });
+            }
+            WindowEvent::MouseInput { state, button, .. } => {
+                self.pending
+                    .extend(input::button(*button, *state, self.cursor));
+            }
+            WindowEvent::MouseWheel { delta, .. } => {
+                self.pending.push(input::scroll(*delta, self.cursor));
+            }
+            WindowEvent::KeyboardInput { event, .. } => {
+                // With an input method on, text comes as `Ime::Commit`, not here.
+                let text = event.text.as_deref().filter(|_| !self.ime);
+                self.pending
+                    .extend(input::key(&event.logical_key, event.state, text, self.mods));
+            }
+            WindowEvent::Ime(ime) => {
+                self.ime = !matches!(ime, Ime::Disabled);
+                self.pending.extend(input::ime(ime.clone()));
+            }
+            WindowEvent::RedrawRequested => {
+                self.frame().map_err(|e| Error::Present(e.to_string()))?;
+                self.close |= self.app.take_close_request();
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// The app got a value from another thread: schedule a tick to run its
+    /// receiver.
+    pub fn wake(&mut self) {
+        self.redraw();
+    }
+
+    /// Call from the host's `about_to_wait`. Requests a redraw if input is
+    /// pending or a timer is due, and returns when the host must wake up next
+    /// for timers and animations (`None`: only on input). A host with several
+    /// windows sleeps until the earliest deadline of all of them.
+    pub fn about_to_wait(&mut self) -> Option<Instant> {
+        if !self.pending.is_empty() {
+            self.redraw();
+        }
+        let ms = self.app.next_deadline()?;
+        // Animations tick every frame; timers sleep until they are due.
+        let next = self.last_frame + Duration::from_millis(u64::from(ms)).max(FRAME);
+        if Instant::now() >= next {
+            self.redraw();
+        }
+        Some(next)
+    }
+
+    /// True once after UI code asked to close through `App::close_handle`.
+    pub fn take_close_request(&mut self) -> bool {
+        std::mem::take(&mut self.close) | self.app.take_close_request()
+    }
+
+    /// The app, e.g. to mark it dirty after changing state from outside.
+    pub fn app_mut(&mut self) -> &mut App {
+        &mut self.app
+    }
+
+    fn redraw(&mut self) {
+        self.requested = true;
+        self.window.request_redraw();
+    }
+
+    fn frame(&mut self) -> Result<(), softbuffer::SoftBufferError> {
+        let asked = std::mem::take(&mut self.requested);
+        let now = Instant::now();
+        let dt = now.duration_since(self.last_frame).as_millis();
+        self.last_frame = now;
+        let events = std::mem::take(&mut self.pending);
+        let rendered = self
+            .app
+            .tick_with_dt(&events, u32::try_from(dt).unwrap_or(u32::MAX));
+        self.window.pre_present_notify();
+        if rendered {
+            self.presenter.present()
+        } else if !asked {
+            self.presenter.present_all()
+        } else {
+            Ok(())
+        }
+    }
+}
+
+/// Linux reports no window theme (X11) or only an app-chosen one
+/// (Wayland), so it stays Light there.
+fn set_theme(theme: Option<Theme>) {
+    let palette = match theme {
+        Some(Theme::Dark) => SystemPalette::Dark,
+        _ => SystemPalette::Light,
+    };
+    let serial = THEME_SERIAL.fetch_add(1, Ordering::Relaxed).wrapping_add(1);
+    lipos::theme::set_system(palette, serial);
+}

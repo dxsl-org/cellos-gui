@@ -14,16 +14,21 @@
 //! Lengths are logical pixels: the app is drawn at the window's DPI scale
 //! (`App::set_scale`), and again when it changes (the window moves to another
 //! monitor).
+//!
+//! Hosts that own their event loop (several windows, custom user events)
+//! attach an app to each of their windows with [`Embedded`] instead.
 
 #![deny(missing_docs)]
 
 mod app;
+mod embedded;
 mod error;
 mod input;
 mod platform;
 mod present;
 mod window;
 
+pub use embedded::Embedded;
 pub use error::Error;
 pub use window::Window;
 
