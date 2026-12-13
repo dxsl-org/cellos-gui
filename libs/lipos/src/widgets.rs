@@ -80,7 +80,7 @@ pub use image::Image;
 pub use key_area::{KeyArea, KeyEvent};
 pub use line_chart::{LineChart, Series};
 pub use list_view::{ListDataProvider, ListView, VecProvider, VirtualListView};
-pub use markdown::{Markdown, MarkdownSource};
+pub use markdown::{CodeStyle, Markdown, MarkdownSource};
 pub use menu::{ContextMenuArea, Menu, MenuBar, MenuItem};
 pub use plain_text::Text;
 pub use popup_anchor::PopupAnchor;

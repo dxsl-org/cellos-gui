@@ -92,7 +92,7 @@ fn blocks_resolve_colours_from_the_theme() {
         for text in ["Title", "Body", "let x", "Item"] {
             assert_eq!(text_color(&buf, text), Some(theme.text_primary()), "{text}");
         }
-        assert_eq!(text_color(&buf, "*"), Some(theme.text_secondary()));
+        assert_eq!(text_color(&buf, "•"), Some(theme.text_secondary()));
         assert_eq!(text_color(&buf, "Quote"), Some(theme.text_secondary()));
         let painted = fills(&buf);
         assert_eq!(painted[0].1, theme.surface());
@@ -113,13 +113,21 @@ fn editing_one_block_lays_out_only_that_block() {
 
     source.set(paragraphs(50, Some(25)));
     let mut font = FontContext::default();
-    let resized = dirty
-        .borrow_mut()
-        .take_measures()
-        .iter()
-        .any(|p| p.changed(&mut font));
+    assert_eq!(
+        dirty.borrow_mut().take(),
+        None,
+        "the probe marks what changed"
+    );
+    let probes = dirty.borrow_mut().take_measures();
+    let resized = probes.iter().any(|p| p.changed(&mut font));
     assert!(!resized, "a same-height edit is a repaint");
     assert_eq!(view.block_layouts(), 51);
+    let damage = dirty.borrow_mut().take().expect("a repaint");
+    let block = view.doc.borrow().laid[25].clone();
+    assert!(
+        damage.y <= block.y && damage.y > view.doc.borrow().laid[24].y,
+        "{damage:?}"
+    );
 
     lay(&mut view, 400.0);
     assert_eq!(view.block_layouts(), 51, "the relayout reuses every block");

@@ -146,6 +146,12 @@ impl DirtyRect {
     /// lays out only if the probe reports a new size.
     pub fn mark_measure(&mut self, rect: Rect, probe: Rc<dyn Measure>) {
         self.mark(rect);
+        self.queue_measure(probe);
+    }
+
+    /// Re-measure `probe` before the next frame without repainting anything
+    /// yet: the probe marks what it changed itself.
+    pub(crate) fn queue_measure(&mut self, probe: Rc<dyn Measure>) {
         let queued = self
             .measures
             .iter()

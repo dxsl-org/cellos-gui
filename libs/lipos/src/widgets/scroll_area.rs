@@ -228,6 +228,17 @@ impl Node for ScrollArea {
                 delta_x,
                 delta_y,
             } if b.contains(*pos) => {
+                // The sideways part goes to the content first (a wide code
+                // block or table scrolls inside itself), then to this area.
+                let sideways = *delta_x != 0.0 && {
+                    let only_x = Event::Scroll {
+                        pos: *pos,
+                        delta_x: *delta_x,
+                        delta_y: 0.0,
+                    };
+                    self.child.event(&only_x, cx)
+                };
+                let delta_x = if sideways { 0.0 } else { *delta_x };
                 // delta_y: negative = scroll down (conventional mouse wheel direction)
                 let new_y =
                     (self.scroll_y.get() - delta_y * SCROLL_SPEED).clamp(0.0, self.max_scroll());

@@ -23,12 +23,14 @@ impl Paragraph {
     }
 
     /// Paints with the top-left at `origin`; `fallback` colours spans without
-    /// their own. Runs outside the clip are skipped.
+    /// their own; `chips` puts code spans on a chip (not inside a code block).
+    /// Runs outside the clip are skipped.
     pub(crate) fn paint(
         &self,
         spans: &[TextSpan],
         origin: Point,
         fallback: Color,
+        chips: bool,
         cx: &mut RenderCtx<'_>,
     ) {
         let clip = cx.canvas.clip_rect();
@@ -49,7 +51,7 @@ impl Paragraph {
             });
             let bg = span
                 .bg_color
-                .or_else(|| span.code.then(|| cx.theme.button_normal()));
+                .or_else(|| (chips && span.code).then(|| cx.theme.button_normal()));
             if let Some(bg) = bg {
                 cx.canvas.fill_rect(chip, bg);
             }

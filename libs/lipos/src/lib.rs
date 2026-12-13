@@ -67,7 +67,7 @@ pub mod markdown {
     pub use crate::widgets::markdown::parse::{
         parse, Block, BlockKind, ColumnAlign, IncrementalDoc, MAX_NESTING, MAX_TABLE_COLUMNS,
     };
-    pub use crate::widgets::MarkdownSource;
+    pub use crate::widgets::{CodeStyle, MarkdownSource};
 }
 
 /// Drawing: the canvas trait widgets paint through, the renderers that drive

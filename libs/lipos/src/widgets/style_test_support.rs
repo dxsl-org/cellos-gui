@@ -191,6 +191,8 @@ fn solid(paint: &Paint) -> Color {
 fn char_of(fonts: &Fonts, font: FontId, glyph: u16) -> char {
     let candidates = (0x20u32..0x250)
         .chain(0x1EA0..0x1F00)
+        .chain(0x2010..0x2030)
+        .chain(0x25A0..0x25F0)
         .filter_map(char::from_u32);
     for c in candidates {
         let mut buf = [0u8; 4];

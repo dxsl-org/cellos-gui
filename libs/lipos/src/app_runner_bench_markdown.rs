@@ -9,7 +9,8 @@
 //! passes it caused and the Markdown blocks laid out again per tick.
 //! `bench_markdown_append` streams a 20 KB chat transcript in ~4-byte chunks:
 //! the parse per append (`IncrementalDoc`), and append + tick through a
-//! `Markdown::from_source` widget.
+//! `Markdown::from_source` widget. `bench_markdown_stream` is the append +
+//! tick on a 1920×1080 surface (budget: p99 under 1 ms).
 
 extern crate std;
 
@@ -125,6 +126,28 @@ fn bench_markdown_append() {
         let (p50, p99, max) = percentiles(samples);
         std::println!("{name:<30} {p50:>9.1} {p99:>9.1} {max:>9.1}");
     }
+}
+
+#[test]
+#[ignore = "benchmark; run explicitly with --ignored --nocapture"]
+fn bench_markdown_stream() {
+    let (text, tokens) = streamed_transcript();
+    let source = MarkdownSource::new("");
+    let root = ScrollArea::new(Markdown::from_source(&source));
+    let target = BufferTarget::new(1920, 1080);
+    let mut app = App::new(root, Box::new(TargetRenderer::new(target)));
+    app.tick(&[]);
+    let mut tick_us = Vec::with_capacity(tokens.len());
+    for &(a, b) in &tokens {
+        let start = Instant::now();
+        source.append(&text[a..b]);
+        app.tick(&[]);
+        tick_us.push(start.elapsed().as_nanos() as f64 / 1_000.0);
+    }
+    let (p50, p99, max) = percentiles(&mut tick_us);
+    std::println!(
+        "S1 append + tick (1920x1080)   p50 {p50:.1} us, p99 {p99:.1} us, max {max:.1} us"
+    );
 }
 
 #[test]

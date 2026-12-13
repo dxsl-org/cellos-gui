@@ -160,7 +160,7 @@ impl Node for RichText {
         let spans = self.spans.get();
         cache
             .wrapped
-            .paint(&spans, self.bounds.origin(), fallback, cx);
+            .paint(&spans, self.bounds.origin(), fallback, true, cx);
     }
 
     fn event(&mut self, event: &Event, _cx: &EventCx<'_>) -> bool {
