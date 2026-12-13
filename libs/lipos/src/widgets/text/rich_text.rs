@@ -11,6 +11,7 @@ use alloc::{boxed::Box, rc::Rc, string::String, vec::Vec};
 use core::cell::RefCell;
 
 use super::paragraph::Paragraph;
+use super::selection::SelectableText;
 use super::span::TextSpan;
 use super::LinkHandler;
 use super::{link_press, LinkPress};
@@ -18,7 +19,7 @@ use crate::canvas::Color;
 use crate::dirty::{DirtyRegion, Measure};
 use crate::event::{Event, EventCx};
 use crate::font_context::FontContext;
-use crate::layout::{Constraints, Rect, Size};
+use crate::layout::{Constraints, Point, Rect, Size};
 use crate::node::Node;
 use crate::render_ctx::RenderCtx;
 use crate::signal::{SubscriptionHandle, WeakSignal};
@@ -154,6 +155,10 @@ impl Node for RichText {
         self.bounds
     }
 
+    fn selectable_text(&self) -> Option<&dyn SelectableText> {
+        Some(self)
+    }
+
     fn paint(&self, cx: &mut RenderCtx<'_>) {
         let fallback = self.color.unwrap_or_else(|| cx.theme.text_primary());
         let cache = self.cache.borrow();
@@ -209,5 +214,39 @@ impl Node for RichText {
             }));
         }
         handles
+    }
+}
+
+impl SelectableText for RichText {
+    fn text_len(&self) -> usize {
+        self.spans.get().iter().map(|s| s.text.len()).sum()
+    }
+
+    fn text_bounds(&self) -> Rect {
+        self.bounds
+    }
+
+    fn hit(&self, p: Point) -> usize {
+        let o = self.bounds.origin();
+        self.cache
+            .borrow()
+            .wrapped
+            .hit(Point::new(p.x - o.x, p.y - o.y))
+    }
+
+    fn selection_rects(&self, range: core::ops::Range<usize>, out: &mut Vec<Rect>) {
+        let from = out.len();
+        self.cache.borrow().wrapped.selection_rects(range, out);
+        let o = self.bounds.origin();
+        for r in &mut out[from..] {
+            *r = r.offset(o.x, o.y);
+        }
+    }
+
+    fn text_in(&self, range: core::ops::Range<usize>) -> String {
+        self.cache
+            .borrow()
+            .wrapped
+            .text_in(&self.spans.get(), range)
     }
 }

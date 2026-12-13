@@ -130,6 +130,13 @@ pub trait Node: 'static {
         None
     }
 
+    /// Read-only text a [`SelectableArea`](crate::widgets::SelectableArea)
+    /// around the widget can select; `None` (the default) for widgets
+    /// without any. The area does not look inside a widget that has some.
+    fn selectable_text(&self) -> Option<&dyn crate::widgets::SelectableText> {
+        None
+    }
+
     /// Whether the widget takes no slot in its parent's layout right now: a
     /// flex container gives it no size and no gap. Read live, before layout.
     fn is_collapsed(&self) -> bool {
@@ -160,6 +167,12 @@ pub trait Node: 'static {
     /// focus since the last call (clears the request).
     fn take_focus_request(&mut self) -> bool {
         false
+    }
+
+    /// Whether the app draws the focus ring around this node while it has
+    /// the focus (`false` for a region focused only to take shortcuts).
+    fn draws_focus_ring(&self) -> bool {
+        true
     }
 
     /// Whether focus may go to this node's children (`false` for a disabled

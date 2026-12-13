@@ -17,6 +17,7 @@ lipos-raster = { path = "../lipos-raster", version = "0.3.0" }
 lipos-text = { path = "../lipos-text", version = "0.3.0" }
 lipos-fonts = { path = "../lipos-fonts", version = "0.3.0" }
 libm = "0.2"
+unicode-segmentation = "1"
 lipos-macros = { path = "../lipos-macros", version = "0.3.0", optional = true }
 zune-core = { version = "0.5.4", default-features = false, optional = true }
 zune-png = { version = "0.5.2", default-features = false, optional = true }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Input services of `App`: the platform (clipboard, input method), double
-//! clicks, and reporting where text is typed.
+//! and triple clicks, and reporting where text is typed.
 
 extern crate alloc;
 use alloc::{boxed::Box, rc::Rc};
@@ -15,12 +15,14 @@ const DOUBLE_CLICK_MS: u32 = 500;
 /// … and this close in place (pixels, each axis).
 const DOUBLE_CLICK_SLOP: f32 = 4.0;
 
-/// The last left press, for double clicks.
+/// The last left press, for double and triple clicks.
 #[derive(Default)]
 pub(super) struct Clicks {
     last: Option<Point>,
     /// Milliseconds since `last`.
     since: u32,
+    /// Presses in the current run (1 to 3).
+    count: u8,
 }
 
 impl Clicks {
@@ -28,17 +30,23 @@ impl Clicks {
         self.since = self.since.saturating_add(dt_ms);
     }
 
-    /// Record a left press at `pos`; `true` when it completes a double click
-    /// (a third press starts over).
-    fn press(&mut self, pos: Point) -> bool {
-        let double = self.last.is_some_and(|p| {
+    /// Record a left press at `pos`; returns its place in a run of presses
+    /// close in time and place: 1, 2 (double click) or 3 (triple click; a
+    /// fourth press starts a new run).
+    fn press(&mut self, pos: Point) -> u8 {
+        let near = self.last.is_some_and(|p| {
             self.since <= DOUBLE_CLICK_MS
                 && (p.x - pos.x).abs() <= DOUBLE_CLICK_SLOP
                 && (p.y - pos.y).abs() <= DOUBLE_CLICK_SLOP
         });
-        self.last = (!double).then_some(pos);
+        self.count = if near && self.count < 3 {
+            self.count + 1
+        } else {
+            1
+        };
+        self.last = Some(pos);
         self.since = 0;
-        double
+        self.count
     }
 }
 
@@ -50,15 +58,18 @@ impl App {
         self.text_input = None;
     }
 
-    /// After a left press is routed: send `DoubleClick` if it was the second.
+    /// After a left press is routed: send `DoubleClick` if it was the second,
+    /// `TripleClick` if the third.
     pub(super) fn after_press(&mut self, ev: &Event) {
         if let Event::MousePress {
             pos,
             button: MouseButton::Left,
         } = ev
         {
-            if self.clicks.press(*pos) {
-                self.dispatch(&Event::DoubleClick { pos: *pos });
+            match self.clicks.press(*pos) {
+                2 => self.dispatch(&Event::DoubleClick { pos: *pos }),
+                3 => self.dispatch(&Event::TripleClick { pos: *pos }),
+                _ => {}
             }
         }
     }

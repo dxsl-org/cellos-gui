@@ -527,6 +527,7 @@ dependencies = [
  "lipos-text",
  "pulldown-cmark",
  "qrcodegen-no-heap",
+ "unicode-segmentation",
  "zune-core",
  "zune-jpeg",
  "zune-png",

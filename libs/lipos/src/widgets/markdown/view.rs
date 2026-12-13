@@ -83,13 +83,13 @@ pub struct Markdown {
     /// The app's text when built with [`Markdown::new`], copied into `source`
     /// when it changes.
     text: Option<Value<String>>,
-    source: MarkdownSource,
+    pub(super) source: MarkdownSource,
     font_scale: Value<f32>,
     on_link: LinkHandler,
     on_code_copy: CopyHandler,
     /// URL of the link under the last press, until the release.
     pressed_link: Option<String>,
-    bounds: Rect,
+    pub(super) bounds: Rect,
     pub(super) doc: Rc<RefCell<Doc>>,
 }
 
@@ -243,6 +243,10 @@ impl Node for Markdown {
 
     fn bounds(&self) -> Rect {
         self.bounds
+    }
+
+    fn selectable_text(&self) -> Option<&dyn crate::widgets::SelectableText> {
+        Some(self)
     }
 
     fn paint(&self, cx: &mut RenderCtx<'_>) {

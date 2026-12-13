@@ -745,6 +745,7 @@ dependencies = [
  "lipos-macros",
  "lipos-raster",
  "lipos-text",
+ "unicode-segmentation",
 ]
 
 [[package]]

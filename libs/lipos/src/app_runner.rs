@@ -563,13 +563,17 @@ impl App {
         }
 
         // Snapshot focus bounds before the borrow split — Option<Rect> is Copy.
-        let focus_bounds = self.focus.current_bounds().map(|b| {
-            let kind = self
-                .focused_path()
-                .and_then(|(layer, path)| crate::tree::node_at(layer, path))
-                .map_or(crate::theme::ControlKind::Other, |n| n.control_kind());
-            (b, kind)
-        });
+        let focused = self
+            .focused_path()
+            .and_then(|(layer, path)| crate::tree::node_at(layer, path));
+        let focus_bounds = self
+            .focus
+            .current_bounds()
+            .filter(|_| focused.is_none_or(|n| n.draws_focus_ring()))
+            .map(|b| {
+                let kind = focused.map_or(crate::theme::ControlKind::Other, |n| n.control_kind());
+                (b, kind)
+            });
 
         // Split borrows: renderer, font_ctx, theme, root, overlays, and
         // toast_entries are all disjoint struct fields.

@@ -184,6 +184,12 @@ pub enum Event {
         /// Pointer position, screen-space pixels.
         pos: Point,
     },
+    /// A third left press close in time and place to a double click; follows
+    /// that press, to the widgets under it.
+    TripleClick {
+        /// Pointer position, screen-space pixels.
+        pos: Point,
+    },
 
     // Lifecycle events (Direct, fired on focus change)
     /// The widget gained keyboard focus.
@@ -203,7 +209,8 @@ impl Event {
             | Self::TouchBegin { pos, .. }
             | Self::TouchMove { pos, .. }
             | Self::TouchEnd { pos, .. }
-            | Self::DoubleClick { pos } => Some(*pos),
+            | Self::DoubleClick { pos }
+            | Self::TripleClick { pos } => Some(*pos),
             _ => None,
         }
     }
@@ -222,7 +229,8 @@ impl Event {
             Self::MousePress { pos, .. }
             | Self::TouchBegin { pos, .. }
             | Self::Scroll { pos, .. }
-            | Self::DoubleClick { pos } => Some(*pos),
+            | Self::DoubleClick { pos }
+            | Self::TripleClick { pos } => Some(*pos),
             _ => None,
         }
     }

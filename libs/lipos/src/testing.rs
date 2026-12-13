@@ -167,6 +167,14 @@ impl Harness {
         self.click(x, y);
     }
 
+    /// Three left clicks at (`x`, `y`) in consecutive ticks: the app reports a
+    /// double click on the second and a triple click on the third.
+    pub fn triple_click(&mut self, x: f32, y: f32) {
+        self.click(x, y);
+        self.click(x, y);
+        self.click(x, y);
+    }
+
     /// A left-button drag from `from` to `to`: a press, `steps` moves along
     /// the line (at least one, ending on `to`), then a release, one tick each.
     pub fn drag(&mut self, from: (f32, f32), to: (f32, f32), steps: u32) {

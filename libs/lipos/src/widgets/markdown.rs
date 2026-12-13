@@ -7,6 +7,7 @@ mod doc;
 mod flatten;
 mod paint;
 pub(crate) mod parse;
+mod select;
 mod source;
 mod table;
 mod view;

@@ -111,35 +111,15 @@ impl Editor {
         self.cursor = text.len();
     }
 
-    /// Select the word (or the run of spaces or punctuation) at `pos`.
+    /// Select the word (UAX #29; or the run of spaces, or a punctuation
+    /// mark) at `pos`.
     pub fn select_word_at(&mut self, text: &str, pos: usize) {
-        let pos = floor(text, pos);
-        let kind = |c: char| {
-            (
-                c.is_alphanumeric() || c == '_' || is_combining_mark(c),
-                c == '\n',
-            )
-        };
-        let at = text[pos..]
-            .chars()
-            .next()
-            .or_else(|| text[..pos].chars().next_back());
-        let Some(at) = at else {
+        if text.is_empty() {
             return;
-        };
-        let class = kind(at);
-        let start = text[..pos]
-            .char_indices()
-            .rev()
-            .take_while(|&(_, c)| kind(c) == class)
-            .last()
-            .map_or(pos, |(i, _)| i);
-        let end = text[pos..]
-            .char_indices()
-            .find(|&(_, c)| kind(c) != class)
-            .map_or(text.len(), |(i, _)| pos + i);
-        self.anchor = start;
-        self.cursor = end;
+        }
+        let word = crate::widgets::text::selection::word_at(text, floor(text, pos));
+        self.anchor = word.start;
+        self.cursor = word.end;
         self.typing = false;
     }
 

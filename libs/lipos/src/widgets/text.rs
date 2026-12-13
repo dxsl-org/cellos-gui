@@ -6,12 +6,15 @@ extern crate alloc;
 mod link;
 pub(crate) mod paragraph;
 mod paragraph_paint;
+mod paragraph_select;
 mod rich_text;
+pub(crate) mod selection;
 mod span;
 
 pub(crate) use link::{link_press, LinkPress};
 
 pub use rich_text::RichText;
+pub use selection::SelectableText;
 
 /// Receives the URL of a pressed link.
 pub(crate) type LinkHandler = Option<alloc::boxed::Box<dyn Fn(&str)>>;
