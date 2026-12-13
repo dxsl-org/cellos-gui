@@ -4,7 +4,7 @@ version = "0.3.0"
 edition = "2021"
 rust-version = "1.89"
 license = "MPL-2.0"
-description = "Outline text for Lipos: bounded glyph atlas, Unicode-normalized measuring and drawing"
+description = "Outline text for Lipos: OpenType shaping, line breaking, bounded glyph atlas, Unicode-normalized measuring and drawing"
 repository = "https://github.com/dxsl-org/lipos"
 readme = "README.md"
 keywords = ["text", "font", "glyph", "no-std", "lipos"]
@@ -14,3 +14,6 @@ categories = ["text-processing", "rendering", "no-std", "embedded"]
 lipos-fonts = { path = "../lipos-fonts", version = "0.3.0" }
 ab_glyph = { version = "0.2.32", default-features = false, features = ["libm"] }
 unicode-normalization = { version = "0.1", default-features = false }
+harfrust = { version = "0.16", default-features = false, features = ["libm"] }
+unicode-linebreak = "0.1"
+unicode-segmentation = "1"

@@ -3,16 +3,17 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 //! [`TextRun`]: a line of text as positioned glyphs, the form every backend
-//! draws. Shaping is one glyph per NFC character with kerning and font
-//! fallback; a run already carries what full shaping and bidi need (glyph
-//! ids, a font per glyph, source clusters, a bidi level), so those can come
-//! later without changing it.
+//! draws. Text is shaped with OpenType rules and font fallback (see
+//! `shape.rs`), left to right; a run already carries what bidi needs (a
+//! bidi level), so it can come later without changing it.
 
+use alloc::rc::Rc;
+use alloc::string::String;
 use alloc::vec::Vec;
 
+use crate::cache::{key, MAX_CACHED_TEXT};
 use crate::font_atlas::{blend_coverage, round_pixel};
 use crate::fonts::{FontId, Fonts};
-use crate::typography::{is_combining_mark, normalized_chars};
 
 /// One positioned glyph of a [`TextRun`].
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -26,8 +27,9 @@ pub struct ShapedGlyph {
     pub x: f32,
     /// Offset from the baseline, in pixels (down is positive).
     pub y: f32,
-    /// Byte offset in the source text of the cluster the glyph draws;
-    /// combining marks share their base character's cluster.
+    /// Byte offset in the source text of the cluster the glyph draws: glyphs
+    /// of one grapheme (a letter with its marks, an emoji sequence) share it,
+    /// and a ligature has the cluster of its first character.
     pub cluster: u32,
 }
 
@@ -73,10 +75,37 @@ impl Fonts {
     }
 
     /// [`shape`](Self::shape) with `letter_spacing` pixels added after every
-    /// glyph.
+    /// cluster.
     pub fn shape_spaced(&self, text: &str, font: FontId, px: f32, letter_spacing: f32) -> TextRun {
-        let mut glyphs = Vec::with_capacity(text.len());
-        let width = self.each_glyph(text, font, px, letter_spacing, |g| glyphs.push(g));
+        TextRun::clone(&self.shape_cached(text, font, px, letter_spacing))
+    }
+
+    /// [`shape_spaced`](Self::shape_spaced) without copying: the run is shared
+    /// with a bounded cache, so text drawn every frame is shaped once.
+    pub fn shape_cached(
+        &self,
+        text: &str,
+        font: FontId,
+        px: f32,
+        letter_spacing: f32,
+    ) -> Rc<TextRun> {
+        if text.len() > MAX_CACHED_TEXT {
+            return Rc::new(self.shape_uncached(text, font, px, letter_spacing));
+        }
+        let key = key(text, font, px, letter_spacing);
+        if let Some(run) = self.runs.borrow_mut().get(&key, text) {
+            return run;
+        }
+        let run = Rc::new(self.shape_uncached(text, font, px, letter_spacing));
+        self.runs
+            .borrow_mut()
+            .insert(key, String::from(text), Rc::clone(&run));
+        run
+    }
+
+    fn shape_uncached(&self, text: &str, font: FontId, px: f32, spacing: f32) -> TextRun {
+        let mut glyphs = Vec::new();
+        let width = self.shape_into(text, font, px, spacing, &mut glyphs);
         TextRun {
             glyphs,
             px,
@@ -85,44 +114,6 @@ impl Fonts {
             line_height: self.line_height(font, px),
             level: 0,
         }
-    }
-
-    /// Calls `f` with each glyph of `text`; returns the pen advance.
-    pub(crate) fn each_glyph(
-        &self,
-        text: &str,
-        font: FontId,
-        px: f32,
-        spacing: f32,
-        mut f: impl FnMut(ShapedGlyph),
-    ) -> f32 {
-        let mut pen = 0.0;
-        let mut previous: Option<(FontId, u16)> = None;
-        let mut start = 0;
-        let ends = text
-            .char_indices()
-            .filter(|&(i, c)| i > 0 && !is_combining_mark(c))
-            .map(|(i, _)| i)
-            .chain(core::iter::once(text.len()));
-        for end in ends {
-            for c in normalized_chars(&text[start..end]) {
-                let (gf, glyph) = self.resolve(c, font);
-                if let Some((pf, pg)) = previous.filter(|&(pf, _)| pf == gf) {
-                    pen += self.with(pf, |a| a.glyph_kerning(pg, glyph, px));
-                }
-                f(ShapedGlyph {
-                    glyph,
-                    font: gf,
-                    x: pen,
-                    y: 0.0,
-                    cluster: start as u32,
-                });
-                pen += self.with(gf, |a| a.glyph_advance(glyph, px)) + spacing;
-                previous = Some((gf, glyph));
-            }
-            start = end;
-        }
-        pen
     }
 
     /// Paint `run` with its line top-left at `(x, y)` into a BGRA buffer of

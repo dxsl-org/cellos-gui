@@ -180,3 +180,50 @@ fn a_face_subset_draws_its_faces_and_the_first_one_for_the_rest() {
     assert!(Fonts::with_faces(&[(FontId(6), lipos_fonts::INTER_REGULAR)]).is_none());
     assert!(Fonts::with_faces(&[(FontId::UI, b"not a font")]).is_none());
 }
+
+#[test]
+fn opentype_features_substitute_and_kern() {
+    let fonts = Fonts::new();
+    // JetBrains Mono's contextual alternates join "->"; Inter kerns "AV" (GPOS only).
+    let arrow = fonts.shape("->", FontId::MONO, 20.0);
+    let hyphen = fonts.shape("-", FontId::MONO, 20.0).glyphs[0].glyph;
+    assert_ne!(arrow.glyphs[0].glyph, hyphen, "calt substituted the arrow");
+    let av = fonts.measure("AV", FontId::UI, 20.0);
+    let apart = fonts.advance(FontId::UI, 'A', 20.0) + fonts.advance(FontId::UI, 'V', 20.0);
+    assert!(av < apart - 0.5, "{av} vs {apart}");
+}
+
+#[test]
+fn a_combining_mark_without_a_precomposed_form_sits_on_its_base() {
+    let fonts = Fonts::new();
+    // q + dot below has no precomposed character: GPOS places the mark.
+    let run = fonts.shape("q\u{0323}", FontId::UI, 20.0);
+    let q = fonts.advance(FontId::UI, 'q', 20.0);
+    let [base, mark] = run.glyphs[..] else {
+        panic!("two glyphs: {:?}", run.glyphs);
+    };
+    assert_eq!((base.cluster, mark.cluster), (0, 0), "one grapheme");
+    assert!(
+        mark.x < q && mark.y > 0.0,
+        "below q, not after it: {mark:?}"
+    );
+    assert_eq!(run.width, q);
+}
+
+#[test]
+fn shaping_the_same_text_again_comes_from_the_cache() {
+    let fonts = Fonts::new();
+    let first = fonts.shape_cached("Tiếng Việt", FontId::UI, 16.0, 0.0);
+    let misses = fonts.runs.borrow().misses;
+    let again = fonts.shape_cached("Tiếng Việt", FontId::UI, 16.0, 0.0);
+    assert!(alloc::rc::Rc::ptr_eq(&first, &again));
+    assert_eq!(fonts.runs.borrow().misses, misses);
+    assert_eq!(fonts.measure("Tiếng Việt", FontId::UI, 16.0), first.width);
+    // Another size is another run.
+    assert_ne!(
+        fonts
+            .shape_cached("Tiếng Việt", FontId::UI, 17.0, 0.0)
+            .width,
+        first.width
+    );
+}

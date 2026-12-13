@@ -63,7 +63,7 @@ pub fn supported_size(px: f32) -> bool {
 /// The size actually used for `px`: clamped to `MAX_FONT_PX`; 0 (draws and
 /// measures nothing) for a non-finite or non-positive request. Sizes come from
 /// layout arithmetic and app input, so they are normalized, never asserted.
-fn usable_px(px: f32) -> f32 {
+pub(crate) fn usable_px(px: f32) -> f32 {
     if px.is_finite() && px > 0.0 {
         px.min(MAX_FONT_PX)
     } else {
@@ -115,6 +115,11 @@ impl GlyphAtlas {
             cache: BTreeMap::new(),
             cache_bytes: 0,
         })
+    }
+
+    /// The font file's bytes, for the shaper.
+    pub(crate) fn font_data(&self) -> &[u8] {
+        self.font.font_data()
     }
 
     fn scale(&self, px: f32) -> f32 {

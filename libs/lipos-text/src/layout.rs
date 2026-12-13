@@ -15,6 +15,19 @@ use crate::run::TextRun;
 /// The end of an elided line.
 pub const ELLIPSIS: &str = "…";
 
+/// Spaces that may hang past a wrapped line's end and are not drawn there
+/// (not the no-break space, which is part of a word).
+const HANGING: [char; 3] = [' ', '\t', '\u{3000}'];
+
+/// Byte offsets inside `text` where a line may break (the next line starts
+/// there), in order, by the Unicode line breaking rules (UAX #14): after
+/// spaces and hyphens, between CJK ideographs, never inside a word.
+pub fn break_opportunities(text: &str) -> impl Iterator<Item = usize> + '_ {
+    unicode_linebreak::linebreaks(text)
+        .map(|(at, _)| at)
+        .filter(move |&at| at < text.len())
+}
+
 /// How [`Fonts::layout`] breaks and fits text.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LayoutOptions {
@@ -26,8 +39,8 @@ pub struct LayoutOptions {
     pub letter_spacing: f32,
     /// The width lines must fit (`f32::INFINITY`: no limit).
     pub max_width: f32,
-    /// Break lines wider than `max_width` at spaces (a word wider than a line
-    /// breaks between characters).
+    /// Break lines wider than `max_width` where [`break_opportunities`]
+    /// allows (a word wider than a line breaks between characters).
     pub wrap: bool,
     /// End a line wider than `max_width` with [`ELLIPSIS`], cut to fit.
     pub elide: bool,
@@ -107,22 +120,19 @@ impl Fonts {
         }
         let mut bounds = Vec::new();
         run.boundaries(para.len(), &mut bounds);
-        // (byte, x) of cluster boundaries; break opportunities follow spaces.
+        let mut opportunities = break_opportunities(para).peekable();
+        // (byte, x) of cluster boundaries.
         let mut line_start = 0usize;
         let mut line_x = 0.0f32;
-        let mut last_space: Option<(usize, f32)> = None;
+        let mut last_break: Option<(usize, f32)> = None;
         let mut i = 1;
         while i < bounds.len() {
             let (at, x) = bounds[i];
-            if para[..at].ends_with(' ') {
-                // A trailing space may hang past the edge; the break goes after it.
-                last_space = Some((at, x));
-                i += 1;
-                continue;
-            }
-            if x - line_x > o.max_width && at > line_start {
-                // Break after the last space on this line, else before this cluster.
-                let (end, next_x) = match last_space.filter(|&(b, _)| b > line_start) {
+            // Trailing whitespace may hang past the edge.
+            let hangs = para[..at].ends_with(HANGING);
+            if !hangs && x - line_x > o.max_width && at > line_start {
+                // Break at the last opportunity on this line, else before this cluster.
+                let (end, next_x) = match last_break.filter(|&(b, _)| b > line_start) {
                     Some(space) => space,
                     None => {
                         let prev = bounds[i - 1];
@@ -136,8 +146,12 @@ impl Fonts {
                 self.push_line(text, range.start, line_start..end, o, lines);
                 line_start = end;
                 line_x = next_x;
-                last_space = None;
+                last_break = None;
                 continue;
+            }
+            while opportunities.next_if(|&b| b < at).is_some() {}
+            if opportunities.next_if_eq(&at).is_some() {
+                last_break = Some((at, x));
             }
             i += 1;
         }
@@ -153,7 +167,7 @@ impl Fonts {
         lines: &mut Vec<Line>,
     ) {
         let range = base + r.start..base + r.end;
-        let shown = text[range.clone()].trim_end_matches(' ');
+        let shown = text[range.clone()].trim_end_matches(HANGING);
         let run = self.shape_line(shown, o);
         lines.push(Line { range, run });
     }

@@ -108,3 +108,29 @@ fn letter_spacing_widens_every_glyph() {
     assert_eq!(spaced.width, plain.width + 6.0);
     assert_eq!(spaced.glyphs[2].x, plain.glyphs[2].x + 4.0);
 }
+
+#[test]
+fn wrapping_follows_unicode_line_breaks() {
+    let fonts = Fonts::new();
+    let wrap = |text: &str, width: f32| {
+        let o = LayoutOptions {
+            wrap: true,
+            ..options(width)
+        };
+        shown(text, &fonts.layout(text, &o))
+    };
+    // After a hyphen, not inside the word.
+    let narrow = fonts.measure("well-known", FontId::UI, 16.0) - 1.0;
+    assert_eq!(wrap("well-known", narrow), ["well-", "known"]);
+    // Between ideographs, with no spaces: each line fits.
+    let text = "漢字仮名交じり文の行分割を試験する文章です";
+    let width = fonts.measure("漢字仮名交", FontId::UI, 16.0) + 1.0;
+    let o = LayoutOptions {
+        wrap: true,
+        ..options(width)
+    };
+    let layout = fonts.layout(text, &o);
+    assert!(layout.lines.len() >= 4, "{}", layout.lines.len());
+    assert!(layout.lines.iter().all(|l| l.run.width <= width));
+    assert_eq!(shown(text, &layout).concat(), text);
+}

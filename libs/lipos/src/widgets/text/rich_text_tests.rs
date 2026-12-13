@@ -101,21 +101,22 @@ fn the_wrap_is_cached_per_width() {
 
 #[test]
 fn a_same_size_edit_repaints_and_a_longer_one_relays_out() {
-    let spans = Signal::new(vec![TextSpan::plain("Ready")]);
+    // Monospaced (code), so swapping letters keeps the width: no kerning.
+    let spans = Signal::new(vec![TextSpan::code("Ready")]);
     let mut view = RichText::new(&spans);
     lay(&mut view, 400.0);
     let dirty = Rc::new(RefCell::new(DirtyRect::new()));
     let _handles = view.collect_dirty_handles(dirty.clone());
     let mut font = FontContext::default();
 
-    spans.set(vec![TextSpan::plain("Reday")]);
+    spans.set(vec![TextSpan::code("Reday")]);
     let probes = dirty.borrow_mut().take_measures();
     assert!(
         !probes.iter().any(|p| p.changed(&mut font)),
         "same width: repaint only"
     );
 
-    spans.set(vec![TextSpan::plain("Ready, steady, go")]);
+    spans.set(vec![TextSpan::code("Ready, steady, go")]);
     let probes = dirty.borrow_mut().take_measures();
     assert!(
         probes.iter().any(|p| p.changed(&mut font)),

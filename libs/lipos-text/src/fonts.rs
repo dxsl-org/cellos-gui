@@ -7,14 +7,17 @@
 //! Text is shaped into a [`TextRun`](crate::run::TextRun) that any backend
 //! can draw from glyph ids.
 
-use alloc::{string::String, vec::Vec};
-use core::cell::RefCell;
+use alloc::{collections::BTreeMap, string::String, vec::Vec};
+use core::cell::{OnceCell, RefCell};
+
+use harfrust::{Font, Script, ShapePlan};
 
 use lipos_fonts::{
     INTER_ITALIC, INTER_REGULAR, INTER_SEMIBOLD, INTER_SEMIBOLD_ITALIC, JETBRAINS_MONO_BOLD,
     JETBRAINS_MONO_REGULAR,
 };
 
+use crate::cache::RunCache;
 use crate::font_atlas::GlyphAtlas;
 
 /// A font in a [`Fonts`] registry.
@@ -59,6 +62,10 @@ struct Entry {
     /// Bundled bytes, parsed on first use.
     bytes: Option<&'static [u8]>,
     atlas: RefCell<Option<GlyphAtlas>>,
+    /// The shaper's view of the font, built on first shaping and kept (it
+    /// caches the font's layout tables). A font registered by copy gives it
+    /// a second copy of its bytes.
+    face: OnceCell<Option<Font>>,
     /// `false` for a bundled id left out of [`Fonts::with_faces`].
     present: bool,
 }
@@ -79,6 +86,11 @@ pub struct Fonts {
     fallback: Vec<FontId>,
     /// Where an unknown or absent id draws.
     default: usize,
+    /// Shaped runs; cleared whenever the fonts that resolve text change.
+    pub(crate) runs: RefCell<RunCache>,
+    /// Shaping plans by entry index and script (a plan holds the font's
+    /// compiled feature lookups and does not borrow it).
+    pub(crate) plans: RefCell<BTreeMap<(usize, Option<Script>), ShapePlan>>,
 }
 
 impl Default for Fonts {
@@ -97,6 +109,7 @@ impl Fonts {
                 name: String::from(*name),
                 bytes: Some(bytes),
                 atlas: RefCell::new(None),
+                face: OnceCell::new(),
                 present: true,
             })
             .collect();
@@ -104,6 +117,8 @@ impl Fonts {
             entries,
             fallback: Vec::new(),
             default: 0,
+            runs: RefCell::default(),
+            plans: RefCell::default(),
         }
     }
 
@@ -121,6 +136,7 @@ impl Fonts {
                 name: String::from(*name),
                 bytes: None,
                 atlas: RefCell::new(None),
+                face: OnceCell::new(),
                 present: false,
             })
             .collect();
@@ -134,6 +150,8 @@ impl Fonts {
             entries,
             fallback: Vec::new(),
             default: faces.first()?.0 .0 as usize,
+            runs: RefCell::default(),
+            plans: RefCell::default(),
         })
     }
 
@@ -153,11 +171,13 @@ impl Fonts {
     }
 
     fn push(&mut self, name: &str, bytes: Option<&'static [u8]>, atlas: GlyphAtlas) -> FontId {
+        self.runs.get_mut().clear();
         let id = FontId(u16::try_from(self.entries.len()).unwrap_or(u16::MAX));
         self.entries.push(Entry {
             name: String::from(name),
             bytes,
             atlas: RefCell::new(Some(atlas)),
+            face: OnceCell::new(),
             present: true,
         });
         id
@@ -179,25 +199,52 @@ impl Fonts {
         let present = self.entries.get(font.0 as usize).is_some_and(|e| e.present);
         if present && !self.fallback.contains(&font) {
             self.fallback.push(font);
+            self.runs.get_mut().clear();
         }
     }
 
     /// Run `f` on the atlas of `font` (an unknown or absent id is the default
     /// face: the UI face, or the first of [`with_faces`](Self::with_faces)).
     pub(crate) fn with<R>(&self, font: FontId, f: impl FnOnce(&mut GlyphAtlas) -> R) -> R {
-        let entry = self
-            .entries
-            .get(font.0 as usize)
-            .filter(|e| e.present)
-            .unwrap_or(&self.entries[self.default]);
+        let entry = &self.entries[self.entry_index(font)];
         let mut atlas = entry.atlas.borrow_mut();
-        let atlas = atlas.get_or_insert_with(|| {
+        f(Self::loaded(entry, &mut atlas))
+    }
+
+    /// Run `f` with the entry index `font` draws from (as [`with`](Self::with)
+    /// resolves it), its shaper font (`None` if the shaper cannot read it) and
+    /// its atlas.
+    pub(crate) fn with_face<R>(
+        &self,
+        font: FontId,
+        f: impl FnOnce(usize, Option<&Font>, &GlyphAtlas) -> R,
+    ) -> R {
+        let index = self.entry_index(font);
+        let entry = &self.entries[index];
+        let mut atlas = entry.atlas.borrow_mut();
+        let atlas = Self::loaded(entry, &mut atlas);
+        let face = entry.face.get_or_init(|| match entry.bytes {
+            Some(bytes) => Font::new(bytes, 0),
+            None => Font::new(atlas.font_data().to_vec(), 0),
+        });
+        f(index, face.as_ref(), atlas)
+    }
+
+    fn entry_index(&self, font: FontId) -> usize {
+        let index = font.0 as usize;
+        match self.entries.get(index) {
+            Some(e) if e.present => index,
+            _ => self.default,
+        }
+    }
+
+    fn loaded<'e>(entry: &Entry, atlas: &'e mut Option<GlyphAtlas>) -> &'e mut GlyphAtlas {
+        atlas.get_or_insert_with(|| {
             let bytes = entry
                 .bytes
                 .expect("registered fonts are parsed when registered");
             GlyphAtlas::from_static(bytes).expect("bundled fonts are valid")
-        });
-        f(atlas)
+        })
     }
 
     /// The font and glyph that draw `c` when `font` is asked for: `font`
@@ -226,28 +273,28 @@ impl Fonts {
         self.with(font, |a| a.line_height(px))
     }
 
-    /// Advance width of `c` in `font` at `px` pixels (from the fallback font
-    /// that draws it, if `font` lacks it): for layouts that place characters
-    /// one by one. Add [`kerning`](Self::kerning) between neighbours.
+    /// Advance width of `c` alone in `font` at `px` pixels (from the fallback
+    /// font that draws it, if `font` lacks it), for layouts that place
+    /// characters one by one. Add [`kerning`](Self::kerning) between
+    /// neighbours; contextual shaping (ligatures, marks) is only in
+    /// [`shape`](Self::shape).
     pub fn advance(&self, font: FontId, c: char, px: f32) -> f32 {
-        let (f, glyph) = self.resolve(c, font);
-        self.with(f, |a| a.glyph_advance(glyph, px))
+        let mut buf = [0; 4];
+        self.measure(c.encode_utf8(&mut buf), font, px)
     }
 
-    /// Kerning between `left` and `right` in `font` at `px` pixels; zero when
-    /// they come from different fonts (one is a fallback), as
-    /// [`shape`](Self::shape) does.
+    /// How much shaping `left` and `right` together moves `right` (kerning)
+    /// in `font` at `px` pixels; zero when they come from different fonts.
     pub fn kerning(&self, font: FontId, left: char, right: char, px: f32) -> f32 {
-        let ((lf, lg), (rf, rg)) = (self.resolve(left, font), self.resolve(right, font));
-        if lf != rf {
-            return 0.0;
-        }
-        self.with(lf, |a| a.glyph_kerning(lg, rg, px))
+        let mut pair = String::new();
+        pair.push(left);
+        pair.push(right);
+        self.measure(&pair, font, px) - self.advance(font, left, px) - self.advance(font, right, px)
     }
 
     /// Advance width of `text` in `font` at `px` pixels: the width of
-    /// [`shape`](Self::shape)'s run, without building it.
+    /// [`shape`](Self::shape)'s run.
     pub fn measure(&self, text: &str, font: FontId, px: f32) -> f32 {
-        self.each_glyph(text, font, px, 0.0, |_| {})
+        self.shape_cached(text, font, px, 0.0).width
     }
 }

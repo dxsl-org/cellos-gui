@@ -15,6 +15,7 @@ use crate::layout::{Point, Rect, Size};
 use crate::render_ctx::RenderCtx;
 use crate::text::FontId;
 use lipos_text::font_atlas::MAX_FONT_PX;
+use lipos_text::layout::break_opportunities;
 
 /// One placed word: `spans[span].text[start..end]` at `rect`.
 #[derive(Clone, Debug, PartialEq)]
@@ -45,8 +46,9 @@ pub(crate) fn font_px(requested: f32, fallback: f32) -> f32 {
 }
 
 /// Break `spans` into rows no wider than `max_w` (a word wider than the row
-/// keeps a row of its own). Spaces separate words, `\n` starts a new row.
-/// Linear in the text length.
+/// keeps a row of its own). Words end where a line may break (UAX #14: after
+/// spaces and hyphens, between CJK ideographs); the whitespace after a word
+/// advances the pen, `\n` starts a new row. Linear in the text length.
 pub(crate) fn wrap(
     spans: &[TextSpan],
     max_w: f32,
@@ -64,41 +66,37 @@ pub(crate) fn wrap(
         let face = span.font();
         let line_h = fonts.line_height(face, size_px);
         let space_w = fonts.measure(" ", face, size_px);
-        let bytes = span.text.as_bytes();
-        let mut i = 0;
-        while i < bytes.len() {
-            match bytes[i] {
-                b' ' => {
-                    x += space_w;
-                    i += 1;
-                }
-                b'\n' => {
+        let text = span.text.as_str();
+        let mut start = 0;
+        for end in break_opportunities(text).chain(core::iter::once(text.len())) {
+            let segment = &text[start..end];
+            let word = segment.trim_end_matches([' ', '\t', '\n', '\r']);
+            if !word.is_empty() {
+                let w = fonts.measure(word, face, size_px);
+                if x > 0.0 && x + w > max_w {
                     (x, y, row_h) = (0.0, y + row_h + line_spacing, line_h);
-                    i += 1;
                 }
-                _ => {
-                    let start = i;
-                    while i < bytes.len() && !matches!(bytes[i], b' ' | b'\n') {
-                        i += 1;
-                    }
-                    let w = fonts.measure(&span.text[start..i], face, size_px);
-                    if x > 0.0 && x + w > max_w {
-                        (x, y, row_h) = (0.0, y + row_h + line_spacing, line_h);
-                    }
-                    // A row is as tall as the tallest word placed on it.
-                    row_h = row_h.max(line_h);
-                    words.push(Word {
-                        span: index as u32,
-                        start: start as u32,
-                        end: i as u32,
-                        rect: Rect::new(x, y, w, line_h),
-                        size_px,
-                        font: face,
-                    });
-                    x += w;
-                    widest = widest.max(x);
+                // A row is as tall as the tallest word placed on it.
+                row_h = row_h.max(line_h);
+                words.push(Word {
+                    span: index as u32,
+                    start: start as u32,
+                    end: (start + word.len()) as u32,
+                    rect: Rect::new(x, y, w, line_h),
+                    size_px,
+                    font: face,
+                });
+                x += w;
+                widest = widest.max(x);
+            }
+            for c in segment[word.len()..].chars() {
+                match c {
+                    '\n' => (x, y, row_h) = (0.0, y + row_h + line_spacing, line_h),
+                    '\r' => {}
+                    _ => x += space_w,
                 }
             }
+            start = end;
         }
     }
     let h = if words.is_empty() { 0.0 } else { y + row_h };
@@ -143,7 +141,10 @@ pub(crate) fn paint_words(
         if let Some(bg) = bg {
             cx.canvas.fill_rect(chip, bg);
         }
-        let run = cx.font.fonts().shape(text, word.font, word.size_px);
+        let run = cx
+            .font
+            .fonts()
+            .shape_cached(text, word.font, word.size_px, 0.0);
         cx.draw_run(rect.origin(), &run, color);
         if span.link.is_some() {
             let y = rect.y + rect.h - 1.0;
