@@ -102,7 +102,13 @@ impl GlyphAtlas {
 
     /// Borrow embedded static data; no duplicate TTF buffer or eager outlines.
     pub fn from_static(font_bytes: &'static [u8]) -> Option<Self> {
-        FontRef::try_from_slice(font_bytes)
+        Self::from_static_index(font_bytes, 0)
+    }
+
+    /// [`from_static`](Self::from_static) for face `index` of a font
+    /// collection (`.ttc`; `0` for a single font).
+    pub fn from_static_index(font_bytes: &'static [u8], index: u32) -> Option<Self> {
+        FontRef::try_from_slice_and_index(font_bytes, index)
             .ok()
             .and_then(|font| Self::from_font(FontArc::new(font)))
     }

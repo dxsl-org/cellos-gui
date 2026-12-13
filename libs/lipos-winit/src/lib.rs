@@ -35,6 +35,8 @@ mod portal_appearance;
 mod present;
 mod system_appearance;
 #[cfg(feature = "system-appearance")]
+mod system_fallback;
+#[cfg(feature = "system-appearance")]
 mod system_font;
 mod window;
 

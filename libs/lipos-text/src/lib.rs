@@ -4,7 +4,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 //! Outline text for Lipos: the font registry ([`fonts`]), lines shaped with
 //! OpenType rules ([`run`], through HarfRust), line breaking ([`layout`],
-//! UAX #14), a bounded glyph cache per font ([`font_atlas`]) and Unicode
+//! UAX #14), fonts found on demand ([`fallback`]), a bounded glyph cache per
+//! font ([`font_atlas`]) and Unicode
 //! normalization ([`typography`]). The bundled font bytes live in `lipos-fonts`.
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
@@ -13,6 +14,7 @@
 extern crate alloc;
 
 mod cache;
+pub mod fallback;
 pub mod font_atlas;
 pub mod fonts;
 pub mod layout;

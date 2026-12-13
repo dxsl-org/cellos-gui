@@ -7,6 +7,7 @@
 extern crate alloc;
 use alloc::string::String;
 
+pub use lipos_text::fallback::{font_covers, FallbackSource, FontData};
 pub use lipos_text::fonts::{FontId, Fonts};
 pub use lipos_text::layout::{LayoutOptions, Line, TextLayout, ELLIPSIS};
 pub use lipos_text::run::{ShapedGlyph, TextRun};

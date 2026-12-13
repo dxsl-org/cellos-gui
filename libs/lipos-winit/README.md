@@ -49,9 +49,15 @@ dark theme is used. An app with its own theme
 bundled): Segoe UI Variable / Segoe UI with Segoe UI Semibold on Windows, SF
 on macOS (no separate semibold face: Inter SemiBold), and the desktop's
 interface font on Linux (GNOME's `font-name`, located with fontdb). Inter
-remains the fallback for missing characters and is used when no OS font is
-found; `Window::system_font(false)` keeps Inter. `lipos_winit::system_fonts()`
-gives the same `Fonts` to apps built with `run_app` or `Embedded`.
+remains the first fallback for missing characters and is used when no OS font
+is found. Characters neither has (emoji, Chinese, Japanese, Korean, symbols)
+come from the fonts installed on the machine, found with fontdb: Segoe UI
+Emoji, Microsoft YaHei, Yu Gothic, Malgun Gothic on Windows; Apple Color
+Emoji, PingFang, Hiragino, Apple SD Gothic Neo on macOS; Noto Color Emoji and
+Noto Sans CJK on Linux. The font list is read once on a background thread and
+each file once per process. `Window::system_font(false)` keeps Inter only.
+`lipos_winit::system_fonts()` gives the same `Fonts` to apps built with
+`run_app` or `Embedded`.
 
 Turn both off with `default-features = false` (drops zbus, fontdb and the
 platform crates).

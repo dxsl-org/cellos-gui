@@ -21,6 +21,7 @@ lipos-fonts = { path = "../lipos-fonts", version = "0.3.0" }
 winit = "0.30"
 softbuffer = "0.4"
 arboard = { version = "3", default-features = false }
+fontdb = { version = "0.24", optional = true, default-features = false, features = ["std", "fs"] }
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62.2", optional = true, features = ["UI_ViewManagement"] }
@@ -34,7 +35,7 @@ objc2-app-kit = { version = "0.3", optional = true, default-features = false, fe
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus = { version = "6", optional = true, default-features = false, features = ["default-rt"] }
 futures-core = { version = "0.3", optional = true, default-features = false }
-fontdb = { version = "0.24", optional = true, default-features = false, features = ["std", "fs", "fontconfig"] }
+fontdb = { version = "0.24", optional = true, default-features = false, features = ["fontconfig"] }
 
 [dev-dependencies]
 lipos-designs = { path = "../lipos-designs", version = "0.3.0" }
@@ -43,6 +44,7 @@ lipos-designs = { path = "../lipos-designs", version = "0.3.0" }
 default = ["system-appearance"]
 # Follow the OS's accent colour, light or dark mode, contrast, reduced motion
 # and text size (the settings portal on Linux, UISettings on Windows, AppKit
-# on macOS), and draw with the OS's UI font (fontdb on Linux).
+# on macOS), draw with the OS's UI font, and take characters the app's fonts
+# lack (emoji, CJK, symbols) from the fonts installed on the machine (fontdb).
 system-appearance = ["dep:windows", "dep:objc2", "dep:block2", "dep:objc2-foundation", "dep:objc2-app-kit", "dep:zbus", "dep:futures-core", "dep:fontdb"]
 

@@ -3,6 +3,8 @@
 //! text field, a checkbox, a Close button. `cargo run -p lipos-winit
 //! --example smoke`. With `LIPOS_SMOKE=1` it prints what it drew and closes
 //! itself after a second, exiting 0: CI runs it on Linux, Windows and macOS.
+//! It draws with the system fonts, and prints how many characters of its
+//! Chinese, Japanese, Korean and emoji line no installed font draws.
 
 use std::cell::Cell;
 
@@ -18,12 +20,23 @@ fn main() -> Result<(), lipos_winit::Error> {
         .run_app(move |renderer| {
             // Set once the app exists: what closes the window.
             let close: Callback<()> = Callback::new();
-            let app = App::new(ui(auto_close, &close), renderer);
+            let fonts = lipos_winit::system_fonts();
+            let missing = fonts
+                .shape(SCRIPTS, lipos::text::FontId::UI, 16.0)
+                .glyphs
+                .iter()
+                .filter(|g| g.glyph == 0)
+                .count();
+            println!("smoke: {missing} characters of {SCRIPTS:?} have no font");
+            let app = App::with_fonts(ui(auto_close, &close), renderer, fonts);
             let handle = app.close_handle();
             close.set(move |()| handle.close());
             app
         })
 }
+
+/// Characters only system fallback fonts draw.
+const SCRIPTS: &str = "中文 日本語 한국어 🔥";
 
 fn ui(auto_close: Option<i32>, close: &Callback<()>) -> impl IntoNode {
     let name = Signal::new(String::from("Tiếng Việt"));
@@ -42,6 +55,7 @@ fn ui(auto_close: Option<i32>, close: &Callback<()>) -> impl IntoNode {
         TextEdit::new(&name),
         Checkbox::new(&on).label("Bật tiếng Việt"),
         Text::new(name.map(|n| format!("Xin chào, {n}"))),
+        Text::new(SCRIPTS),
         probe,
     ]
     .padding(12.0)

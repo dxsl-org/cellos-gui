@@ -7,7 +7,12 @@
 //! Text is shaped into a [`TextRun`](crate::run::TextRun) that any backend
 //! can draw from glyph ids.
 
-use alloc::{collections::BTreeMap, string::String, vec::Vec};
+use alloc::{
+    boxed::Box,
+    collections::{BTreeMap, BTreeSet},
+    string::String,
+    vec::Vec,
+};
 use core::cell::{OnceCell, RefCell};
 
 use harfrust::{Font, Script, ShapePlan};
@@ -18,6 +23,7 @@ use lipos_fonts::{
 };
 
 use crate::cache::RunCache;
+use crate::fallback::FallbackSource;
 use crate::font_atlas::GlyphAtlas;
 
 /// A font in a [`Fonts`] registry.
@@ -61,6 +67,8 @@ struct Entry {
     name: String,
     /// Bundled bytes, parsed on first use.
     bytes: Option<&'static [u8]>,
+    /// The face's index in its file (a font collection holds several).
+    index: u32,
     atlas: RefCell<Option<GlyphAtlas>>,
     /// The shaper's view of the font, built on first shaping and kept (it
     /// caches the font's layout tables). A font registered by copy gives it
@@ -82,7 +90,9 @@ struct Entry {
 /// assert_eq!(run.width, fonts.measure("Tiếng Việt", FontId::UI, 16.0));
 /// ```
 pub struct Fonts {
-    entries: Vec<Entry>,
+    /// Behind a `RefCell` because a [`FallbackSource`] adds faces while text
+    /// is shaped through `&self`; never borrowed across a call that adds.
+    entries: RefCell<Vec<Entry>>,
     fallback: Vec<FontId>,
     /// Where an unknown or absent id draws.
     default: usize,
@@ -91,6 +101,14 @@ pub struct Fonts {
     /// Shaping plans by entry index and script (a plan holds the font's
     /// compiled feature lookups and does not borrow it).
     pub(crate) plans: RefCell<BTreeMap<(usize, Option<Script>), ShapePlan>>,
+    /// Asked for characters no font here draws (see `fallback.rs`).
+    pub(crate) source: Option<Box<dyn FallbackSource>>,
+    /// Faces the source gave, tried after `fallback`, in the order found.
+    pub(crate) found: RefCell<Vec<FontId>>,
+    /// The face each `(bytes address, index)` the source gave was added as.
+    pub(crate) by_data: RefCell<BTreeMap<(usize, u32), FontId>>,
+    /// Characters the source had no font for (bounded, see `fallback.rs`).
+    pub(crate) missing: RefCell<BTreeSet<char>>,
 }
 
 impl Default for Fonts {
@@ -108,17 +126,26 @@ impl Fonts {
             .map(|(name, bytes)| Entry {
                 name: String::from(*name),
                 bytes: Some(bytes),
+                index: 0,
                 atlas: RefCell::new(None),
                 face: OnceCell::new(),
                 present: true,
             })
             .collect();
+        Self::from_entries(entries, 0)
+    }
+
+    fn from_entries(entries: Vec<Entry>, default: usize) -> Self {
         Self {
-            entries,
+            entries: RefCell::new(entries),
             fallback: Vec::new(),
-            default: 0,
+            default,
             runs: RefCell::default(),
             plans: RefCell::default(),
+            source: None,
+            found: RefCell::default(),
+            by_data: RefCell::default(),
+            missing: RefCell::default(),
         }
     }
 
@@ -135,6 +162,7 @@ impl Fonts {
             .map(|name| Entry {
                 name: String::from(*name),
                 bytes: None,
+                index: 0,
                 atlas: RefCell::new(None),
                 face: OnceCell::new(),
                 present: false,
@@ -146,13 +174,7 @@ impl Fonts {
             entry.bytes = Some(bytes);
             entry.present = true;
         }
-        Some(Self {
-            entries,
-            fallback: Vec::new(),
-            default: faces.first()?.0 .0 as usize,
-            runs: RefCell::default(),
-            plans: RefCell::default(),
-        })
+        Some(Self::from_entries(entries, faces.first()?.0 .0 as usize))
     }
 
     /// Register a TrueType/OpenType font under `name` (a later font of the
@@ -160,22 +182,33 @@ impl Fonts {
     /// parsed.
     pub fn register(&mut self, name: &str, bytes: &[u8]) -> Option<FontId> {
         let atlas = GlyphAtlas::new(bytes)?;
-        Some(self.push(name, None, atlas))
+        self.runs.get_mut().clear();
+        Some(self.push(name, None, 0, atlas))
     }
 
     /// [`register`](Self::register) for data that lives for the whole program
     /// (no copy).
     pub fn register_static(&mut self, name: &str, bytes: &'static [u8]) -> Option<FontId> {
         let atlas = GlyphAtlas::from_static(bytes)?;
-        Some(self.push(name, Some(bytes), atlas))
+        self.runs.get_mut().clear();
+        Some(self.push(name, Some(bytes), 0, atlas))
     }
 
-    fn push(&mut self, name: &str, bytes: Option<&'static [u8]>, atlas: GlyphAtlas) -> FontId {
-        self.runs.get_mut().clear();
-        let id = FontId(u16::try_from(self.entries.len()).unwrap_or(u16::MAX));
-        self.entries.push(Entry {
+    /// Adds a face (through `&self`: a fallback source adds faces while text
+    /// is shaped). Callers clear the run cache when existing runs could change.
+    pub(crate) fn push(
+        &self,
+        name: &str,
+        bytes: Option<&'static [u8]>,
+        index: u32,
+        atlas: GlyphAtlas,
+    ) -> FontId {
+        let mut entries = self.entries.borrow_mut();
+        let id = FontId(u16::try_from(entries.len()).unwrap_or(u16::MAX));
+        entries.push(Entry {
             name: String::from(name),
             bytes,
+            index,
             atlas: RefCell::new(Some(atlas)),
             face: OnceCell::new(),
             present: true,
@@ -188,6 +221,7 @@ impl Fonts {
     pub fn by_name(&self, name: &str) -> Option<FontId> {
         let at = self
             .entries
+            .borrow()
             .iter()
             .rposition(|e| e.present && e.name == name)?;
         Some(FontId(at as u16))
@@ -196,7 +230,11 @@ impl Fonts {
     /// Try `font` for characters other fonts lack, after the fallbacks added
     /// before it.
     pub fn add_fallback(&mut self, font: FontId) {
-        let present = self.entries.get(font.0 as usize).is_some_and(|e| e.present);
+        let present = self
+            .entries
+            .get_mut()
+            .get(font.0 as usize)
+            .is_some_and(|e| e.present);
         if present && !self.fallback.contains(&font) {
             self.fallback.push(font);
             self.runs.get_mut().clear();
@@ -206,7 +244,8 @@ impl Fonts {
     /// Run `f` on the atlas of `font` (an unknown or absent id is the default
     /// face: the UI face, or the first of [`with_faces`](Self::with_faces)).
     pub(crate) fn with<R>(&self, font: FontId, f: impl FnOnce(&mut GlyphAtlas) -> R) -> R {
-        let entry = &self.entries[self.entry_index(font)];
+        let entries = self.entries.borrow();
+        let entry = &entries[self.entry_index(&entries, font)];
         let mut atlas = entry.atlas.borrow_mut();
         f(Self::loaded(entry, &mut atlas))
     }
@@ -219,20 +258,21 @@ impl Fonts {
         font: FontId,
         f: impl FnOnce(usize, Option<&Font>, &GlyphAtlas) -> R,
     ) -> R {
-        let index = self.entry_index(font);
-        let entry = &self.entries[index];
+        let entries = self.entries.borrow();
+        let index = self.entry_index(&entries, font);
+        let entry = &entries[index];
         let mut atlas = entry.atlas.borrow_mut();
         let atlas = Self::loaded(entry, &mut atlas);
         let face = entry.face.get_or_init(|| match entry.bytes {
-            Some(bytes) => Font::new(bytes, 0),
+            Some(bytes) => Font::new(bytes, entry.index),
             None => Font::new(atlas.font_data().to_vec(), 0),
         });
         f(index, face.as_ref(), atlas)
     }
 
-    fn entry_index(&self, font: FontId) -> usize {
+    fn entry_index(&self, entries: &[Entry], font: FontId) -> usize {
         let index = font.0 as usize;
-        match self.entries.get(index) {
+        match entries.get(index) {
             Some(e) if e.present => index,
             _ => self.default,
         }
@@ -243,12 +283,14 @@ impl Fonts {
             let bytes = entry
                 .bytes
                 .expect("registered fonts are parsed when registered");
-            GlyphAtlas::from_static(bytes).expect("bundled fonts are valid")
+            GlyphAtlas::from_static_index(bytes, entry.index)
+                .expect("faces are checked before they are added")
         })
     }
 
     /// The font and glyph that draw `c` when `font` is asked for: `font`
-    /// itself, else the first fallback that has `c`, else `font`'s missing glyph.
+    /// itself, else the first fallback that has `c`, else a face the
+    /// fallback source finds, else `font`'s missing glyph.
     pub(crate) fn resolve(&self, c: char, font: FontId) -> (FontId, u16) {
         let glyph = self.with(font, |a| a.glyph_id(c));
         if glyph != 0 {
@@ -260,7 +302,7 @@ impl Fonts {
                 return (other, glyph);
             }
         }
-        (font, 0)
+        self.resolve_found(c).unwrap_or((font, 0))
     }
 
     /// Distance from a line's top to its baseline at `px` pixels.

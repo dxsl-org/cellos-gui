@@ -2,7 +2,8 @@
 //! The OS's UI font, read from the user's machine at run time (nothing is
 //! bundled): Segoe UI on Windows, SF on macOS, the desktop's interface font
 //! on Linux. Inter stays as the fallback for characters it lacks, and for
-//! the semibold face when the OS has no separate one.
+//! the semibold face when the OS has no separate one; characters neither has
+//! come from the fonts installed on the machine (`system_fallback`).
 
 use std::sync::LazyLock;
 
@@ -19,9 +20,17 @@ static FACES: LazyLock<Option<Faces>> = LazyLock::new(|| find(candidates(), usab
 
 /// The fonts a window's app draws with: the OS's UI font at
 /// [`FontId::UI`] (and [`FontId::UI_SEMIBOLD`] when it has a semibold face),
-/// the bundled faces at the other ids, and Inter as the fallback. The
-/// bundled faces alone when the OS font cannot be found or read.
+/// the bundled faces at the other ids, Inter as the fallback, then the fonts
+/// installed on the machine for anything else (emoji, CJK, symbols). The
+/// bundled faces when the OS font cannot be found or read.
 pub fn system_fonts() -> Fonts {
+    crate::system_fallback::warm_up();
+    let mut fonts = ui_fonts();
+    fonts.set_fallback_source(Box::new(crate::system_fallback::SystemFallback));
+    fonts
+}
+
+fn ui_fonts() -> Fonts {
     let Some(faces) = FACES.as_ref() else {
         return Fonts::new();
     };
