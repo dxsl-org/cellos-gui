@@ -34,6 +34,16 @@ pub trait Measure {
     }
 }
 
+/// One part of a self-drawn window frame.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum ChromePart {
+    Caption(Rect),
+    Minimize(Rect),
+    Maximize(Rect),
+    Close(Rect),
+    Border(f32),
+}
+
 /// Damage kept apart before rectangles are merged.
 const MAX_RECTS: usize = 4;
 
@@ -71,6 +81,11 @@ pub struct DirtyRect {
     subscribing: Option<Vec<usize>>,
     /// Areas whose drawn content moved down by `dy` this frame.
     scrolls: Vec<(Rect, f32)>,
+    /// Window chrome parts reported while subscribing, by the reporter's
+    /// node path.
+    chrome: Vec<(Vec<usize>, ChromePart)>,
+    /// The app's window state, for widgets that show it.
+    window_state: Option<crate::signal::Signal<crate::platform::WindowState>>,
     clocks: Vec<alloc::rc::Weak<dyn Clock>>,
 }
 
@@ -87,6 +102,8 @@ impl DirtyRect {
             measures: Vec::new(),
             subscribing: None,
             scrolls: Vec::new(),
+            chrome: Vec::new(),
+            window_state: None,
             clocks: Vec::new(),
         }
     }
@@ -108,6 +125,49 @@ impl DirtyRect {
     /// [`Measure`] probe keeps it as its [`Measure::node_path`].
     pub fn subscribing_path(&self) -> Option<Vec<usize>> {
         self.subscribing.clone()
+    }
+
+    pub(crate) fn set_window_state(
+        &mut self,
+        state: crate::signal::Signal<crate::platform::WindowState>,
+    ) {
+        self.window_state = Some(state);
+    }
+
+    /// The app's window state ([`App::window_state`](crate::App::window_state));
+    /// `None` outside an app.
+    pub(crate) fn window_state(
+        &self,
+    ) -> Option<crate::signal::Signal<crate::platform::WindowState>> {
+        self.window_state.clone()
+    }
+
+    /// A window chrome widget's part, reported from its
+    /// `collect_dirty_handles` (so with its latest bounds).
+    pub(crate) fn report_chrome(&mut self, part: ChromePart) {
+        if let Some(path) = &self.subscribing {
+            self.chrome.push((path.clone(), part));
+        }
+    }
+
+    /// Forget the chrome parts reported under `prefix` (it subscribes again).
+    pub(crate) fn clear_chrome_under(&mut self, prefix: &[usize]) {
+        self.chrome.retain(|(path, _)| !path.starts_with(prefix));
+    }
+
+    /// The reported chrome parts as regions.
+    pub(crate) fn chrome_regions(&self) -> crate::platform::ChromeRegions {
+        let mut regions = crate::platform::ChromeRegions::default();
+        for (_, part) in &self.chrome {
+            match *part {
+                ChromePart::Caption(r) => regions.caption.push(r),
+                ChromePart::Minimize(r) => regions.minimize_button = Some(r),
+                ChromePart::Maximize(r) => regions.maximize_button = Some(r),
+                ChromePart::Close(r) => regions.close_button = Some(r),
+                ChromePart::Border(w) => regions.resize_border = regions.resize_border.max(w),
+            }
+        }
+        regions
     }
 
     pub(crate) fn set_subscribing(&mut self, path: Option<Vec<usize>>) {

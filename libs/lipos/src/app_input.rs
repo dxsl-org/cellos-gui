@@ -56,6 +56,9 @@ impl App {
     pub fn set_platform(&mut self, platform: Box<dyn Platform>) {
         self.platform = Rc::from(platform);
         self.text_input = None;
+        // The new platform hears where the chrome is at the next layout.
+        self.chrome = crate::platform::ChromeRegions::default();
+        self.layout_dirty = true;
     }
 
     /// After a left press is routed: send `DoubleClick` if it was the second,

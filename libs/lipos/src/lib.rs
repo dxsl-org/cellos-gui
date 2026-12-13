@@ -92,7 +92,7 @@ pub use component::{Callback, TreeSlot};
 pub use focus::FocusHandle;
 pub use node::IntoNode;
 pub use node::Node;
-pub use platform::{LocalPlatform, Platform, ResizeEdge, WindowState};
+pub use platform::{ChromeRegions, LocalPlatform, Platform, ResizeEdge, WindowState};
 pub use renderer::TargetRenderer;
 pub use signal::{Computed, Signal};
 pub use target::{BufferTarget, PixelTarget};

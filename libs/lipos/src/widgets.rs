@@ -69,6 +69,9 @@ pub(crate) mod toast;
 pub(crate) mod tooltip;
 pub(crate) mod touch_area;
 pub(crate) mod when;
+mod window_chrome;
+#[cfg(test)]
+mod window_chrome_tests;
 
 pub use animate::Animate;
 pub use bar_chart::BarChart;
@@ -119,6 +122,7 @@ pub use toast::{Toast, ToastConfig, ToastKind};
 pub use tooltip::Tooltip;
 pub use touch_area::TouchArea;
 pub use when::When;
+pub use window_chrome::{DragRegion, ResizeBorder, TitleBarButtons};
 
 #[cfg(test)]
 mod layout_tests;

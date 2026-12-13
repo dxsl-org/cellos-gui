@@ -47,11 +47,36 @@ pub trait Platform {
         WindowState::Restored
     }
 
+    /// Where a self-drawn title bar's parts are, so the system can treat
+    /// them as its own (on Windows: dragging with snapping from the caption,
+    /// the snap layouts flyout on the maximize button, resizing from the
+    /// edges). The chrome widgets report them after each layout that moved
+    /// them. The default does nothing.
+    fn set_chrome_regions(&self, _regions: &ChromeRegions) {}
+
     /// The adapter's own platform, for adapter-specific services
     /// (`lipos_winit::opener`). The default: `None`.
     fn as_any(&self) -> Option<&dyn Any> {
         None
     }
+}
+
+/// The parts of a self-drawn window frame, in logical pixels of the window
+/// ([`Platform::set_chrome_regions`]).
+#[derive(Clone, Debug, Default, PartialEq)]
+#[non_exhaustive]
+pub struct ChromeRegions {
+    /// Areas that move the window when dragged (title bar backgrounds).
+    pub caption: alloc::vec::Vec<Rect>,
+    /// The minimize button.
+    pub minimize_button: Option<Rect>,
+    /// The maximize/restore button (Windows shows snap layouts over it).
+    pub maximize_button: Option<Rect>,
+    /// The close button.
+    pub close_button: Option<Rect>,
+    /// Width of the band along the window's edges that resizes it; 0 for
+    /// none.
+    pub resize_border: f32,
 }
 
 /// The edge or corner of a window a resize starts from

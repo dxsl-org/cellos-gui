@@ -26,6 +26,7 @@ impl App {
     /// the bounds of the latest layout.
     pub(super) fn resubscribe(&mut self) {
         self.dirty_region.borrow_mut().clear_clocks();
+        self.dirty_region.borrow_mut().clear_chrome_under(&[]);
         let mut subs = Subscriptions::default();
         let region = &self.dirty_region;
         tree::subscribe_paths(&mut *self.root, region, &mut Vec::new(), &mut subs.root);
@@ -33,6 +34,16 @@ impl App {
             tree::subscribe_tree(&mut *entry.widget, region, &mut subs.overlays);
         }
         self.subscriptions = subs;
+        self.push_chrome();
+    }
+
+    /// Tell the platform where the chrome widgets are, when that changed.
+    fn push_chrome(&mut self) {
+        let regions = self.dirty_region.borrow().chrome_regions();
+        if regions != self.chrome {
+            self.platform.set_chrome_regions(&regions);
+            self.chrome = regions;
+        }
     }
 
     /// Rebuild the subscriptions of the root subtree at `prefix` only.
@@ -43,8 +54,10 @@ impl App {
         };
         let root = &mut self.subscriptions.root;
         root.retain(|(path, _)| !path.starts_with(prefix));
+        self.dirty_region.borrow_mut().clear_chrome_under(prefix);
         let mut path = prefix.to_vec();
         tree::subscribe_paths(node, &self.dirty_region, &mut path, root);
+        self.push_chrome();
     }
 
     /// Lay out, at its nearest relayout boundary, each node at `paths` whose

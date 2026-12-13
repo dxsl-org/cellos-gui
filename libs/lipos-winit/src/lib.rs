@@ -39,6 +39,8 @@ mod system_fallback;
 #[cfg(feature = "system-appearance")]
 mod system_font;
 mod window;
+#[cfg(all(windows, feature = "win-chrome"))]
+mod windows_chrome;
 
 pub use embedded::Embedded;
 pub use error::Error;

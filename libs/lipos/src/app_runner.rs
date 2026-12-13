@@ -114,6 +114,8 @@ pub struct App {
     subscriptions: app_scoped::Subscriptions,
     /// Root paths that laid out in place this tick (scroll areas that moved).
     scrolled_paths: Vec<crate::tree::NodePath>,
+    /// Chrome regions last given to the platform.
+    chrome: crate::platform::ChromeRegions,
     layout_dirty: bool,
     /// How far past its bounds any node paints, from the last layout.
     cull_margin: f32,
@@ -170,6 +172,10 @@ impl App {
         fonts: crate::text::Fonts,
     ) -> Self {
         let dirty_region: DirtyRegion = Rc::new(RefCell::new(DirtyRect::new()));
+        let window_state = crate::signal::Signal::new(crate::platform::WindowState::Restored);
+        dirty_region
+            .borrow_mut()
+            .set_window_state(window_state.clone());
         Self {
             root: root.into_node(),
             renderer,
@@ -183,6 +189,7 @@ impl App {
             dirty_region,
             subscriptions: app_scoped::Subscriptions::default(),
             scrolled_paths: Vec::new(),
+            chrome: crate::platform::ChromeRegions::default(),
             layout_dirty: true,
             cull_margin: 0.0,
             theme: None,
@@ -197,7 +204,7 @@ impl App {
             text_input: None,
             clicks: app_input::Clicks::default(),
             cursor: crate::platform::CursorIcon::Default,
-            window_state: crate::signal::Signal::new(crate::platform::WindowState::Restored),
+            window_state,
             #[cfg(feature = "std")]
             inboxes: Vec::new(),
             #[cfg(feature = "std")]

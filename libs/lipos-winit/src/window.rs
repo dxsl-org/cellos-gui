@@ -31,6 +31,11 @@ pub struct Window {
     centered: bool,
     position: Option<(i32, i32)>,
     maximized: bool,
+    decorations: bool,
+    #[cfg_attr(not(windows), allow(dead_code))]
+    shadow: bool,
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    transparent_titlebar: bool,
     #[cfg_attr(not(feature = "system-appearance"), allow(dead_code))]
     system_font: bool,
 }
@@ -47,8 +52,33 @@ impl Window {
             centered: false,
             position: None,
             maximized: false,
+            decorations: true,
+            shadow: true,
+            transparent_titlebar: false,
             system_font: true,
         }
+    }
+
+    /// `false`: no system title bar or frame — the app draws its own with
+    /// `DragRegion`, `ResizeBorder` and `TitleBarButtons`.
+    pub fn decorations(mut self, decorations: bool) -> Self {
+        self.decorations = decorations;
+        self
+    }
+
+    /// Whether a window without decorations still casts the system shadow
+    /// (Windows; macOS always does; on X11 and Wayland it is the
+    /// compositor's choice). On by default.
+    pub fn shadow(mut self, shadow: bool) -> Self {
+        self.shadow = shadow;
+        self
+    }
+
+    /// macOS: keep the traffic-light buttons but let the content run under
+    /// a transparent title bar (the app draws the rest). Elsewhere nothing.
+    pub fn transparent_titlebar(mut self, on: bool) -> Self {
+        self.transparent_titlebar = on;
+        self
     }
 
     /// The smallest size the user can resize it to.
@@ -156,7 +186,21 @@ impl Window {
             .with_title(self.title.clone())
             .with_inner_size(logical(self.size))
             .with_resizable(self.resizable)
-            .with_maximized(self.maximized);
+            .with_maximized(self.maximized)
+            .with_decorations(self.decorations);
+        #[cfg(windows)]
+        {
+            use winit::platform::windows::WindowAttributesExtWindows;
+            a = a.with_undecorated_shadow(self.shadow);
+        }
+        #[cfg(target_os = "macos")]
+        if self.transparent_titlebar {
+            use winit::platform::macos::WindowAttributesExtMacOS;
+            a = a
+                .with_titlebar_transparent(true)
+                .with_fullsize_content_view(true)
+                .with_title_hidden(true);
+        }
         if let Some((x, y)) = self.position {
             a = a.with_position(PhysicalPosition::new(x, y));
         }
@@ -197,7 +241,14 @@ mod tests {
         );
         assert!(!a.resizable);
         assert!(!a.maximized);
+        assert!(a.decorations);
         assert_eq!(a.position, None);
+        assert!(
+            !Window::new("frameless", (300, 200))
+                .decorations(false)
+                .attributes()
+                .decorations
+        );
     }
 
     #[test]

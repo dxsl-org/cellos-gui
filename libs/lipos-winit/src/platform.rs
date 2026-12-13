@@ -23,6 +23,9 @@ pub(crate) struct WinitPlatform {
     opener: Option<WindowOpener>,
     system: RefCell<Option<arboard::Clipboard>>,
     local: RefCell<Option<String>>,
+    /// The regions the window's hit-test subclass reads, once installed.
+    #[cfg(all(windows, feature = "win-chrome"))]
+    chrome: RefCell<Option<crate::windows_chrome::Regions>>,
 }
 
 impl WinitPlatform {
@@ -32,6 +35,8 @@ impl WinitPlatform {
             opener,
             system: RefCell::new(arboard::Clipboard::new().ok()),
             local: RefCell::new(None),
+            #[cfg(all(windows, feature = "win-chrome"))]
+            chrome: RefCell::new(None),
         }
     }
 
@@ -101,6 +106,20 @@ impl Platform for WinitPlatform {
 
     fn window_state(&self) -> WindowState {
         crate::geometry::state(&self.window)
+    }
+
+    #[cfg(all(windows, feature = "win-chrome"))]
+    fn set_chrome_regions(&self, regions: &lipos::ChromeRegions) {
+        let mut chrome = self.chrome.borrow_mut();
+        match &*chrome {
+            Some(shared) => *shared.borrow_mut() = regions.clone(),
+            None => {
+                let shared = Rc::new(RefCell::new(regions.clone()));
+                if crate::windows_chrome::install(&self.window, shared.clone()) {
+                    *chrome = Some(shared);
+                }
+            }
+        }
     }
 
     fn as_any(&self) -> Option<&dyn Any> {

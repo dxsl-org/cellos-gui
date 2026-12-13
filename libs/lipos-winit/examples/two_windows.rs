@@ -1,22 +1,25 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Windows opened at runtime on one `Host`: `cargo run --example two_windows`.
 //! The first window's button opens another window, each with its own app;
-//! each closes on its own, and closing the last one ends the program.
+//! each closes on its own, and closing the last one ends the program. The
+//! first window draws its own frame (title bar, buttons, resize edges); the
+//! others keep the system's.
 //!
 //! With `--smoke` it runs unattended and exits 0: the first window opens a
 //! second one, which closes itself, then the first closes.
 
 use lipos::prelude::*;
+use lipos::widgets::{DragRegion, FlexItem, ResizeBorder, TitleBarButtons};
 use lipos_winit::{Host, Window, WindowHandle, WindowOpener};
 
 fn main() -> Result<(), lipos_winit::Error> {
     let smoke = std::env::args().any(|a| a == "--smoke");
     let host = Host::new();
     let opener = host.opener();
-    host.opener()
-        .open_app(Window::new("Main", (360, 240)), move |renderer| {
-            closable(renderer, move |close| main_ui(opener, smoke, close))
-        });
+    host.opener().open_app(
+        Window::new("Main", (360, 280)).decorations(false),
+        move |renderer| closable(renderer, move |close| main_ui(opener, smoke, close)),
+    );
     host.run()
 }
 
@@ -54,7 +57,14 @@ fn main_ui(opener: WindowOpener, smoke: bool, close: Callback<()>) -> impl IntoN
         println!("two_windows: window created: {}", id.is_some());
     };
     let on_close = close.clone();
-    lipos::column![
+    let title_close = close.clone();
+    let title_bar = FlexBox::row()
+        .item(FlexItem::grow(
+            DragRegion::new(lipos::column![Text::new("Main")].padding(8.0)),
+            1.0,
+        ))
+        .child(TitleBarButtons::new().on_close(move || title_close.call(())));
+    let body = lipos::column![
         Text::new(opened.map(|n| format!("Windows opened: {n}"))),
         Button::new("Open a window").on_clicked(on_click),
         Button::new("Close").on_clicked(move || on_close.call(())),
@@ -75,7 +85,8 @@ fn main_ui(opener: WindowOpener, smoke: bool, close: Callback<()>) -> impl IntoN
             }),
     ]
     .padding(12.0)
-    .gap(8.0)
+    .gap(8.0);
+    ResizeBorder::new(lipos::column![title_bar, body])
 }
 
 fn second_ui(n: u32, smoke: bool, close: Callback<()>) -> impl IntoNode {
