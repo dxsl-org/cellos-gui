@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Textures in steady state allocate nothing: a counting global allocator
-//! (this test binary only) watches updates, draws and decodes.
+//! Steady-state drawing allocates nothing: a counting global allocator
+//! (this test binary only) watches texture updates, draws, decodes and
+//! layers that need no buffer.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 
 use lipos::layout::Rect;
-use lipos::render::{Canvas, FramebufferCanvas, MipCache, Texture};
+use lipos::math::Affine;
+use lipos::render::{Canvas, Color, FramebufferCanvas, LayerStyle, MipCache, Texture};
 
 struct Counting;
 
@@ -94,4 +96,30 @@ fn decode_into_same_size_does_not_allocate() {
         "an image-sized allocation: {largest} bytes"
     );
     assert_eq!(texture.version(), 2);
+}
+
+#[test]
+fn identity_layer_allocates_nothing() {
+    let mut screen = vec![0u8; 64 * 64 * 4];
+    let mut canvas = FramebufferCanvas::new(&mut screen, 256, 64, 64);
+    let bounds = Rect::new(8.0, 8.0, 32.0, 32.0);
+    let styles = [
+        LayerStyle::default(),
+        LayerStyle {
+            opacity: 1.0,
+            transform: Affine::translate(4.0, 2.0),
+        },
+        LayerStyle {
+            opacity: 1.0,
+            transform: Affine::scale(2.0, 2.0),
+        },
+    ];
+    let (count, _) = counted(|| {
+        for style in &styles {
+            canvas.paint_layer(bounds, style, &mut |c| {
+                c.fill_rect(bounds, Color::rgb(9, 9, 9))
+            });
+        }
+    });
+    assert_eq!(count, 0, "a move or an even scale needs no buffer");
 }

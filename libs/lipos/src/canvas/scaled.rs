@@ -4,8 +4,9 @@
 
 extern crate alloc;
 
-use super::{Bitmap, BoxShadow, Canvas, Color, Paint, Radii};
+use super::{Bitmap, BoxShadow, Canvas, Color, LayerStyle, Paint, Radii};
 use crate::layout::{Point, Rect};
+use crate::math::Affine;
 use crate::text::{Fonts, TextRun};
 
 /// Takes logical coordinates and draws them `scale` times larger on the
@@ -15,12 +16,24 @@ use crate::text::{Fonts, TextRun};
 pub struct ScaledCanvas<'a> {
     inner: &'a mut dyn Canvas,
     scale: f32,
+    /// Added after scaling, in the inner canvas's pixels.
+    offset: Point,
 }
 
 impl<'a> ScaledCanvas<'a> {
     /// Draw on `inner` with `scale` physical pixels per logical pixel.
     pub fn new(inner: &'a mut dyn Canvas, scale: f32) -> Self {
-        Self { inner, scale }
+        Self::with_offset(inner, scale, Point::new(0.0, 0.0))
+    }
+
+    /// Draw on `inner` with `scale` pixels per unit, then moved by `offset`
+    /// (inner pixels): `(x, y)` lands at `(x × scale + offset.x, …)`.
+    pub fn with_offset(inner: &'a mut dyn Canvas, scale: f32, offset: Point) -> Self {
+        Self {
+            inner,
+            scale,
+            offset,
+        }
     }
 
     fn len(&self, v: f32) -> f32 {
@@ -28,15 +41,38 @@ impl<'a> ScaledCanvas<'a> {
     }
 
     fn point(&self, p: Point) -> Point {
-        Point::new(p.x * self.scale, p.y * self.scale)
+        Point::new(
+            p.x * self.scale + self.offset.x,
+            p.y * self.scale + self.offset.y,
+        )
     }
 
     /// `r` in physical pixels, each edge on a whole pixel.
     fn rect(&self, r: Rect) -> Rect {
-        let s = self.scale;
-        let (x0, y0) = (libm::roundf(r.x * s), libm::roundf(r.y * s));
-        let (x1, y1) = (libm::roundf((r.x + r.w) * s), libm::roundf((r.y + r.h) * s));
+        let (s, o) = (self.scale, self.offset);
+        // A plain move keeps the inner canvas's own pixel snapping, so a
+        // moved subtree draws exactly as it would in place.
+        if s == 1.0 {
+            return r.offset(o.x, o.y);
+        }
+        let (x0, y0) = (libm::roundf(r.x * s + o.x), libm::roundf(r.y * s + o.y));
+        let (x1, y1) = (
+            libm::roundf((r.x + r.w) * s + o.x),
+            libm::roundf((r.y + r.h) * s + o.y),
+        );
         Rect::new(x0, y0, (x1 - x0).max(0.0), (y1 - y0).max(0.0))
+    }
+
+    /// This canvas's mapping onto the inner one.
+    fn to_inner(&self) -> Affine {
+        Affine([
+            self.scale,
+            0.0,
+            0.0,
+            self.scale,
+            self.offset.x,
+            self.offset.y,
+        ])
     }
 
     fn radii(&self, r: Radii) -> Radii {
@@ -147,10 +183,10 @@ impl Canvas for ScaledCanvas<'_> {
 
     /// The active clip in logical pixels.
     fn clip_rect(&self) -> Option<Rect> {
-        let s = self.scale;
+        let (s, o) = (self.scale, self.offset);
         self.inner
             .clip_rect()
-            .map(|r| Rect::new(r.x / s, r.y / s, r.w / s, r.h / s))
+            .map(|r| Rect::new((r.x - o.x) / s, (r.y - o.y) / s, r.w / s, r.h / s))
     }
 
     fn push_opacity(&mut self, alpha: f32) {
@@ -159,6 +195,29 @@ impl Canvas for ScaledCanvas<'_> {
 
     fn pop_opacity(&mut self) {
         self.inner.pop_opacity();
+    }
+
+    /// The layer's transform conjugated into the inner canvas's pixels; its
+    /// drawing is scaled the same way inside.
+    fn paint_layer(
+        &mut self,
+        bounds: Rect,
+        style: &LayerStyle,
+        paint: &mut dyn FnMut(&mut dyn Canvas),
+    ) {
+        let to_inner = self.to_inner();
+        let Some(from_inner) = to_inner.invert() else {
+            return;
+        };
+        let inner_style = LayerStyle {
+            opacity: style.opacity,
+            transform: to_inner.then(style.transform).then(from_inner),
+        };
+        let (scale, offset) = (self.scale, self.offset);
+        self.inner
+            .paint_layer(to_inner.map_rect(bounds), &inner_style, &mut |c| {
+                paint(&mut ScaledCanvas::with_offset(c, scale, offset));
+            });
     }
 }
 

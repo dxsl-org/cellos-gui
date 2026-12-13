@@ -10,8 +10,8 @@ use crate::render_ctx::RenderCtx;
 
 use super::router::Router;
 
-/// Slide direction used internally to know which prev/current offset to apply
-/// once canvas transform support is added.
+/// Which way pages slide: forward (push) brings the new page in from the
+/// right, backward (pop) from the left.
 #[derive(Clone, Copy, PartialEq)]
 pub enum SlideDir {
     Forward,
@@ -21,8 +21,9 @@ pub enum SlideDir {
 /// Stack navigator — displays one page at a time.
 ///
 /// Call `push()` / `pop()` to navigate; the navigator swaps the active page.
-/// Slide animation is scaffolded (`slide_t`, `tick_animation`) but painting
-/// falls back to the current page only until canvas transform support lands.
+/// While [`tick_animation`](Self::tick_animation) advances a transition,
+/// the old page slides out and the new one in (drawn moved, through
+/// `Canvas::paint_layer`; layout is untouched).
 ///
 /// Wrap `StackNavigator` as the root widget of your `App`. Call `push()` and
 /// `pop()` directly on the navigator (the inner `Router` is also pub for key
@@ -122,9 +123,40 @@ impl<K: Clone + PartialEq + 'static> Node for StackNavigator<K> {
     }
 
     fn paint(&self, cx: &mut RenderCtx<'_>) {
-        // Canvas has no transform support — paint current page only.
-        // Slide animation visuals are deferred until push_transform lands on Canvas.
-        self.current.paint(cx);
+        let Some(prev) = self.prev.as_deref().filter(|_| self.animating) else {
+            return self.current.paint(cx);
+        };
+        let bounds = self.bounds.get();
+        // Ease out: fast at first, settling into place.
+        let t = 1.0 - (1.0 - self.slide_t) * (1.0 - self.slide_t);
+        let sign = if self.slide_dir == SlideDir::Forward {
+            1.0
+        } else {
+            -1.0
+        };
+        let (out, into) = (-sign * t * bounds.w, sign * (1.0 - t) * bounds.w);
+        cx.canvas.push_clip(bounds, crate::canvas::Radii::ZERO);
+        for (page, dx) in [(prev, out), (&*self.current, into)] {
+            let style = crate::canvas::LayerStyle {
+                opacity: 1.0,
+                transform: crate::math::Affine::translate(libm::roundf(dx), 0.0),
+            };
+            let RenderCtx {
+                canvas,
+                font,
+                theme,
+                cull_margin,
+            } = &mut *cx;
+            canvas.paint_layer(page.bounds(), &style, &mut |canvas| {
+                page.paint(&mut RenderCtx {
+                    canvas,
+                    font,
+                    theme: *theme,
+                    cull_margin: *cull_margin,
+                });
+            });
+        }
+        cx.canvas.pop_clip();
     }
 
     fn event(&mut self, event: &Event, cx: &EventCx<'_>) -> bool {

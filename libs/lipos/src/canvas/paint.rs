@@ -6,7 +6,7 @@ extern crate alloc;
 use alloc::vec::Vec;
 
 use super::Color;
-use crate::layout::Rect;
+use crate::layout::{Point, Rect};
 
 /// Corner radii in pixels, clockwise from the top left. A backend clamps each
 /// to half the shape's shorter side; the CPU canvas rounds to whole pixels.
@@ -82,13 +82,34 @@ pub struct LinearGradient {
     pub stops: Vec<GradientStop>,
 }
 
-/// What a shape is filled or outlined with.
+/// Colors blended in rings around a point of the shape.
+///
+/// `center` is a fraction of the shape's width and height (`(0.5, 0.5)` is
+/// its middle); `radius` a fraction of the distance from the center to the
+/// shape's farthest corner (1: the last stop reaches that corner, as CSS's
+/// `farthest-corner`). Stops are in increasing `offset`; past the last, its
+/// color continues.
 #[derive(Clone, Debug, PartialEq)]
+pub struct RadialGradient {
+    /// Center, as fractions of the shape's width and height.
+    pub center: Point,
+    /// Radius, as a fraction of the distance to the farthest corner.
+    pub radius: f32,
+    /// Colors from the center out.
+    pub stops: Vec<GradientStop>,
+}
+
+/// What a shape is filled or outlined with. More kinds may come, so match
+/// with a wildcard arm.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum Paint {
     /// One color.
     Solid(Color),
     /// A linear gradient across the shape.
     Linear(LinearGradient),
+    /// A radial gradient around a point of the shape.
+    Radial(RadialGradient),
 }
 
 impl Default for Paint {
@@ -119,20 +140,63 @@ impl Paint {
         Self::Linear(LinearGradient { angle, stops })
     }
 
+    /// A radial gradient from the shape's middle out to its corners through
+    /// `colors`, evenly spaced.
+    pub fn radial(colors: impl IntoIterator<Item = Color>) -> Self {
+        let Self::Linear(LinearGradient { stops, .. }) = Self::linear(0.0, colors) else {
+            unreachable!("linear builds a linear gradient")
+        };
+        Self::Radial(RadialGradient {
+            center: Point::new(0.5, 0.5),
+            radius: 1.0,
+            stops,
+        })
+    }
+
     /// The color, when the paint is one color.
     pub fn solid(&self) -> Option<Color> {
         match self {
             Self::Solid(c) => Some(*c),
-            Self::Linear(_) => None,
+            Self::Linear(_) | Self::Radial(_) => None,
         }
     }
 
     /// Whether the paint draws nothing.
     pub fn is_transparent(&self) -> bool {
+        let clear = |stops: &[GradientStop]| stops.iter().all(|s| s.color.a() == 0);
         match self {
             Self::Solid(c) => c.a() == 0,
-            Self::Linear(g) => g.stops.iter().all(|s| s.color.a() == 0),
+            Self::Linear(g) => clear(&g.stops),
+            Self::Radial(g) => clear(&g.stops),
         }
+    }
+}
+
+impl RadialGradient {
+    /// The color function of this gradient over `rect`: pixel `(x, y)` (its
+    /// center) to a color.
+    pub(crate) fn shader(&self, rect: Rect) -> impl Fn(i64, i64) -> Color + '_ {
+        let (cx, cy) = (
+            rect.x + rect.w * self.center.x,
+            rect.y + rect.h * self.center.y,
+        );
+        let far_x = (cx - rect.x).abs().max((rect.x + rect.w - cx).abs());
+        let far_y = (cy - rect.y).abs().max((rect.y + rect.h - cy).abs());
+        let reach = libm::sqrtf(far_x * far_x + far_y * far_y) * self.radius;
+        move |x, y| {
+            let (dx, dy) = (x as f32 + 0.5 - cx, y as f32 + 0.5 - cy);
+            let t = if reach > 0.0 {
+                libm::sqrtf(dx * dx + dy * dy) / reach
+            } else {
+                1.0
+            };
+            stop_color(&self.stops, t)
+        }
+    }
+
+    /// The color at `t` from the center (0) to the radius (1).
+    pub fn at(&self, t: f32) -> Color {
+        stop_color(&self.stops, t)
     }
 }
 
@@ -157,13 +221,20 @@ impl LinearGradient {
 
     /// The color at `t` along the line.
     pub fn at(&self, t: f32) -> Color {
-        let Some(first) = self.stops.first() else {
+        stop_color(&self.stops, t)
+    }
+}
+
+/// The color of `stops` at `t`.
+fn stop_color(stops: &[GradientStop], t: f32) -> Color {
+    {
+        let Some(first) = stops.first() else {
             return Color::TRANSPARENT;
         };
         if t <= first.offset {
             return first.color;
         }
-        for pair in self.stops.windows(2) {
+        for pair in stops.windows(2) {
             let (a, b) = (pair[0], pair[1]);
             if t <= b.offset {
                 let span = b.offset - a.offset;
@@ -175,7 +246,7 @@ impl LinearGradient {
                 return mix(a.color, b.color, f);
             }
         }
-        self.stops[self.stops.len() - 1].color
+        stops[stops.len() - 1].color
     }
 }
 

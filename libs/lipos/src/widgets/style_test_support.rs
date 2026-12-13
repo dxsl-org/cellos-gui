@@ -77,6 +77,14 @@ impl Canvas for Recorder {
     fn draw_shadow(&mut self, _rect: Rect, _radii: Radii, _shadow: &BoxShadow) {}
     fn push_opacity(&mut self, _alpha: f32) {}
     fn pop_opacity(&mut self) {}
+    fn paint_layer(
+        &mut self,
+        _bounds: Rect,
+        _style: &crate::canvas::LayerStyle,
+        paint: &mut dyn FnMut(&mut dyn Canvas),
+    ) {
+        paint(self);
+    }
     fn push_clip(&mut self, rect: Rect, _radii: Radii) {
         let clip = rect.intersect(&self.clip()).unwrap_or(Rect::ZERO);
         self.clips.push(clip);
@@ -183,6 +191,7 @@ fn solid(paint: &Paint) -> Color {
     match paint {
         Paint::Solid(c) => *c,
         Paint::Linear(g) => g.at(0.0),
+        Paint::Radial(g) => g.at(0.0),
     }
 }
 

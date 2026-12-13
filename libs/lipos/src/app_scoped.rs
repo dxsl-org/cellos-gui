@@ -48,6 +48,7 @@ impl App {
 
     /// Rebuild the subscriptions of the root subtree at `prefix` only.
     pub(super) fn resubscribe_under(&mut self, prefix: &[usize]) {
+        let region = tree::region_at(&*self.root, prefix, &self.dirty_region);
         let Some(node) = tree::node_at_mut(&mut *self.root, prefix) else {
             self.resubscribe();
             return;
@@ -56,7 +57,7 @@ impl App {
         root.retain(|(path, _)| !path.starts_with(prefix));
         self.dirty_region.borrow_mut().clear_chrome_under(prefix);
         let mut path = prefix.to_vec();
-        tree::subscribe_paths(node, &self.dirty_region, &mut path, root);
+        tree::subscribe_paths(node, &region, &mut path, root);
         self.push_chrome();
     }
 
@@ -90,8 +91,7 @@ impl App {
         }
         let reach = self.cull_margin;
         for path in &done {
-            if let Some(node) = tree::node_at(&*self.root, path) {
-                let b = node.bounds();
+            if let Some(b) = tree::bounds_in_root(&*self.root, path) {
                 let painted = Rect::new(
                     b.x - reach,
                     b.y - reach,

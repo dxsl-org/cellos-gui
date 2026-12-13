@@ -116,7 +116,8 @@ impl App {
 
     fn focused_text_area(&self) -> Option<Rect> {
         let (layer, path) = self.focused_path()?;
-        crate::tree::node_at(layer, path)?.text_input_area()
+        let area = crate::tree::node_at(layer, path)?.text_input_area()?;
+        Some(crate::tree::to_root(layer, path).map_rect(area))
     }
 }
 

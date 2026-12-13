@@ -107,7 +107,9 @@ impl App {
     /// Run `f` on the focused node, if it still exists.
     fn with_focused<R>(&mut self, f: impl FnOnce(&mut dyn Node, &EventCx<'_>) -> R) -> Option<R> {
         let path = self.focus.current.as_ref()?;
-        let (region, actions) = (Rc::clone(&self.dirty_region), Rc::clone(&self.action_queue));
+        // Under a transform, repaints map to where the node is drawn.
+        let region = tree::region_at(self.layer_node(self.focus.layer)?, path, &self.dirty_region);
+        let actions = Rc::clone(&self.action_queue);
         let platform = Rc::clone(&self.platform);
         let cx = EventCx::new(&region, &actions).with_platform(&*platform);
         let layer: &mut dyn Node = match self.focus.layer {
@@ -177,8 +179,11 @@ impl App {
                 key: KeyCode::Enter,
                 ..
             } => {
-                let activated = self.with_focused(|node, _| node.activate().then(|| node.bounds()));
-                if let Some(Some(bounds)) = activated {
+                let activated = self.with_focused(|node, _| node.activate());
+                let drawn = self
+                    .focused_path()
+                    .and_then(|(layer, path)| tree::bounds_in_root(layer, path));
+                if let (Some(true), Some(bounds)) = (activated, drawn) {
                     self.dirty_region.borrow_mut().mark(bounds);
                 }
             }
@@ -232,7 +237,7 @@ impl App {
         }
         self.focus.list = self
             .layer_node(layer)
-            .map(tree::focusables)
+            .map(|node| tree::focusables(node, crate::math::Affine::IDENTITY))
             .unwrap_or_default();
         if let Some(current) = &self.focus.current {
             if !self.focus.listed(current) {
@@ -263,7 +268,7 @@ impl App {
             tree::node_at(&*self.root, &prefix[..d]).is_some_and(|n| n.children_focusable())
         });
         let found = if open {
-            tree::focusables(node)
+            tree::focusables(node, tree::to_root(&*self.root, prefix))
         } else {
             Vec::new()
         };
@@ -300,9 +305,14 @@ impl App {
         let Some(path) = self.focus.current.clone() else {
             return false;
         };
-        let (region, actions) = (Rc::clone(&self.dirty_region), Rc::clone(&self.action_queue));
+        let Some(layer) = self.layer_node(self.focus.layer) else {
+            return false;
+        };
+        let regions: Vec<_> = (0..path.len())
+            .map(|depth| tree::region_at(layer, &path[..depth], &self.dirty_region))
+            .collect();
+        let actions = Rc::clone(&self.action_queue);
         let platform = Rc::clone(&self.platform);
-        let cx = EventCx::new(&region, &actions).with_platform(&*platform);
         let layer: &mut dyn Node = match self.focus.layer {
             Layer::Root => &mut *self.root,
             Layer::Overlay(i) => match self.overlays.get_mut(i) {
@@ -311,8 +321,33 @@ impl App {
             },
         };
         (0..path.len()).rev().any(|depth| {
+            let cx = EventCx::new(&regions[depth], &actions).with_platform(&*platform);
             tree::node_at_mut(&mut *layer, &path[..depth])
                 .is_some_and(|node| node.unhandled_key(ev, &cx))
         })
+    }
+}
+
+impl App {
+    /// The focused node's drawn bounds may move without a layout (a
+    /// transform animating): keep the tab list's entry, and the ring, there.
+    pub(super) fn follow_focused_bounds(&mut self) {
+        let Some((layer, path)) = self.focused_path() else {
+            return;
+        };
+        let Some(live) = tree::bounds_in_root(layer, path) else {
+            return;
+        };
+        let current = self.focus.current.clone();
+        let entry = self
+            .focus
+            .list
+            .iter_mut()
+            .find(|(p, _)| Some(p) == current.as_ref());
+        if let Some(entry) = entry.filter(|e| e.1 != live) {
+            let old = core::mem::replace(&mut entry.1, live);
+            let old = self.focused_draws_ring().then_some(old);
+            self.repaint_focus(old);
+        }
     }
 }

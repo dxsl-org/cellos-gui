@@ -12,8 +12,9 @@
 extern crate alloc;
 use alloc::vec::Vec;
 
+use super::layer_buffer::{self, LayerPixels};
 use super::layers::{Layer, Snapshot};
-use super::{Bitmap, BoxShadow, Canvas, Color, Paint, Radii};
+use super::{Bitmap, BoxShadow, Canvas, Color, LayerStyle, Paint, Radii, ScaledCanvas};
 use crate::layout::{Point, Rect};
 use lipos_raster::{self as raster, RoundRect};
 use lipos_text::fonts::Fonts;
@@ -111,6 +112,78 @@ impl<'fb> FramebufferCanvas<'fb> {
             .then(|| RoundRect::new(x0, y0, (x1 - x0) as u32, (y1 - y0) as u32, radii.pixels()))
     }
 
+    /// A rotated or skewed layer: drawn into a buffer of its own (twice, see
+    /// `layer_buffer`), then mapped onto the clip's pixels it covers.
+    fn paint_offscreen(
+        &mut self,
+        bounds: Rect,
+        t: crate::math::Affine,
+        opacity: f32,
+        paint: &mut dyn FnMut(&mut dyn Canvas),
+    ) {
+        let Some(to_layer) = t.invert() else {
+            return;
+        };
+        let clip = self.clip();
+        let Some(area) = t.map_rect(bounds).intersect(&clip.rect) else {
+            return;
+        };
+        let ints = (
+            (libm::floorf(area.x) as i32).max(clip.ints.0),
+            (libm::floorf(area.y) as i32).max(clip.ints.1),
+            (libm::ceilf(area.x + area.w) as i32).min(clip.ints.2),
+            (libm::ceilf(area.y + area.h) as i32).min(clip.ints.3),
+        );
+        if ints.0 >= ints.2 || ints.1 >= ints.3 {
+            return;
+        }
+        // Only the part of the layer that lands inside the clip is drawn.
+        let seen = Rect::new(
+            ints.0 as f32,
+            ints.1 as f32,
+            (ints.2 - ints.0) as f32,
+            (ints.3 - ints.1) as f32,
+        );
+        let Some(seen) = to_layer.map_rect(seen).intersect(&bounds) else {
+            return;
+        };
+        let (x0, y0) = (libm::floorf(seen.x), libm::floorf(seen.y));
+        let bounds = Rect::new(
+            x0,
+            y0,
+            libm::ceilf(seen.x + seen.w) - x0,
+            libm::ceilf(seen.y + seen.h) - y0,
+        );
+        let Some((width, height, scale)) = layer_buffer::layout(bounds, t) else {
+            return;
+        };
+        let n = width as usize * height as usize;
+        let origin = Point::new(-bounds.x * scale, -bounds.y * scale);
+        let mut draw = |white: bool| {
+            let mut px = layer_buffer::backdrop(n, white);
+            let mut fb = FramebufferCanvas::new(&mut px, width * 4, width, height);
+            paint(&mut ScaledCanvas::with_offset(&mut fb, scale, origin));
+            px
+        };
+        let (mut black, white) = (draw(false), draw(true));
+        layer_buffer::coverage(&mut black, &white);
+        let layer = LayerPixels {
+            pixels: black,
+            width,
+            height,
+            scale,
+            bounds,
+        };
+        layer_buffer::composite(
+            self.pixels,
+            self.stride as usize,
+            ints,
+            &layer,
+            to_layer,
+            opacity,
+        );
+    }
+
     fn snapshot(&self, (x0, y0, x1, y1): (i32, i32, i32, i32)) -> Snapshot {
         Snapshot::take(self.pixels, self.stride as usize, x0, y0, x1, y1)
     }
@@ -145,6 +218,11 @@ impl Canvas for FramebufferCanvas<'_> {
                 self.raster()
                     .fill_round_smooth(&shape, None, |x, y| shade(x, y).as_bgra_bytes());
             }
+            Paint::Radial(g) => {
+                let shade = g.shader(rect);
+                self.raster()
+                    .fill_round_smooth(&shape, None, |x, y| shade(x, y).as_bgra_bytes());
+            }
         }
     }
 
@@ -164,6 +242,11 @@ impl Canvas for FramebufferCanvas<'_> {
                     .stroke_round_smooth(&shape, width, Some(c), |_, _| c);
             }
             Paint::Linear(g) => {
+                let shade = g.shader(rect);
+                self.raster()
+                    .stroke_round_smooth(&shape, width, None, |x, y| shade(x, y).as_bgra_bytes());
+            }
+            Paint::Radial(g) => {
                 let shade = g.shader(rect);
                 self.raster()
                     .stroke_round_smooth(&shape, width, None, |x, y| shade(x, y).as_bgra_bytes());
@@ -312,6 +395,43 @@ impl Canvas for FramebufferCanvas<'_> {
         {
             before.blend_back(self.pixels, self.stride as usize, alpha);
         }
+    }
+
+    fn paint_layer(
+        &mut self,
+        bounds: Rect,
+        style: &LayerStyle,
+        paint: &mut dyn FnMut(&mut dyn Canvas),
+    ) {
+        let opacity = if style.opacity.is_finite() {
+            style.opacity.clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+        let t = style.transform;
+        if opacity == 0.0 {
+            return;
+        }
+        // A move or an even scale: drawn straight through, no buffer.
+        if let Some(scale) = t.uniform_scale() {
+            if opacity < 1.0 {
+                self.push_opacity(opacity);
+            }
+            if t.is_identity() {
+                paint(self);
+            } else {
+                paint(&mut ScaledCanvas::with_offset(
+                    self,
+                    scale,
+                    Point::new(t.0[4], t.0[5]),
+                ));
+            }
+            if opacity < 1.0 {
+                self.pop_opacity();
+            }
+            return;
+        }
+        self.paint_offscreen(bounds, t, opacity, paint);
     }
 
     fn scroll_rect(&mut self, rect: Rect, dy: f32) -> bool {

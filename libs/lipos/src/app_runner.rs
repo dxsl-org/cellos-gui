@@ -591,7 +591,12 @@ impl App {
         }
 
         self.serve_focus_requests();
+        self.follow_focused_bounds();
         self.report_text_input();
+        // Content drawn farther out than at the last layout (a transform).
+        self.cull_margin = self
+            .cull_margin
+            .max(self.dirty_region.borrow_mut().take_overflow());
 
         // ── Path B: render accumulated dirty region ───────────────────────────
         // Scrolled content: move what is drawn, repaint the uncovered strip.

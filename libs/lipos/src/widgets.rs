@@ -71,6 +71,9 @@ pub(crate) mod timer;
 pub(crate) mod toast;
 pub(crate) mod tooltip;
 pub(crate) mod touch_area;
+mod transform;
+#[cfg(test)]
+mod transform_tests;
 pub(crate) mod when;
 mod window_chrome;
 #[cfg(test)]
@@ -125,6 +128,7 @@ pub use timer::Timer;
 pub use toast::{Toast, ToastConfig, ToastKind};
 pub use tooltip::Tooltip;
 pub use touch_area::TouchArea;
+pub use transform::Transform;
 pub use when::When;
 pub use window_chrome::{DragRegion, ResizeBorder, TitleBarButtons};
 

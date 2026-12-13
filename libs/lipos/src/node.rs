@@ -67,6 +67,26 @@ pub trait Node: 'static {
     /// first layout.
     fn bounds(&self) -> Rect;
 
+    /// How this node draws its children: their coordinates (bounds, events)
+    /// map into this node's own coordinate space by this transform, as a
+    /// [`Transform`](crate::widgets::Transform) does. `None` (the default):
+    /// they are in the same space. Hit testing, focus and the focus ring
+    /// follow it.
+    fn transform(&self) -> Option<crate::math::Affine> {
+        None
+    }
+
+    /// The region this node's descendants report repaints to, when they are
+    /// drawn somewhere else than laid out (a transformed subtree); `None`
+    /// (the default): `region`, the one this node got. The app subscribes
+    /// descendants with it.
+    fn child_region(
+        &self,
+        _region: &crate::dirty::DirtyRegion,
+    ) -> Option<crate::dirty::DirtyRegion> {
+        None
+    }
+
     /// How far this node itself paints outside [`bounds`](Self::bounds), in
     /// pixels (a drop shadow); its children answer for themselves.
     fn paint_overflow(&self) -> f32 {

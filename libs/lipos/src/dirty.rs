@@ -44,6 +44,19 @@ pub(crate) enum ChromePart {
     Border(f32),
 }
 
+impl ChromePart {
+    /// The part with its rectangle mapped by `map`.
+    fn mapped(self, map: &dyn Fn(Rect) -> Rect) -> Self {
+        match self {
+            Self::Caption(r) => Self::Caption(map(r)),
+            Self::Minimize(r) => Self::Minimize(map(r)),
+            Self::Maximize(r) => Self::Maximize(map(r)),
+            Self::Close(r) => Self::Close(map(r)),
+            Self::Border(w) => Self::Border(w),
+        }
+    }
+}
+
 /// Damage kept apart before rectangles are merged.
 const MAX_RECTS: usize = 4;
 
@@ -87,6 +100,19 @@ pub struct DirtyRect {
     /// The app's window state, for widgets that show it.
     window_state: Option<crate::signal::Signal<crate::platform::WindowState>>,
     clocks: Vec<alloc::rc::Weak<dyn Clock>>,
+    /// A transformed subtree's region: what its widgets report goes to the
+    /// app's region, rectangles mapped into its coordinates.
+    forward: Option<Forward>,
+    /// How far past its bounds a node now paints, when more than at the last
+    /// layout; the app widens its culling to it.
+    overflow: f32,
+}
+
+/// Where a forwarding region sends what it is told, and how its
+/// rectangles map there.
+struct Forward {
+    to: DirtyRegion,
+    map: Rc<dyn Fn(Rect) -> Rect>,
 }
 
 impl DirtyRect {
@@ -105,11 +131,33 @@ impl DirtyRect {
             chrome: Vec::new(),
             window_state: None,
             clocks: Vec::new(),
+            forward: None,
+            overflow: 0.0,
         }
+    }
+
+    /// A region for a subtree drawn transformed: what its widgets mark (in
+    /// their own coordinates) reaches `to` mapped by `map`, and everything
+    /// else they report (layout requests, clocks, focus) reaches `to` as is.
+    pub(crate) fn forwarding(to: DirtyRegion, map: impl Fn(Rect) -> Rect + 'static) -> DirtyRegion {
+        let mut region = Self::new();
+        region.forward = Some(Forward {
+            to,
+            map: Rc::new(map),
+        });
+        Rc::new(RefCell::new(region))
+    }
+
+    /// The region this one forwards to, if any.
+    fn target(&self) -> Option<core::cell::RefMut<'_, DirtyRect>> {
+        self.forward.as_ref().map(|f| f.to.borrow_mut())
     }
 
     /// Advance `clock` with the app until its node leaves the tree.
     pub(crate) fn add_clock(&mut self, clock: &Rc<dyn Clock>) {
+        if let Some(mut to) = self.target() {
+            return to.add_clock(clock);
+        }
         // A subtree subscribed again registers its clocks again.
         let known = self
             .clocks
@@ -124,6 +172,9 @@ impl DirtyRect {
     /// running; `None` outside the root tree's subscription walk. A
     /// [`Measure`] probe keeps it as its [`Measure::node_path`].
     pub fn subscribing_path(&self) -> Option<Vec<usize>> {
+        if let Some(to) = self.target() {
+            return to.subscribing_path();
+        }
         self.subscribing.clone()
     }
 
@@ -139,12 +190,19 @@ impl DirtyRect {
     pub(crate) fn window_state(
         &self,
     ) -> Option<crate::signal::Signal<crate::platform::WindowState>> {
+        if let Some(to) = self.target() {
+            return to.window_state();
+        }
         self.window_state.clone()
     }
 
     /// A window chrome widget's part, reported from its
     /// `collect_dirty_handles` (so with its latest bounds).
     pub(crate) fn report_chrome(&mut self, part: ChromePart) {
+        if let Some(f) = &self.forward {
+            let part = part.mapped(&*f.map);
+            return f.to.borrow_mut().report_chrome(part);
+        }
         if let Some(path) = &self.subscribing {
             self.chrome.push((path.clone(), part));
         }
@@ -171,6 +229,9 @@ impl DirtyRect {
     }
 
     pub(crate) fn set_subscribing(&mut self, path: Option<Vec<usize>>) {
+        if let Some(mut to) = self.target() {
+            return to.set_subscribing(path);
+        }
         self.subscribing = path;
     }
 
@@ -190,6 +251,9 @@ impl DirtyRect {
 
     /// A widget's [`FocusHandle`](crate::FocusHandle) asked for the focus.
     pub(crate) fn request_focus(&mut self) {
+        if let Some(mut to) = self.target() {
+            return to.request_focus();
+        }
         self.focus_request = true;
     }
 
@@ -199,6 +263,9 @@ impl DirtyRect {
 
     /// A widget under the pointer wants `cursor` (the last asker wins).
     pub(crate) fn set_cursor(&mut self, cursor: crate::platform::CursorIcon) {
+        if let Some(mut to) = self.target() {
+            return to.set_cursor(cursor);
+        }
         self.cursor = Some(cursor);
     }
 
@@ -208,6 +275,9 @@ impl DirtyRect {
 
     /// Queue an overlay change made outside an event pass.
     pub(crate) fn push_overlay(&mut self, action: crate::overlay::OverlayAction) {
+        if let Some(mut to) = self.target() {
+            return to.push_overlay(action);
+        }
         self.overlay_actions.push(action);
     }
 
@@ -217,6 +287,10 @@ impl DirtyRect {
 
     /// Add `rect` to the damage: merged with the rectangles it overlaps.
     pub fn mark(&mut self, rect: Rect) {
+        if let Some(f) = &self.forward {
+            let rect = (f.map)(rect);
+            return f.to.borrow_mut().mark(rect);
+        }
         if rect.w <= 0.0 || rect.h <= 0.0 {
             return;
         }
@@ -248,14 +322,33 @@ impl DirtyRect {
         self.mark(a.union(b));
     }
 
+    /// A node now paints up to `reach` past its bounds (a transform moved
+    /// it); culling widens to it from the next frame.
+    pub(crate) fn grow_overflow(&mut self, reach: f32) {
+        if let Some(mut to) = self.target() {
+            return to.grow_overflow(reach);
+        }
+        self.overflow = self.overflow.max(reach);
+    }
+
+    pub(crate) fn take_overflow(&mut self) -> f32 {
+        core::mem::take(&mut self.overflow)
+    }
+
     /// Ask for a full layout (and full repaint) before the next frame.
     pub(crate) fn request_layout(&mut self) {
+        if let Some(mut to) = self.target() {
+            return to.request_layout();
+        }
         self.layout_dirty = true;
     }
 
     /// Ask the nodes that flagged themselves to lay out again in place
     /// (see `Node::layout_in_place`).
     pub(crate) fn request_layout_in_place(&mut self) {
+        if let Some(mut to) = self.target() {
+            return to.request_layout_in_place();
+        }
         self.layout_in_place = true;
     }
 
@@ -274,6 +367,9 @@ impl DirtyRect {
     /// Re-measure `probe` before the next frame without repainting anything
     /// yet: the probe marks what it changed itself.
     pub(crate) fn queue_measure(&mut self, probe: Rc<dyn Measure>) {
+        if let Some(mut to) = self.target() {
+            return to.queue_measure(probe);
+        }
         let queued = self
             .measures
             .iter()
@@ -310,6 +406,10 @@ impl DirtyRect {
     /// pixels already drawn and repaints the uncovered strip, or repaints
     /// all of `rect` when it cannot.
     pub(crate) fn scroll(&mut self, rect: Rect, dy: f32) {
+        // Transformed content cannot be moved as pixels: repaint it.
+        if self.forward.is_some() {
+            return self.mark(rect);
+        }
         match self.scrolls.iter_mut().find(|(r, _)| *r == rect) {
             Some((_, total)) => *total += dy,
             None => self.scrolls.push((rect, dy)),

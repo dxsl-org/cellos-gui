@@ -11,9 +11,12 @@
 
 mod bitmap;
 mod framebuffer;
+mod layer_buffer;
 mod layers;
 mod mip;
 mod paint;
+#[cfg(test)]
+mod radial_tests;
 mod resample;
 #[cfg(test)]
 mod resample_tests;
@@ -28,7 +31,7 @@ mod texture_tests;
 pub use bitmap::Bitmap;
 pub use framebuffer::FramebufferCanvas;
 pub use mip::MipCache;
-pub use paint::{GradientStop, LinearGradient, Paint, Radii};
+pub use paint::{GradientStop, LinearGradient, Paint, RadialGradient, Radii};
 pub use scaled::ScaledCanvas;
 pub use shadow::BoxShadow;
 pub use texture::Texture;
@@ -136,6 +139,24 @@ impl Color {
     }
 }
 
+/// How [`Canvas::paint_layer`] places and fades a layer.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LayerStyle {
+    /// 0 transparent to 1 opaque, applied to the layer as a whole.
+    pub opacity: f32,
+    /// From the layer's coordinates to the canvas's.
+    pub transform: crate::math::Affine,
+}
+
+impl Default for LayerStyle {
+    fn default() -> Self {
+        Self {
+            opacity: 1.0,
+            transform: crate::math::Affine::IDENTITY,
+        }
+    }
+}
+
 // ─── Canvas ────────────────────────────────────────────────────────────────
 
 /// A drawing surface: what a renderer gives widgets for one frame.
@@ -197,6 +218,18 @@ pub trait Canvas {
 
     /// End the most recent [`push_opacity`](Self::push_opacity).
     fn pop_opacity(&mut self);
+
+    /// Draw what `paint` draws, in the layer's own coordinates (where
+    /// `bounds`, what it covers, is), as one layer moved into place by
+    /// `style.transform` and faded by `style.opacity`. A move or an even
+    /// scale draws straight through; a rotation or skew needs an offscreen
+    /// layer, which a canvas without one may draw untransformed.
+    fn paint_layer(
+        &mut self,
+        bounds: Rect,
+        style: &LayerStyle,
+        paint: &mut dyn FnMut(&mut dyn Canvas),
+    );
 
     /// Move the pixels of `rect` down by `dy` pixels (up when negative),
     /// inside `rect`: what scrolls out is lost, the strip it uncovers keeps

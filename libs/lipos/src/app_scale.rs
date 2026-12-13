@@ -34,59 +34,8 @@ impl App {
 
 /// `ev` with its position in logical pixels.
 pub(crate) fn logical_event(ev: &Event, scale: f32) -> Event {
-    let p = |pos: &Point| Point::new(pos.x / scale, pos.y / scale);
-    match ev {
-        Event::MouseMove { pos } => Event::MouseMove { pos: p(pos) },
-        Event::MousePress { pos, button } => Event::MousePress {
-            pos: p(pos),
-            button: *button,
-        },
-        Event::MouseRelease { pos, button } => Event::MouseRelease {
-            pos: p(pos),
-            button: *button,
-        },
-        Event::Scroll {
-            pos,
-            delta_x,
-            delta_y,
-            unit,
-        } => {
-            // Pixel deltas arrive physical; lines are lines.
-            let k = if *unit == crate::event::ScrollUnit::Pixels {
-                1.0 / scale
-            } else {
-                1.0
-            };
-            Event::Scroll {
-                pos: p(pos),
-                delta_x: *delta_x * k,
-                delta_y: *delta_y * k,
-                unit: *unit,
-            }
-        }
-
-        Event::FileHover { pos, paths } => Event::FileHover {
-            pos: pos.as_ref().map(p),
-            paths: paths.clone(),
-        },
-        Event::FileDrop { pos, paths } => Event::FileDrop {
-            pos: pos.as_ref().map(p),
-            paths: paths.clone(),
-        },
-        Event::TouchBegin { pos, finger_id } => Event::TouchBegin {
-            pos: p(pos),
-            finger_id: *finger_id,
-        },
-        Event::TouchMove { pos, finger_id } => Event::TouchMove {
-            pos: p(pos),
-            finger_id: *finger_id,
-        },
-        Event::TouchEnd { pos, finger_id } => Event::TouchEnd {
-            pos: p(pos),
-            finger_id: *finger_id,
-        },
-        other => other.clone(),
-    }
+    // Pixel scroll deltas arrive physical; lines are lines.
+    ev.with_positions(|pos| Point::new(pos.x / scale, pos.y / scale), 1.0 / scale)
 }
 
 /// `r` (logical) in physical pixels, grown outward to whole pixels.

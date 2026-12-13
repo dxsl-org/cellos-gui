@@ -93,6 +93,7 @@ constant_from! {
     Color => Color,
     Bitmap => Option<Bitmap>,
     Option<Bitmap> => Option<Bitmap>,
+    crate::math::Affine => crate::math::Affine,
 }
 
 #[cfg(test)]

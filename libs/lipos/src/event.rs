@@ -278,6 +278,64 @@ impl Event {
         matches!(self, Self::MouseRelease { .. } | Self::TouchEnd { .. })
     }
 
+    /// The event with every position mapped by `map` and pixel scroll
+    /// deltas multiplied by `pixel_scale` (other events unchanged).
+    pub(crate) fn with_positions(&self, map: impl Fn(Point) -> Point, pixel_scale: f32) -> Event {
+        let p = |pos: &Point| map(*pos);
+        match self {
+            Event::MouseMove { pos } => Event::MouseMove { pos: p(pos) },
+            Event::MousePress { pos, button } => Event::MousePress {
+                pos: p(pos),
+                button: *button,
+            },
+            Event::MouseRelease { pos, button } => Event::MouseRelease {
+                pos: p(pos),
+                button: *button,
+            },
+            Event::DoubleClick { pos } => Event::DoubleClick { pos: p(pos) },
+            Event::TripleClick { pos } => Event::TripleClick { pos: p(pos) },
+            Event::Scroll {
+                pos,
+                delta_x,
+                delta_y,
+                unit,
+            } => {
+                let k = if *unit == ScrollUnit::Pixels {
+                    pixel_scale
+                } else {
+                    1.0
+                };
+                Event::Scroll {
+                    pos: p(pos),
+                    delta_x: *delta_x * k,
+                    delta_y: *delta_y * k,
+                    unit: *unit,
+                }
+            }
+            Event::FileHover { pos, paths } => Event::FileHover {
+                pos: pos.as_ref().map(p),
+                paths: paths.clone(),
+            },
+            Event::FileDrop { pos, paths } => Event::FileDrop {
+                pos: pos.as_ref().map(p),
+                paths: paths.clone(),
+            },
+            Event::TouchBegin { pos, finger_id } => Event::TouchBegin {
+                pos: p(pos),
+                finger_id: *finger_id,
+            },
+            Event::TouchMove { pos, finger_id } => Event::TouchMove {
+                pos: p(pos),
+                finger_id: *finger_id,
+            },
+            Event::TouchEnd { pos, finger_id } => Event::TouchEnd {
+                pos: p(pos),
+                finger_id: *finger_id,
+            },
+            other => other.clone(),
+        }
+    }
+
     /// Position of an event aimed at whatever lies under the pointer (press,
     /// touch begin, wheel). Containers deliver these only to children whose
     /// bounds contain it; moves and releases still reach every child so hover
@@ -316,6 +374,20 @@ impl<'a> EventCx<'a> {
             region,
             actions,
             platform: &crate::platform::NO_PLATFORM,
+        }
+    }
+
+    /// The region repaints are reported to.
+    pub(crate) fn region(&self) -> &'a DirtyRegion {
+        self.region
+    }
+
+    /// The same context reporting to `region` (a transformed subtree's).
+    pub(crate) fn with_region<'b>(&'b self, region: &'b DirtyRegion) -> EventCx<'b> {
+        EventCx {
+            region,
+            actions: self.actions,
+            platform: self.platform,
         }
     }
 

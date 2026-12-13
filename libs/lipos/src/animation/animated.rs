@@ -34,6 +34,42 @@ impl Lerp for Color {
     }
 }
 
+impl Lerp for crate::layout::Point {
+    fn lerp(&self, to: &Self, t: f32) -> Self {
+        Self::new(self.x.lerp(&to.x, t), self.y.lerp(&to.y, t))
+    }
+}
+
+impl Lerp for crate::layout::Size {
+    fn lerp(&self, to: &Self, t: f32) -> Self {
+        Self::new(self.w.lerp(&to.w, t), self.h.lerp(&to.h, t))
+    }
+}
+
+impl Lerp for crate::layout::Rect {
+    fn lerp(&self, to: &Self, t: f32) -> Self {
+        Self::new(
+            self.x.lerp(&to.x, t),
+            self.y.lerp(&to.y, t),
+            self.w.lerp(&to.w, t),
+            self.h.lerp(&to.h, t),
+        )
+    }
+}
+
+/// Entry by entry: exact for moves and scales; a rotation passes through
+/// a slight squash halfway (animate an angle and build the transform from
+/// it for a true turn).
+impl Lerp for crate::math::Affine {
+    fn lerp(&self, to: &Self, t: f32) -> Self {
+        let mut out = self.0;
+        for (o, b) in out.iter_mut().zip(to.0) {
+            *o = o.lerp(&b, t);
+        }
+        Self(out)
+    }
+}
+
 struct Run<T> {
     from: T,
     to: T,

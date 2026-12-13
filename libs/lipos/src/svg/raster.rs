@@ -46,7 +46,7 @@ pub(crate) fn render(doc: &SvgDoc, w: u32, h: u32, tint: Option<[u8; 3]>) -> Vec
             blend(&r, &mut out, w, rgb, shape.fill_alpha);
         }
         if let Some(rgb) = rgb(shape.stroke, tint) {
-            let half = shape.stroke_width * t.scale() / 2.0;
+            let half = shape.stroke_width * t.mean_scale() / 2.0;
             if half > 0.0 {
                 r.reset(w + 2, h);
                 for contour in &lines {

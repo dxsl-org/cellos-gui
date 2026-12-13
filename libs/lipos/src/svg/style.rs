@@ -12,36 +12,13 @@ pub(crate) enum Fill {
     Current,
 }
 
-/// An affine transform `[a b c d e f]`: `x' = a x + c y + e`, `y' = b x + d y + f`.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Affine(pub [f32; 6]);
+pub(crate) use crate::math::Affine;
 
 impl Affine {
-    pub const IDENTITY: Self = Self([1.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
-
-    /// `self` after `inner`: `self.apply(inner.apply(q))`.
-    pub fn then(self, inner: Affine) -> Affine {
-        let [a, b, c, d, e, f] = self.0;
-        let [a2, b2, c2, d2, e2, f2] = inner.0;
-        Affine([
-            a * a2 + c * b2,
-            b * a2 + d * b2,
-            a * c2 + c * d2,
-            b * c2 + d * d2,
-            a * e2 + c * f2 + e,
-            b * e2 + d * f2 + f,
-        ])
-    }
-
-    pub fn apply(self, q: P) -> P {
+    /// Where the path point `q` goes.
+    pub(crate) fn apply(self, q: P) -> P {
         let [a, b, c, d, e, f] = self.0;
         p(a * q.x + c * q.y + e, b * q.x + d * q.y + f)
-    }
-
-    /// How much lengths grow on average (for stroke widths).
-    pub fn scale(self) -> f32 {
-        let [a, b, c, d, ..] = self.0;
-        libm::sqrtf(libm::fabsf(a * d - b * c))
     }
 }
 
