@@ -36,6 +36,9 @@ zbus = { version = "6", optional = true, default-features = false, features = ["
 futures-core = { version = "0.3", optional = true, default-features = false }
 fontdb = { version = "0.24", optional = true, default-features = false, features = ["std", "fs", "fontconfig"] }
 
+[dev-dependencies]
+lipos-designs = { path = "../lipos-designs", version = "0.3.0" }
+
 [features]
 default = ["system-appearance"]
 # Follow the OS's accent colour, light or dark mode, contrast, reduced motion

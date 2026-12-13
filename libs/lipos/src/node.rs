@@ -136,6 +136,12 @@ pub trait Node: 'static {
         false
     }
 
+    /// What kind of control this is, for looks that draw around it (the
+    /// focus ring) per kind. Default: [`ControlKind::Other`](crate::theme::ControlKind).
+    fn control_kind(&self) -> crate::theme::ControlKind {
+        crate::theme::ControlKind::Other
+    }
+
     /// Whether this widget can hold keyboard focus.
     ///
     /// A focused widget receives `Focus`/`Blur`, every `KeyPress`/`KeyRelease`

@@ -91,6 +91,10 @@ pub struct Metrics {
     pub menu_row_height: f32,
     /// Padding inside a menu popup.
     pub popup_pad: f32,
+    /// Smallest height of a drop-down's field.
+    pub field_height: f32,
+    /// Space above and below the text of a drop-down's field and of its rows.
+    pub field_pad_y: f32,
 }
 
 impl Metrics {
@@ -110,6 +114,8 @@ impl Metrics {
         list_row_height: 28.0,
         menu_row_height: 32.0,
         popup_pad: 4.0,
+        field_height: 36.0,
+        field_pad_y: 8.0,
     };
 
     /// With other button padding.
@@ -163,6 +169,13 @@ impl Metrics {
         self.list_row_height = list;
         self.menu_row_height = menu;
         self.popup_pad = popup_pad;
+        self
+    }
+
+    /// With another drop-down field height and text padding.
+    pub const fn with_field(mut self, height: f32, pad_y: f32) -> Self {
+        self.field_height = height;
+        self.field_pad_y = pad_y;
         self
     }
 }

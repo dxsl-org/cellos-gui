@@ -47,12 +47,17 @@ impl ManagedSurfaceApp {
 
     /// Like [`new`](Self::new), but `make` builds the `App` from the surface's
     /// renderer, like `lipos_winit::Window::run_app`. Cellos surfaces are drawn
-    /// at scale 1.
+    /// at scale 1, in Cellos's design ([`crate::design`]) unless `make` set
+    /// another.
     pub fn from_app(surface: ViSurface, make: impl FnOnce(Box<dyn Renderer>) -> App) -> Self {
         let surface = Rc::new(RefCell::new(Surface::new(surface)));
         let renderer = TargetRenderer::from_shared(surface.clone());
+        let mut app = make(Box::new(renderer));
+        if app.design().is_none() {
+            app.set_design(crate::design::design());
+        }
         Self {
-            app: make(Box::new(renderer)),
+            app,
             surface,
             lifecycle: WindowLifecycle::new(ClosePolicy::Reject),
         }

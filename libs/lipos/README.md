@@ -75,7 +75,10 @@ set by the method of the same name.
   and heights, indicator, slider, scroll bar and row sizes), `state_layer()` (hover and pressed
   tint), `focus_ring()`, `elevation()` (popup and dialog shadows) and `window_backdrop()` (Mica,
   Acrylic, vibrancy; drawn as their solid fallback colours until an adapter can show them). The defaults are the compact
-  desktop look; `KioskTheme` shows touch-sized controls.
+  desktop look; `KioskTheme` shows touch-sized controls. A theme's `look()` (`theme::Look`) paints the
+  chrome of the standard controls (the focus ring per `ControlKind`, within `FOCUS_RING_REACH` of
+  the widget); a `theme::Design` groups a light and a dark theme with one look,
+  and `App::set_design` / `App::follow_design` draw an app in it (see `lipos-designs`).
 - Optional features, off by default: `image-decode` (`Bitmap::decode` for PNG and JPEG, and
   `image_url("..")` in `.lipos`), `svg` (the `Svg` widget: icons drawn sharp at any size, tintable),
   `qr` (the `QrCode` widget). Without them nothing is added to the build.

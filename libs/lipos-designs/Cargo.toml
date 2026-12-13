@@ -1,0 +1,35 @@
+[package]
+name = "lipos-designs"
+version = "0.3.0"
+edition = "2021"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+description = "Design systems for Lipos: Fluent, Material 3, Cupertino, Lipos and Classic looks"
+repository = "https://github.com/dxsl-org/lipos"
+readme = "README.md"
+keywords = ["gui", "theme", "design-system", "no-std", "lipos"]
+categories = ["gui", "no-std", "embedded"]
+
+[dependencies]
+lipos = { path = "../lipos", version = "0.3.0", default-features = false }
+
+[dev-dependencies]
+lipos = { path = "../lipos", features = ["std"] }
+
+[features]
+default = ["fluent", "material", "cupertino", "lipos", "classic", "native"]
+# Windows 11 inspired: 4 px corners, accent-filled primary controls, layered fills.
+fluent = []
+# Material 3: pill buttons, tonal surfaces, state layers.
+material = []
+# macOS inspired: compact controls, soft depth, blue focus glow.
+cupertino = []
+# Lipos's own look (Cellos): dark-first, quiet borders, tight spacing.
+lipos = []
+# Classic desktop: grey 3D bevels, square corners, no animation.
+classic = []
+# `native_design()`: the design for the OS the app is built for.
+native = ["fluent", "cupertino", "lipos"]
+
+[package.metadata.docs.rs]
+all-features = true

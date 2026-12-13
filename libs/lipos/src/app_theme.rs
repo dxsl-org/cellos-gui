@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! An app-chosen palette that UI code can switch (a dark-mode toggle).
+//! An app-chosen palette and design that UI code can switch (a dark-mode
+//! toggle, a design picker).
 
 extern crate alloc;
 use alloc::rc::Rc;
@@ -7,23 +8,30 @@ use core::cell::Cell;
 
 use crate::app_runner::App;
 use crate::signal::SubscriptionHandle;
-use crate::theme::{SystemPalette, Theme};
+use crate::theme::{Design, SystemPalette, SystemTheme};
 use crate::value::Value;
 
-/// The palette an app follows, and whether it changed since the last frame.
+/// The palette and design an app follows, and whether either changed since
+/// the last frame.
 #[derive(Default)]
 pub(crate) struct PaletteFollow {
     palette: Option<(Value<SystemPalette>, SubscriptionHandle)>,
+    pub(crate) design: Option<(Value<&'static dyn Design>, SubscriptionHandle)>,
     changed: Rc<Cell<bool>>,
 }
 
 impl PaletteFollow {
     /// The theme to draw with when the app set none of its own.
-    pub(crate) fn theme(&self) -> &'static dyn Theme {
-        match &self.palette {
-            Some((p, _)) => p.get().system_theme(),
-            None => crate::theme::system(),
-        }
+    pub(crate) fn theme(&self) -> SystemTheme {
+        let palette = match &self.palette {
+            Some((p, _)) => *p.get(),
+            None => crate::theme::system_palette(),
+        };
+        SystemTheme::of(palette, self.design())
+    }
+
+    pub(crate) fn design(&self) -> Option<&'static dyn Design> {
+        self.design.as_ref().map(|(d, _)| *d.get())
     }
 
     pub(crate) fn take_changed(&self) -> bool {
@@ -43,6 +51,28 @@ impl App {
         let handle = palette.subscribe(move || changed.set(true));
         self.palette.palette = Some((palette, handle));
         self.palette.changed.set(true);
+    }
+
+    /// Draw in `design`'s look and colours, still following the system (or
+    /// [`follow_palette`](Self::follow_palette)) palette, accent and contrast.
+    /// A theme set with [`set_theme`](Self::set_theme) still wins.
+    pub fn set_design(&mut self, design: &'static dyn Design) {
+        self.follow_design(Value::constant(design));
+    }
+
+    /// Like [`set_design`](Self::set_design), repainting whenever `design`
+    /// changes: give it a signal a design picker sets.
+    pub fn follow_design(&mut self, design: impl Into<Value<&'static dyn Design>>) {
+        let design = design.into();
+        let changed = self.palette.changed.clone();
+        let handle = design.subscribe(move || changed.set(true));
+        self.palette.design = Some((design, handle));
+        self.palette.changed.set(true);
+    }
+
+    /// The design the app draws in, if it set one.
+    pub fn design(&self) -> Option<&'static dyn Design> {
+        self.palette.design()
     }
 }
 
@@ -72,5 +102,24 @@ mod tests {
         );
         dark.set(false);
         assert_eq!(h.frame(), light);
+    }
+
+    #[test]
+    fn a_dark_mode_switch_repaints_in_the_frame_of_its_click() {
+        let dark = Signal::new(false);
+        let mut h = Harness::new(crate::column![Switch::new(dark.clone())], (120, 60));
+        h.app().follow_palette(dark.map(|d| {
+            if *d {
+                SystemPalette::Dark
+            } else {
+                SystemPalette::Light
+            }
+        }));
+        h.frame();
+        h.click(10.0, 12.0);
+        assert!(*dark.get(), "the click flipped the switch");
+        // A runner ticks again only on the next event: the click's own frame
+        // must already be the dark one.
+        assert!(!h.app().tick(&[]), "the window was left half repainted");
     }
 }

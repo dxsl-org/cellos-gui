@@ -8,6 +8,7 @@ description = "Cellos platform adapter for Lipos: compositor surface, window lif
 
 [dependencies]
 lipos = { path = "../lipos", version = "0.3.0" }
+lipos-designs = { path = "../lipos-designs", version = "0.3.0", default-features = false, features = ["lipos"] }
 lipos-text = { path = "../lipos-text", version = "0.3.0" }
 ostd = { path = "../../../libs/ostd", version = "0.2.0", features = ["display"] }
 wire = { path = "../../../libs/wire", version = "0.1.0" }

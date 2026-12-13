@@ -7,7 +7,6 @@ extern crate alloc;
 use alloc::{rc::Rc, string::String, vec::Vec};
 use core::cell::{Cell, RefCell};
 
-use crate::canvas::{Paint, Radii};
 use crate::dirty::DirtyRegion;
 use crate::event::{Event, EventCx, KeyCode, MouseButton};
 use crate::layout::{Constraints, Point, Rect, Size};
@@ -20,8 +19,6 @@ use crate::value::Value;
 const PAD_X: f32 = 12.0;
 /// Space above and below a title.
 const PAD_Y: f32 = 8.0;
-/// Height of the current tab's underline.
-const UNDERLINE: f32 = 2.0;
 
 /// What the bar and its widget share: the current tab and who to tell.
 pub(super) struct Selection {
@@ -115,28 +112,19 @@ impl Node for TabBar {
         let b = self.bounds.get();
         let current = self.selection.borrow().index();
         let line_h = cx.line_height();
+        let look = cx.theme.look();
         for (i, (title, &(x, w))) in self
             .titles
             .iter()
             .zip(self.spans.borrow().iter())
             .enumerate()
         {
-            let selected = i == current;
-            let color = if selected {
-                cx.theme.text_primary()
-            } else {
-                cx.theme.text_secondary()
-            };
+            let tab = Rect::new(x, b.y, w, b.h);
+            let color = look.tab(cx, tab, b, i == current);
             let y = b.y + (b.h - line_h) * 0.5;
             cx.draw_text(Point::new(x + PAD_X, y), &title.get(), color);
-            if selected {
-                let underline = Rect::new(x, b.y + b.h - UNDERLINE, w, UNDERLINE);
-                cx.canvas
-                    .fill_round_rect(underline, Radii::ZERO, &Paint::from(cx.theme.accent()));
-            }
         }
-        let rule = Rect::new(b.x, b.y + b.h - 1.0, b.w, 1.0);
-        cx.canvas.fill_rect(rule, cx.theme.divider());
+        look.tab_bar(cx, b);
     }
 
     fn event(&mut self, event: &Event, cx: &EventCx<'_>) -> bool {

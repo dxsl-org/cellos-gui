@@ -19,7 +19,6 @@
 //! ```
 
 extern crate alloc;
-use crate::canvas::Paint;
 use alloc::{string::String, vec::Vec};
 use core::cell::Cell;
 
@@ -29,7 +28,6 @@ use crate::layout::{Constraints, Length, Point, Rect, Size};
 use crate::node::Node;
 use crate::render_ctx::RenderCtx;
 use crate::signal::{Signal, SubscriptionHandle};
-use crate::theme::Elevation;
 
 /// Inset of popup row highlights from the panel edge.
 const ROW_INSET: f32 = 2.0;
@@ -83,8 +81,10 @@ impl Node for Dropdown {
             .width
             .resolve(constraints.max.w, 200.0)
             .min(constraints.max.w);
-        let h = 36.0f32
-            .max(cx.font.line_height() + 16.0)
+        let m = cx.theme.metrics();
+        let h = m
+            .field_height
+            .max(cx.font.line_height() + m.field_pad_y * 2.0)
             .min(constraints.max.h);
         self.bounds.set(Rect {
             x: constraints.origin.x,
@@ -102,27 +102,10 @@ impl Node for Dropdown {
     fn paint(&self, cx: &mut RenderCtx<'_>) {
         let b = self.bounds.get();
         let theme = cx.theme;
-        let bg = if self.hovered {
-            theme.button_hovered()
-        } else {
-            theme.button_normal()
-        };
-        let shape = theme.shape();
-        cx.canvas
-            .fill_round_rect(b, shape.control(), &Paint::from(bg));
-        cx.canvas.stroke_round_rect(
-            b,
-            shape.control(),
-            shape.border_width,
-            &Paint::from(theme.border()),
-        );
-
+        let color = theme.look().dropdown(cx, b, self.hovered);
         let text = self.selected.get();
         let y = b.y + (b.h - cx.line_height()) * 0.5;
-        cx.draw_text(Point::new(b.x + 8.0, y), &text, theme.text_primary());
-
-        // Down-arrow indicator (right-aligned).
-        cx.draw_text(Point::new(b.x + b.w - 18.0, y), "v", theme.text_secondary());
+        cx.draw_text(Point::new(b.x + 8.0, y), &text, color);
     }
 
     fn event(&mut self, event: &Event, cx: &EventCx<'_>) -> bool {
@@ -188,11 +171,10 @@ impl DropdownPopup {
 
 impl Node for DropdownPopup {
     fn layout(&mut self, constraints: Constraints, cx: &mut crate::layout::LayoutCx<'_>) -> Size {
-        self.item_height = cx
-            .theme
-            .metrics()
+        let m = cx.theme.metrics();
+        self.item_height = m
             .menu_row_height
-            .max(cx.font.line_height() + 16.0);
+            .max(cx.font.line_height() + m.field_pad_y * 2.0);
         let item_h = self.item_height;
         let w = self.anchor.w;
         let h = (self.items.len() as f32 * item_h).min(Self::MAX_H);
@@ -215,12 +197,8 @@ impl Node for DropdownPopup {
         let b = self.bounds.get();
         let item_h = self.item_height;
         let current = self.selected.get();
-        let theme = cx.theme;
-        let shape = theme.shape();
-
-        crate::theme::draw_elevation(cx, Elevation::Popup, b, shape.panel());
-        cx.canvas
-            .fill_round_rect(b, shape.panel(), &Paint::from(theme.surface()));
+        let look = cx.theme.look();
+        look.popup(cx, b);
 
         for (i, item) in self.items.iter().enumerate() {
             let iy = b.y + i as f32 * item_h;
@@ -231,33 +209,11 @@ impl Node for DropdownPopup {
                 w: b.w - ROW_INSET * 2.0,
                 h: item_h - ROW_INSET * 2.0,
             };
-            let fg = if self.hovered == Some(i) {
-                cx.canvas.fill_round_rect(
-                    row,
-                    shape.control(),
-                    &Paint::from(theme.button_hovered()),
-                );
-                theme.text_primary()
-            } else if item.as_str() == current.as_str() {
-                cx.canvas.fill_round_rect(
-                    row,
-                    shape.control(),
-                    &Paint::from(theme.list_selected_bg()),
-                );
-                theme.list_selected_fg()
-            } else {
-                theme.text_primary()
-            };
+            let selected = item.as_str() == current.as_str();
+            let fg = look.popup_row(cx, row, self.hovered == Some(i), selected);
             let text_y = iy + (item_h - cx.line_height()) * 0.5;
             cx.draw_text(Point::new(b.x + 8.0, text_y), item, fg);
         }
-
-        cx.canvas.stroke_round_rect(
-            b,
-            shape.panel(),
-            shape.border_width,
-            &Paint::from(theme.border()),
-        );
     }
 
     fn event(&mut self, event: &Event, cx: &EventCx<'_>) -> bool {

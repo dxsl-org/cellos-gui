@@ -28,9 +28,6 @@ use crate::node::Node;
 use crate::render_ctx::RenderCtx;
 
 const SCROLL_SPEED: f32 = 30.0;
-/// Thumb opacity over the track: `text_secondary` at ~55% reads clearly on
-/// both light and dark surfaces without competing with content.
-const THUMB_ALPHA: u8 = 140;
 
 /// Vertical scroll container: lays `child` out at unbounded height, clips it to its bounds and draws a scrollbar.
 /// With [`horizontal`](Self::horizontal) it also scrolls sideways (unbounded width, a bar at the bottom).
@@ -188,7 +185,6 @@ impl Node for ScrollArea {
                 w: self.bar_w.get(),
                 h: b.h,
             };
-            cx.canvas.fill_rect(track, cx.theme.surface());
 
             let max_scroll = (content_h - b.h).max(1.0);
             let thumb_ratio = b.h / content_h;
@@ -202,8 +198,8 @@ impl Node for ScrollArea {
                 w: self.bar_w.get() - 2.0,
                 h: thumb_h,
             };
-            let thumb_color = cx.theme.text_secondary().with_alpha(THUMB_ALPHA);
-            cx.canvas.fill_rect(thumb, thumb_color);
+            let theme = cx.theme;
+            theme.look().scrollbar(cx, Some(track), thumb);
         }
         let content_w = self.content_width.get();
         if self.horizontal && content_w > b.w - self.bar_w.get() {
@@ -218,8 +214,8 @@ impl Node for ScrollArea {
                 thumb_w,
                 self.bar_w.get() - 2.0,
             );
-            cx.canvas
-                .fill_rect(thumb, cx.theme.text_secondary().with_alpha(THUMB_ALPHA));
+            let theme = cx.theme;
+            theme.look().scrollbar(cx, None, thumb);
         }
     }
 
@@ -270,7 +266,7 @@ impl Node for ScrollArea {
 mod tests {
     extern crate alloc;
 
-    use super::{ScrollArea, THUMB_ALPHA};
+    use super::ScrollArea;
     use alloc::boxed::Box;
 
     use crate::theme::{Theme, DARK_THEME, LIGHT_THEME};
@@ -313,10 +309,7 @@ mod tests {
             let colors: alloc::vec::Vec<_> = painted.iter().map(|&(_, c)| c).collect();
             assert_eq!(
                 colors,
-                [
-                    theme.surface(),
-                    theme.text_secondary().with_alpha(THUMB_ALPHA)
-                ]
+                [theme.surface(), theme.text_secondary().with_alpha(140)]
             );
         }
     }

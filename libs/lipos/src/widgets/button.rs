@@ -2,7 +2,6 @@
 //! Button v2 — clickable widget with a `Box<dyn Fn()>` callback.
 
 extern crate alloc;
-use crate::canvas::Paint;
 use alloc::{boxed::Box, string::String};
 
 use crate::event::{Event, EventCx, MouseButton};
@@ -90,23 +89,9 @@ impl Node for Button {
     }
 
     fn paint(&self, cx: &mut RenderCtx<'_>) {
-        let bg = if self.pressed {
-            cx.theme.button_pressed()
-        } else if self.hovered {
-            cx.theme.button_hovered()
-        } else {
-            cx.theme.button_normal()
-        };
         let b = self.bounds;
-        let shape = cx.theme.shape();
-        cx.canvas
-            .fill_round_rect(b, shape.control(), &Paint::from(bg));
-        cx.canvas.stroke_round_rect(
-            b,
-            shape.control(),
-            shape.border_width,
-            &Paint::from(cx.theme.border()),
-        );
+        let theme = cx.theme;
+        let text = theme.look().button(cx, b, self.hovered, self.pressed);
 
         let o = cx.font.options(&self.style);
         let run = cx
@@ -115,8 +100,11 @@ impl Node for Button {
             .shape_spaced(&self.label.get(), o.font, o.px, o.letter_spacing);
         let x = b.x + (b.w - run.width) * 0.5;
         let y = b.y + (b.h - run.line_height) * 0.5;
-        let text = cx.theme.text_primary();
         cx.draw_run(Point::new(x, y), &run, text);
+    }
+
+    fn control_kind(&self) -> crate::theme::ControlKind {
+        crate::theme::ControlKind::Button
     }
 
     fn is_focusable(&self) -> bool {

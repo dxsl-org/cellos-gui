@@ -14,9 +14,6 @@ use crate::render_ctx::RenderCtx;
 use crate::signal::SubscriptionHandle;
 use crate::value::Value;
 
-const BAR_H: f32 = 20.0; // default horizontal bar height
-const BAR_W: f32 = 20.0; // default vertical bar width
-
 /// Orientation of the progress bar.
 #[derive(Copy, Clone, PartialEq, Eq)]
 pub enum Orientation {
@@ -85,14 +82,15 @@ impl ProgressBar {
 }
 
 impl Node for ProgressBar {
-    fn layout(&mut self, constraints: Constraints, _cx: &mut crate::layout::LayoutCx<'_>) -> Size {
+    fn layout(&mut self, constraints: Constraints, cx: &mut crate::layout::LayoutCx<'_>) -> Size {
+        let thickness = cx.theme.look().progress_thickness(cx.theme);
         let size = match self.orientation {
             Orientation::Horizontal => constraints.constrain(Size {
                 w: constraints.fill_w(120.0),
-                h: BAR_H,
+                h: thickness,
             }),
             Orientation::Vertical => constraints.constrain(Size {
-                w: BAR_W,
+                w: thickness,
                 h: constraints.fill_h(120.0),
             }),
         };
@@ -109,8 +107,6 @@ impl Node for ProgressBar {
         let b = self.bounds;
 
         let track = self.track_color.unwrap_or_else(|| cx.theme.slider_track());
-        cx.canvas.fill_rect(b, track);
-
         let fill_color = self.fill_color.unwrap_or_else(|| cx.theme.progress_fill());
         let fill = match self.orientation {
             Orientation::Horizontal => Rect {
@@ -129,9 +125,8 @@ impl Node for ProgressBar {
                 }
             }
         };
-        if fill.w > 0.0 && fill.h > 0.0 {
-            cx.canvas.fill_rect(fill, fill_color);
-        }
+        let theme = cx.theme;
+        theme.look().progress(cx, b, fill, track, fill_color);
 
         // Optional label: "XX%"
         if self.show_label {

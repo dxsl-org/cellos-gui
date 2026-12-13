@@ -1,7 +1,7 @@
 //! The Chrome window: guest start, event loop, status text.
 
 use display_proto::{PixelFormat, Rect};
-use lipos::theme;
+use lipos::theme::Theme;
 use lipos_cellos::window_lifecycle::{ClosePolicy, WindowEvent, WindowLifecycle};
 use lipos_text::fonts::{FontId, Fonts};
 use ostd::display::ViSurface;
@@ -21,7 +21,7 @@ const STARTING: &str = "Starting Chromium in a Linux guest...";
 
 /// Fill the window with the system background.
 fn clear(surface: &mut ViSurface) {
-    let bg = theme::system().bg();
+    let bg = lipos_cellos::design::theme().bg();
     let fill = [bg.b(), bg.g(), bg.r(), bg.a()];
     for pixel in surface.pixels_mut().as_chunks_mut::<4>().0 {
         pixel.copy_from_slice(&fill);
@@ -31,7 +31,7 @@ fn clear(surface: &mut ViSurface) {
 /// What the window shows when no guest frame is on screen.
 fn paint_status(surface: &mut ViSurface, fonts: &mut Fonts, text: &str) {
     clear(surface);
-    let palette = theme::system();
+    let palette = lipos_cellos::design::theme();
     let (width, height, stride) = (surface.width(), surface.height(), surface.stride());
     let fg = palette.text_secondary();
     let run = fonts.shape(text, FontId::UI, 14.0);

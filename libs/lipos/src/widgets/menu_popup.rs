@@ -6,7 +6,6 @@ use alloc::{rc::Rc, vec::Vec};
 use core::cell::Cell;
 
 use super::{Menu, MenuEntry};
-use crate::canvas::Paint;
 use crate::event::{Event, EventCx, KeyCode, MouseButton};
 use crate::layout::{Constraints, Point, Rect, Size};
 use crate::node::Node;
@@ -184,17 +183,8 @@ impl Node for MenuPopup {
 
     fn paint(&self, cx: &mut RenderCtx<'_>) {
         let theme = cx.theme;
-        let shape = theme.shape();
-        let round = shape.panel();
-        crate::theme::draw_elevation(cx, crate::theme::Elevation::Popup, self.bounds, round);
-        cx.canvas
-            .fill_round_rect(self.bounds, round, &Paint::from(theme.surface()));
-        cx.canvas.stroke_round_rect(
-            self.bounds,
-            round,
-            shape.border_width,
-            &Paint::from(theme.border()),
-        );
+        let look = theme.look();
+        look.popup(cx, self.bounds);
         let line_h = cx.line_height();
         for (i, (row, entry)) in self.rows.iter().zip(&self.menu.entries).enumerate() {
             let (title, right, checked, enabled) = match entry {
@@ -215,15 +205,10 @@ impl Node for MenuPopup {
                 ),
                 MenuEntry::Submenu(m) => (m.title.as_str(), "›", false, true),
             };
-            if self.current.get() == Some(i) || self.open.get() == Some(i) {
-                cx.canvas.fill_round_rect(
-                    *row,
-                    shape.control(),
-                    &Paint::from(theme.button_hovered()),
-                );
-            }
+            let hovered = self.current.get() == Some(i) || self.open.get() == Some(i);
+            let row_color = look.popup_row(cx, *row, hovered, false);
             let color = if enabled {
-                theme.text_primary()
+                row_color
             } else {
                 theme.text_secondary()
             };

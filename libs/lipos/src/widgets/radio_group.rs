@@ -6,7 +6,6 @@ extern crate alloc;
 use alloc::{boxed::Box, string::String, vec::Vec};
 use core::cell::Cell;
 
-use crate::canvas::{Paint, Radii};
 use crate::dirty::DirtyRegion;
 use crate::event::{Event, EventCx, KeyCode, MouseButton};
 use crate::layout::{Constraints, Point, Rect, Size};
@@ -108,24 +107,11 @@ impl Node for RadioGroup {
         let selected = *self.selected.get();
         let options = self.options.get();
         let m = cx.theme.metrics();
-        let (d, edge) = (m.indicator_size, cx.theme.shape().border_width);
+        let d = m.indicator_size;
+        let theme = cx.theme;
         for (i, (row, option)) in self.rows.iter().zip(options.iter()).enumerate() {
             let dot = Rect::new(row.x + 2.0, row.y + (row.h - d) * 0.5, d, d);
-            let round = Radii::all(d * 0.5);
-            cx.canvas
-                .fill_round_rect(dot, round, &Paint::from(cx.theme.input_bg()));
-            cx.canvas
-                .stroke_round_rect(dot, round, edge, &Paint::from(cx.theme.border()));
-            if i as i32 == selected {
-                // The selected mark fills the middle half of the dot.
-                let inset = d * 0.25;
-                let inner = Rect::new(dot.x + inset, dot.y + inset, d * 0.5, d * 0.5);
-                cx.canvas.fill_round_rect(
-                    inner,
-                    Radii::all(d * 0.25),
-                    &Paint::from(cx.theme.check_color()),
-                );
-            }
+            theme.look().radio(cx, dot, i as i32 == selected);
             let ly = row.y + (row.h - cx.line_height()) * 0.5;
             let color = cx.theme.text_primary();
             cx.draw_text(Point::new(dot.x + d + m.label_gap, ly), option, color);

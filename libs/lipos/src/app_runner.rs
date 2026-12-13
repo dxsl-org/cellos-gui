@@ -23,7 +23,7 @@ mod app_input;
 mod app_scale;
 
 extern crate alloc;
-use crate::canvas::{Paint, Radii};
+use crate::canvas::Radii;
 use alloc::{boxed::Box, collections::VecDeque, rc::Rc, vec::Vec};
 use core::cell::RefCell;
 
@@ -314,10 +314,13 @@ impl App {
         self.layout_dirty = true;
     }
 
-    /// Return to the system theme (the default).
+    /// Return to the system theme (the default), in the design set with
+    /// [`set_design`](Self::set_design) if any.
     pub fn follow_system_theme(&mut self) {
         self.theme = None;
+        let design = self.palette.design.take();
         self.palette = Default::default();
+        self.palette.design = design;
         self.layout_dirty = true;
     }
 
@@ -357,9 +360,6 @@ impl App {
             if self.font_ctx.set_text_scale(scale) {
                 self.layout_dirty = true;
             }
-        }
-        if self.palette.take_changed() && self.theme.is_none() {
-            self.layout_dirty = true;
         }
         self.clicks.advance(dt_ms);
         #[cfg(feature = "std")]
@@ -487,6 +487,11 @@ impl App {
             }
         }
 
+        // After the events: a dark-mode switch or design picker flipped this
+        // frame repaints in this frame, not at the next event.
+        if self.palette.take_changed() && self.theme.is_none() {
+            self.layout_dirty = true;
+        }
         self.layout_dirty |= self.dirty_region.borrow_mut().take_layout_dirty();
         if self.layout_dirty {
             // Layout measures everything anyway.
@@ -501,9 +506,10 @@ impl App {
             let screen = Constraints::root(Size::new(w, h));
 
             // Layout root widget.
+            let system_theme = self.palette.theme();
             let theme: &dyn Theme = match &self.theme {
                 Some(theme) => &**theme,
-                None => self.palette.theme(),
+                None => &system_theme,
             };
             let mut lcx = crate::layout::LayoutCx::with_theme(&mut self.font_ctx, theme);
             self.root.layout(screen, &mut lcx);
@@ -526,9 +532,10 @@ impl App {
         } else if self.dirty_region.borrow_mut().take_layout_in_place() {
             // ── Path A': nodes moved content inside themselves (scrolling) ──
             // Only they lay out again; their own repaint requests are the damage.
+            let system_theme = self.palette.theme();
             let theme: &dyn Theme = match &self.theme {
                 Some(theme) => &**theme,
-                None => self.palette.theme(),
+                None => &system_theme,
             };
             let mut lcx = crate::layout::LayoutCx::with_theme(&mut self.font_ctx, theme);
             crate::tree::layout_in_place(&mut *self.root, &mut lcx);
@@ -551,15 +558,22 @@ impl App {
         }
 
         // Snapshot focus bounds before the borrow split — Option<Rect> is Copy.
-        let focus_bounds = self.focus.current_bounds();
+        let focus_bounds = self.focus.current_bounds().map(|b| {
+            let kind = self
+                .focused_path()
+                .and_then(|(layer, path)| crate::tree::node_at(layer, path))
+                .map_or(crate::theme::ControlKind::Other, |n| n.control_kind());
+            (b, kind)
+        });
 
         // Split borrows: renderer, font_ctx, theme, root, overlays, and
         // toast_entries are all disjoint struct fields.
         let renderer = &mut self.renderer;
         let font_ctx = &mut self.font_ctx;
+        let system_theme = self.palette.theme();
         let theme: &dyn Theme = match &self.theme {
             Some(theme) => &**theme,
-            None => self.palette.theme(),
+            None => &system_theme,
         };
         let root = &self.root;
         let overlays = &self.overlays;
@@ -609,18 +623,9 @@ impl App {
             }
 
             // Post-paint focus ring — drawn on top of all widget content.
-            if let Some(b) = focus_bounds {
-                let ring = cx.theme.focus_ring();
-                let radii = if ring.follows_shape {
-                    let r = cx.theme.shape().control_radius + ring.offset;
-                    Radii::all(r.max(0.0))
-                } else {
-                    Radii::ZERO
-                };
-                let o = ring.offset;
-                let b = crate::layout::Rect::new(b.x - o, b.y - o, b.w + o * 2.0, b.h + o * 2.0);
-                cx.canvas
-                    .stroke_round_rect(b, radii, ring.width, &Paint::from(ring.color));
+            if let Some((b, kind)) = focus_bounds {
+                let theme = cx.theme;
+                theme.look().focus_ring(&mut cx, b, kind);
             }
             cx.canvas.pop_clip();
         });
@@ -702,9 +707,15 @@ impl App {
 
     /// Repaint the focus ring's old and new place; focus never moves layout.
     fn repaint_focus(&mut self, old: Option<crate::layout::Rect>) {
+        let reach = crate::theme::look::FOCUS_RING_REACH;
         let mut dirty = self.dirty_region.borrow_mut();
-        for rect in [old, self.focus.current_bounds()].into_iter().flatten() {
-            dirty.mark(rect);
+        for b in [old, self.focus.current_bounds()].into_iter().flatten() {
+            dirty.mark(crate::layout::Rect::new(
+                b.x - reach,
+                b.y - reach,
+                b.w + reach * 2.0,
+                b.h + reach * 2.0,
+            ));
         }
     }
 

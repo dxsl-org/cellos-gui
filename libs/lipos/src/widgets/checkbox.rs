@@ -2,7 +2,6 @@
 //! Checkbox — toggleable boolean widget with optional text label.
 
 extern crate alloc;
-use crate::canvas::Paint;
 use alloc::{boxed::Box, string::String, vec::Vec};
 use core::cell::Cell;
 
@@ -99,31 +98,8 @@ impl Node for Checkbox {
             h: side,
         };
 
-        let shape = cx.theme.shape();
-        cx.canvas
-            .fill_round_rect(box_rect, shape.control(), &Paint::from(cx.theme.input_bg()));
-        cx.canvas.stroke_round_rect(
-            box_rect,
-            shape.control(),
-            shape.border_width,
-            &Paint::from(cx.theme.border()),
-        );
-
-        // Checkmark: two round-ended strokes (✓) when checked
-        if *self.checked.get() {
-            let check = cx.theme.check_color();
-            let (x0, y0) = (box_rect.x, box_rect.y);
-            let (x1, y1) = (x0 + box_rect.w, y0 + box_rect.h);
-            // Insets proportional to the box (3.5 and 4 px in a 16 px box).
-            let (ix, iy) = (side * 0.21875, side * 0.25);
-            // Left segment: bottom-left corner towards center-bottom
-            let start = Point::new(x0 + ix, y0 + side * 0.5);
-            let mid = Point::new(x0 + side * 0.4, y1 - iy);
-            // Right segment: center-bottom up to top-right
-            let end = Point::new(x1 - ix, y0 + iy);
-            cx.canvas.stroke_line(start, mid, m.indicator_stroke, check);
-            cx.canvas.stroke_line(mid, end, m.indicator_stroke, check);
-        }
+        let theme = cx.theme;
+        theme.look().check_box(cx, box_rect, *self.checked.get());
 
         // Label text (if non-empty)
         let label = self.label.get();

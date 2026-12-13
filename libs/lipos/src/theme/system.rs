@@ -13,8 +13,8 @@ use core::sync::atomic::{AtomicU32, Ordering};
 
 use super::appearance::{accent_pair, Contrast, SystemAppearance};
 use super::{
-    Backdrop, BoxShadow, Color, Elevation, FocusRing, Metrics, Shape, StateLayer, SystemPalette,
-    Theme, DARK_THEME, LIGHT_THEME, PAPER_THEME,
+    Backdrop, BoxShadow, Color, Design, Elevation, FocusRing, Look, Metrics, Shape, StateLayer,
+    SystemPalette, Theme, DARK_THEME, LIGHT_THEME, PAPER_THEME,
 };
 
 /// Palette (low 8 bits) and serial (high 24 bits) in one word, so a reader can
@@ -56,6 +56,15 @@ impl SystemPalette {
     /// [`system`] returns when this palette is the session's.
     pub fn system_theme(self) -> &'static dyn Theme {
         &SYSTEM_THEMES[self.as_u8() as usize]
+    }
+
+    /// `design`'s theme for this palette with the system accent and contrast
+    /// applied.
+    pub fn design_theme(self, design: &'static dyn Design) -> SystemTheme {
+        SystemTheme {
+            palette: self,
+            design: Some(design),
+        }
     }
 }
 
@@ -124,23 +133,45 @@ pub(crate) fn reduced_motion() -> bool {
     FLAGS.load(Ordering::Relaxed) & REDUCED_MOTION != 0
 }
 
-/// A palette's theme with the system accent and contrast on top.
-struct SystemTheme(SystemPalette);
+/// A palette's theme (the basic one, or a design's) with the system accent
+/// and contrast on top.
+#[derive(Clone, Copy)]
+pub struct SystemTheme {
+    palette: SystemPalette,
+    design: Option<&'static dyn Design>,
+}
 
 static SYSTEM_THEMES: [SystemTheme; PALETTES.len()] = [
-    SystemTheme(SystemPalette::Light),
-    SystemTheme(SystemPalette::Dark),
-    SystemTheme(SystemPalette::Paper),
+    SystemTheme {
+        palette: SystemPalette::Light,
+        design: None,
+    },
+    SystemTheme {
+        palette: SystemPalette::Dark,
+        design: None,
+    },
+    SystemTheme {
+        palette: SystemPalette::Paper,
+        design: None,
+    },
 ];
 
 impl SystemTheme {
+    /// `palette`'s theme in `design` (none: the basic themes).
+    pub(crate) fn of(palette: SystemPalette, design: Option<&'static dyn Design>) -> Self {
+        Self { palette, design }
+    }
+
     fn base(&self) -> &'static dyn Theme {
-        self.0.theme()
+        match self.design {
+            Some(design) => design.theme(self.palette),
+            None => self.palette.theme(),
+        }
     }
 
     /// The guarded (accent, link) pair, or `None` to keep the palette's.
     fn accent(&self) -> Option<(Color, Color)> {
-        let slots = &GUARDED[self.0.as_u8() as usize];
+        let slots = &GUARDED[self.palette.as_u8() as usize];
         match slots[0].load(Ordering::Relaxed) {
             0 => None,
             a => Some((Color(a), Color(slots[1].load(Ordering::Relaxed)))),
@@ -256,6 +287,9 @@ impl Theme for SystemTheme {
     }
     fn window_backdrop(&self) -> Backdrop {
         self.base().window_backdrop()
+    }
+    fn look(&self) -> &dyn Look {
+        self.base().look()
     }
     fn badge_dirty(&self) -> Color {
         self.base().badge_dirty()

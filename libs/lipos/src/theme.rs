@@ -7,6 +7,12 @@ use crate::canvas::{BoxShadow, Color};
 
 mod appearance;
 mod backdrop;
+mod design;
+#[cfg(test)]
+mod design_tests;
+#[cfg(test)]
+mod field_tests;
+pub(crate) mod look;
 mod system;
 mod tokens;
 #[cfg(test)]
@@ -14,9 +20,12 @@ mod tokens_tests;
 pub use appearance::{Contrast, SystemAppearance};
 pub(crate) use backdrop::window_fill;
 pub use backdrop::Backdrop;
+pub use design::Design;
+pub use look::{basic, BasicLook, ControlKind, Look, FOCUS_RING_REACH};
 pub(crate) use system::reduced_motion;
 pub use system::{
     serial as system_serial, set_system_appearance, system, system_appearance, system_palette,
+    SystemTheme,
 };
 pub(crate) use tokens::draw_elevation;
 pub use tokens::{Elevation, FocusRing, Metrics, Shape, StateLayer};
@@ -147,6 +156,12 @@ pub trait Theme: 'static {
     /// Shown as that material's solid fallback colour.
     fn window_backdrop(&self) -> Backdrop {
         Backdrop::None
+    }
+
+    /// How the theme paints the standard controls (default: the basic look).
+    /// A design's themes return their own [`Look`].
+    fn look(&self) -> &dyn Look {
+        &BasicLook
     }
 
     // ─── Status tokens ──────────────────────────────────────────────────────
@@ -361,6 +376,7 @@ impl Theme for KioskTheme {
             .with_slider(8.0, 14.0)
             .with_scrollbar(12.0, 48.0)
             .with_rows(56.0, 48.0, 8.0)
+            .with_field(48.0, 8.0)
     }
 }
 

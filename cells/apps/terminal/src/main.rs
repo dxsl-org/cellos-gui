@@ -96,7 +96,7 @@ impl TerminalApp {
     }
 
     pub fn render(&self, surf: &mut Surface, fonts: &mut Fonts) {
-        let colors = TermColors::of(theme::system());
+        let colors = TermColors::of(&lipos_cellos::design::theme());
         let sw = self.width;
         let sh = self.height;
         let surf_w = surf.width();

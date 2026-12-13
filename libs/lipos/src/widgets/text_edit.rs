@@ -8,7 +8,7 @@ use core::cell::{Cell, RefCell};
 
 use super::editor::Editor;
 use super::text_edit_view::{Look, View};
-use crate::canvas::{Paint, Radii};
+use crate::canvas::Radii;
 use crate::dirty::{DirtyRegion, Measure};
 use crate::font_context::FontContext;
 use crate::layout::{Constraints, Length, Point, Rect, Size};
@@ -171,12 +171,30 @@ impl TextEdit {
     /// Where the text starts on screen (scroll applied).
     pub(super) fn origin(&self) -> Point {
         let b = self.bounds.get();
-        let scroll = self.view.borrow().scroll;
-        Point::new(b.x + PADDING - scroll.x, b.y + PADDING - scroll.y)
+        let view = self.view.borrow();
+        let top = self.top(b, view.line_height());
+        Point::new(b.x + PADDING - view.scroll.x, b.y + top - view.scroll.y)
+    }
+
+    /// The space above the text: a single line sits in the middle of a field
+    /// taller than it needs (a theme's minimum control height), otherwise
+    /// [`PADDING`].
+    fn top(&self, b: Rect, line_height: f32) -> f32 {
+        if self.look.multiline {
+            PADDING
+        } else {
+            ((b.h - line_height) * 0.5).max(PADDING)
+        }
     }
 
     /// The field's size for `width` pixels across.
-    fn size(&self, text: &str, font: &FontContext, constraints: Constraints) -> Size {
+    fn size(
+        &self,
+        text: &str,
+        font: &FontContext,
+        constraints: Constraints,
+        min_height: f32,
+    ) -> Size {
         let w = self.width.resolve(constraints.max.w, 200.0);
         let line = font.fonts().line_height(
             self.look.style.font(font.fonts()),
@@ -192,6 +210,11 @@ impl TextEdit {
             1
         };
         let natural = lines as f32 * line + PADDING * 2.0;
+        let natural = if self.look.multiline {
+            natural
+        } else {
+            natural.max(min_height)
+        };
         let h = self
             .height
             .map_or(natural, |h| h.resolve(constraints.max.h, natural));
@@ -238,7 +261,12 @@ impl Node for TextEdit {
     fn layout(&mut self, constraints: Constraints, cx: &mut crate::layout::LayoutCx<'_>) -> Size {
         let text = self.text.get().clone();
         self.editor.borrow_mut().clamp(&text);
-        let size = self.size(&text, cx.font, constraints);
+        let size = self.size(
+            &text,
+            cx.font,
+            constraints,
+            cx.theme.metrics().control_min_height,
+        );
         let view = View::build(&text, None, &self.look, cx.font, inner(size.w));
         *self.view.borrow_mut() = view;
         self.bounds
@@ -247,7 +275,8 @@ impl Node for TextEdit {
     }
 
     fn measure(&mut self, constraints: Constraints, cx: &mut crate::layout::LayoutCx<'_>) -> Size {
-        self.size(&self.text.get(), cx.font, constraints)
+        let min_height = cx.theme.metrics().control_min_height;
+        self.size(&self.text.get(), cx.font, constraints, min_height)
     }
 
     fn bounds(&self) -> Rect {
@@ -256,17 +285,9 @@ impl Node for TextEdit {
 
     fn paint(&self, cx: &mut RenderCtx<'_>) {
         let b = self.bounds.get();
-        let focused = self.focused.get();
-        let (bg, border) = if focused {
-            (cx.theme.input_focused_bg(), cx.theme.input_focused_border())
-        } else {
-            (cx.theme.input_bg(), cx.theme.border())
-        };
-        let shape = cx.theme.shape();
-        let (radii, edge) = (shape.control(), shape.border_width);
-        cx.canvas.fill_round_rect(b, radii, &Paint::from(bg));
-        cx.canvas
-            .stroke_round_rect(b, radii, edge, &Paint::from(border));
+        let theme = cx.theme;
+        theme.look().text_field(cx, b, self.focused.get());
+        let edge = theme.shape().border_width;
         let area = Rect::new(
             b.x + edge,
             b.y + edge,
@@ -276,6 +297,10 @@ impl Node for TextEdit {
         cx.canvas.push_clip(area, Radii::ZERO);
         self.paint_text(cx);
         cx.canvas.pop_clip();
+    }
+
+    fn control_kind(&self) -> crate::theme::ControlKind {
+        crate::theme::ControlKind::Field
     }
 
     fn is_focusable(&self) -> bool {
@@ -332,7 +357,8 @@ impl TextEdit {
             if !hint.is_empty() {
                 let run = cx.font.shape(&hint);
                 let color = cx.theme.text_secondary();
-                cx.draw_run(Point::new(b.x + PADDING, b.y + PADDING), &run, color);
+                let top = self.top(b, run.line_height);
+                cx.draw_run(Point::new(b.x + PADDING, b.y + top), &run, color);
             }
             self.caret_area.set(None);
             return;
@@ -363,7 +389,8 @@ impl TextEdit {
         view.scroll = self.view.borrow().scroll;
         let room = (inner(b.w), (b.h - PADDING * 2.0).max(0.0));
         view.reveal(caret, room, self.look.multiline);
-        let origin = Point::new(b.x + PADDING - view.scroll.x, b.y + PADDING - view.scroll.y);
+        let top = self.top(b, view.line_height());
+        let origin = Point::new(b.x + PADDING - view.scroll.x, b.y + top - view.scroll.y);
         let lh = view.line_height();
         if focused && editor.has_selection() {
             let fill = cx.theme.accent().with_alpha(90);

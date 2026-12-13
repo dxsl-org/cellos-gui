@@ -5,7 +5,6 @@ extern crate alloc;
 use alloc::{rc::Rc, vec::Vec};
 
 use super::Combo;
-use crate::canvas::{Paint, Radii};
 use crate::dirty::DirtyRegion;
 use crate::event::{Event, EventCx, MouseButton};
 use crate::layout::{Constraints, Point, Rect, Size};
@@ -46,29 +45,16 @@ impl Node for List {
     }
 
     fn paint(&self, cx: &mut RenderCtx<'_>) {
-        let theme = cx.theme;
-        cx.canvas
-            .fill_round_rect(self.bounds, Radii::all(6.0), &Paint::from(theme.surface()));
-        cx.canvas.stroke_round_rect(
-            self.bounds,
-            Radii::all(6.0),
-            1.0,
-            &Paint::from(theme.border()),
-        );
+        let look = cx.theme.look();
+        look.popup(cx, self.bounds);
         let (items, matches) = (self.combo.items.get(), self.combo.matches.get());
         let h = *self.combo.highlight.get();
         let line_h = cx.line_height();
         for (r, row) in self.rows.iter().enumerate() {
-            if r as i32 == h {
-                cx.canvas.fill_round_rect(
-                    *row,
-                    Radii::all(4.0),
-                    &Paint::from(theme.button_hovered()),
-                );
-            }
+            let color = look.popup_row(cx, *row, r as i32 == h, false);
             if let Some(text) = matches.get(r).and_then(|&i| items.get(i)) {
                 let at = Point::new(row.x + 8.0, row.y + (row.h - line_h) * 0.5);
-                cx.draw_text(at, text, theme.text_primary());
+                cx.draw_text(at, text, color);
             }
         }
     }

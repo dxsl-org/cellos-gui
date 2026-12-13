@@ -500,6 +500,7 @@ version = "0.3.0"
 dependencies = [
  "display-proto",
  "lipos",
+ "lipos-designs",
  "lipos-text",
  "ostd",
  "wire",
@@ -508,6 +509,13 @@ dependencies = [
 [[package]]
 name = "lipos-compiler"
 version = "0.3.0"
+
+[[package]]
+name = "lipos-designs"
+version = "0.3.0"
+dependencies = [
+ "lipos",
+]
 
 [[package]]
 name = "lipos-fonts"

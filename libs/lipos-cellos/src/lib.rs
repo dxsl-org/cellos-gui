@@ -8,6 +8,7 @@
 //! - [`managed_surface`]: one `App` driven on one compositor surface;
 //! - [`input`]: input-service frames as `lipos::event::Event`s;
 //! - [`appearance`]: the compositor's palette fed into `lipos::theme`;
+//! - [`design`]: Cellos's look (Lipos's own design) for every app;
 //! - [`chrome`]: Cellos app chrome (toolbars, sidebars, list/grid views);
 //! - [`ShellTheme`]: shell colours (tabs, taskbar, Spotlight, reader mode);
 //! - [`ThemePreferenceState`]: the desktop's palette preference.
@@ -20,6 +21,7 @@ extern crate alloc;
 
 pub mod appearance;
 pub mod chrome;
+pub mod design;
 pub mod icons;
 pub mod input;
 pub mod managed_surface;

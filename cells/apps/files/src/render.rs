@@ -10,7 +10,7 @@ use alloc::vec::Vec;
 
 use lipos::render::Color;
 use lipos::surface::LineIcon;
-use lipos::theme::{self, Theme};
+use lipos::theme::Theme;
 use lipos_cellos::chrome::{
     GridItemDef, GridView, ListView, ListViewItemDef, PlacesItemDef, PlacesSidebar,
     SegmentedControl, StatusBar, Toolbar,
@@ -32,7 +32,7 @@ impl<F: FileSystem> FilesApp<F> {
     pub fn render(&self, surf: &mut Surface, fonts: &mut Fonts) {
         let sw = self.width;
         let sh = self.height;
-        let theme = theme::system();
+        let theme: &dyn Theme = &lipos_cellos::design::theme();
 
         let path_title = format!("Files: {}", self.current_path);
         Toolbar::render(

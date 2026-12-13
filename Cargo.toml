@@ -29,6 +29,7 @@ members = [
     "libs/lipos-raster",
     "libs/lipos-text",
     "libs/lipos-cellos",
+    "libs/lipos-designs",
     "libs/lipos-fonts",
     "libs/lipos-macros",
     "libs/dom-arena",

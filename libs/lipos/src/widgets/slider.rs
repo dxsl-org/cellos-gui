@@ -226,30 +226,10 @@ impl Node for Slider {
             let filled = Rect::new(start, cy - half, len * t, track_h);
             (track, filled, Point::new(start + len * t, cy))
         };
-        cx.canvas.fill_rect(track, cx.theme.slider_track());
-        if filled.w > 0.0 && filled.h > 0.0 {
-            cx.canvas.fill_rect(filled, cx.theme.accent());
-        }
-
-        // Thumb — a small square (no trig needed) with a thin border.
-        let r = self.thumb_r;
-        let thumb = Rect::new(centre.x - r, centre.y - r, r * 2.0, r * 2.0);
-        let thumb_color = if self.dragging.get() {
-            cx.theme.button_pressed()
-        } else {
-            cx.theme.accent()
-        };
-        cx.canvas.fill_rect(thumb, thumb_color);
-        let border = cx.theme.border();
-        let (l, t_, r, bt) = (thumb.x, thumb.y, thumb.x + thumb.w, thumb.y + thumb.h);
-        for (a, z) in [
-            (Point::new(l, t_), Point::new(r, t_)),
-            (Point::new(r, t_), Point::new(r, bt)),
-            (Point::new(r, bt), Point::new(l, bt)),
-            (Point::new(l, bt), Point::new(l, t_)),
-        ] {
-            cx.canvas.draw_line(a, z, border);
-        }
+        let theme = cx.theme;
+        theme
+            .look()
+            .slider(cx, track, filled, centre, self.dragging.get());
     }
 
     fn is_focusable(&self) -> bool {

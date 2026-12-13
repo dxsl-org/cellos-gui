@@ -5,7 +5,6 @@ extern crate alloc;
 use alloc::{boxed::Box, string::String, vec::Vec};
 use core::cell::Cell;
 
-use crate::canvas::{Paint, Radii};
 use crate::dirty::DirtyRegion;
 use crate::event::{Event, EventCx, MouseButton};
 use crate::layout::{Constraints, Point, Rect, Size};
@@ -14,9 +13,6 @@ use crate::render_ctx::RenderCtx;
 use crate::signal::SubscriptionHandle;
 use crate::value::Value;
 
-const TRACK_W: f32 = 36.0;
-const TRACK_H: f32 = 20.0;
-const KNOB: f32 = 14.0;
 const LABEL_GAP: f32 = 8.0;
 
 /// An on/off switch: a click, Space or Enter flips `checked`, then
@@ -78,8 +74,9 @@ impl Node for Switch {
         } else {
             LABEL_GAP + cx.font.measure(&label)
         };
+        let track = cx.theme.look().switch_size(cx.theme);
         let size = constraints.constrain(Size::new(
-            2.0 + TRACK_W + text_w + 2.0,
+            2.0 + track.w + text_w + 2.0,
             cx.theme
                 .metrics()
                 .row_height
@@ -97,32 +94,15 @@ impl Node for Switch {
     fn paint(&self, cx: &mut RenderCtx<'_>) {
         let b = self.bounds.get();
         let on = *self.checked.get();
-        let track = Rect::new(b.x + 2.0, b.y + (b.h - TRACK_H) * 0.5, TRACK_W, TRACK_H);
-        let round = Radii::all(TRACK_H * 0.5);
-        let fill = if on {
-            cx.theme.accent()
-        } else {
-            cx.theme.slider_track()
-        };
-        cx.canvas.fill_round_rect(track, round, &Paint::from(fill));
-        cx.canvas
-            .stroke_round_rect(track, round, 1.0, &Paint::from(cx.theme.border()));
-        let inset = (TRACK_H - KNOB) * 0.5;
-        let x = if on {
-            track.x + TRACK_W - inset - KNOB
-        } else {
-            track.x + inset
-        };
-        let knob = Rect::new(x, track.y + inset, KNOB, KNOB);
-        cx.canvas.fill_round_rect(
-            knob,
-            Radii::all(KNOB * 0.5),
-            &Paint::from(cx.theme.surface()),
-        );
+        let theme = cx.theme;
+        let look = theme.look();
+        let size = look.switch_size(theme);
+        let track = Rect::new(b.x + 2.0, b.y + (b.h - size.h) * 0.5, size.w, size.h);
+        look.switch(cx, track, on);
 
         let label = self.label.get();
         if !label.is_empty() {
-            let lx = track.x + TRACK_W + LABEL_GAP;
+            let lx = track.x + track.w + LABEL_GAP;
             let ly = b.y + (b.h - cx.line_height()) * 0.5;
             let color = cx.theme.text_primary();
             cx.draw_text(Point::new(lx, ly.max(b.y)), &label, color);
