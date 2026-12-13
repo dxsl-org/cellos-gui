@@ -76,8 +76,8 @@ pub mod markdown {
 /// a frame, and the pixel targets they draw into.
 pub mod render {
     pub use crate::canvas::{
-        Bitmap, BoxShadow, Canvas, Color, FramebufferCanvas, GradientStop, LinearGradient, Paint,
-        Radii,
+        Bitmap, BoxShadow, Canvas, Color, FramebufferCanvas, GradientStop, LinearGradient,
+        MipCache, Paint, Radii, Texture,
     };
     pub use crate::font_context::FontContext;
     #[cfg(feature = "image-decode")]

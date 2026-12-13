@@ -49,9 +49,108 @@ fn huge_truncated_and_foreign_bytes_are_errors() {
     for cut in [2, 20, jpg.len() / 2] {
         assert!(Bitmap::decode(&jpg[..cut]).is_err(), "cut at {cut}");
     }
-    assert_eq!(
-        Bitmap::decode(b"GIF89a").err(),
-        Some(DecodeError::Unsupported)
-    );
+    let gif = if cfg!(feature = "image-gif") {
+        DecodeError::Corrupt
+    } else {
+        DecodeError::Unsupported
+    };
+    assert_eq!(Bitmap::decode(b"GIF89a").err(), Some(gif));
     assert_eq!(Bitmap::decode(b"").err(), Some(DecodeError::Unsupported));
+}
+
+#[cfg(feature = "image-webp")]
+mod webp {
+    use super::*;
+
+    #[test]
+    fn decodes_webp_lossy() {
+        let b = Bitmap::decode(include_bytes!("test_assets/tiny.webp")).unwrap();
+        assert_eq!((b.width(), b.height()), (8, 6));
+        let near = px(&b, 4, 3)
+            .iter()
+            .zip([0xe0, 0x80, 0x20, 255])
+            .all(|(a, b)| a.abs_diff(b) <= 6);
+        assert!(near, "{:?}", px(&b, 4, 3));
+    }
+
+    #[test]
+    fn decodes_webp_alpha_straight() {
+        let b = Bitmap::decode(include_bytes!("test_assets/tiny_alpha.webp")).unwrap();
+        assert_eq!((b.width(), b.height()), (4, 4));
+        assert_eq!(px(&b, 0, 0), [0, 0, 255, 255]);
+        assert_eq!(
+            px(&b, 1, 1),
+            [0, 255, 0, 128],
+            "straight alpha, not premultiplied"
+        );
+        assert_eq!(px(&b, 2, 3)[3], 0);
+    }
+
+    #[test]
+    fn oversized_webp_is_too_large() {
+        let mut bytes = include_bytes!("test_assets/tiny_alpha.webp").to_vec();
+        // VP8L header after the signature byte: 14-bit width-1, 14-bit height-1.
+        let at = bytes.windows(4).position(|w| w == b"VP8L").unwrap() + 9;
+        let bits: u32 = 16_383 | (16_383 << 14) | (1 << 28);
+        bytes[at..at + 4].copy_from_slice(&bits.to_le_bytes());
+        assert_eq!(Bitmap::decode(&bytes).err(), Some(DecodeError::TooLarge));
+    }
+
+    #[test]
+    fn webp_frames_larger_than_the_canvas_are_refused() {
+        // A VP8L bitstream claiming 16384² inside a 4 × 4 canvas.
+        let mut file = alloc::vec::Vec::from(&b"RIFF\0\0\0\0WEBPVP8L\x05\0\0\0\x2f"[..]);
+        let bits: u32 = 16_383 | (16_383 << 14);
+        file.extend_from_slice(&bits.to_le_bytes());
+        assert!(super::super::formats::frames_exceed(&file, 4, 4));
+        assert!(!super::super::formats::frames_exceed(&file, 16_384, 16_384));
+        let real = include_bytes!("test_assets/tiny_alpha.webp");
+        assert!(!super::super::formats::frames_exceed(real, 4, 4));
+    }
+
+    #[test]
+    fn truncated_webp_errors() {
+        for file in [
+            &include_bytes!("test_assets/tiny.webp")[..],
+            include_bytes!("test_assets/tiny_alpha.webp"),
+        ] {
+            for cut in [12, 20, file.len() - 4] {
+                assert!(Bitmap::decode(&file[..cut]).is_err(), "cut at {cut}");
+            }
+        }
+    }
+}
+
+#[cfg(feature = "image-gif")]
+mod gif {
+    use super::*;
+
+    #[test]
+    fn decodes_gif_first_frame() {
+        let b = Bitmap::decode(include_bytes!("test_assets/tiny.gif")).unwrap();
+        assert_eq!((b.width(), b.height()), (6, 5));
+        assert_eq!(px(&b, 0, 0), [0, 0, 255, 255], "red, the first frame");
+        assert_eq!(px(&b, 5, 4)[3], 0, "the transparent index");
+    }
+
+    #[test]
+    fn gif_frame_off_the_screen_is_transparent() {
+        let mut bytes = include_bytes!("test_assets/tiny.gif").to_vec();
+        // The first image descriptor: 0x2c, then left (u16 LE).
+        let at = bytes.iter().position(|b| *b == 0x2c).unwrap() + 1;
+        bytes[at..at + 2].copy_from_slice(&100u16.to_le_bytes());
+        let b = Bitmap::decode(&bytes).unwrap();
+        assert!(b.pixels().iter().all(|v| *v == 0));
+    }
+
+    #[test]
+    fn gif_huge_logical_screen_rejected() {
+        let mut bytes = include_bytes!("test_assets/tiny.gif").to_vec();
+        bytes[6..10].copy_from_slice(&[0xff, 0xff, 0xff, 0xff]);
+        assert_eq!(Bitmap::decode(&bytes).err(), Some(DecodeError::TooLarge));
+        let file = include_bytes!("test_assets/tiny.gif");
+        for cut in [6, 13, file.len() / 2] {
+            assert!(Bitmap::decode(&file[..cut]).is_err(), "cut at {cut}");
+        }
+    }
 }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! [`Bitmap::decode`]: PNG and JPEG bytes to a bitmap (feature
-//! `image-decode`). The bytes are untrusted: the size in the header is
+//! `image-decode`; WebP with `image-webp`, GIF with `image-gif`). The bytes are untrusted: the size in the header is
 //! checked before any pixel buffer is allocated, and broken files are an
 //! error, never a panic.
 
@@ -11,6 +11,10 @@ use zune_core::{bytestream::ZCursor, colorspace::ColorSpace, options::DecoderOpt
 
 use crate::render::Bitmap;
 
+#[cfg(any(feature = "image-webp", feature = "image-gif"))]
+#[path = "image_formats.rs"]
+mod formats;
+
 /// The widest and tallest image decoded.
 pub(crate) const MAX_SIDE: usize = 16_384;
 /// The most bytes a decoded image may take (BGRA).
@@ -19,18 +23,18 @@ pub(crate) const MAX_BYTES: usize = 256 << 20;
 /// Why bytes are no bitmap.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DecodeError {
-    /// Neither PNG nor JPEG.
+    /// Not PNG or JPEG, nor WebP or GIF with their features.
     Unsupported,
     /// Wider or taller than 16384 pixels, or over 256 MiB decoded.
     TooLarge,
-    /// A PNG or JPEG that does not decode.
+    /// An image file that does not decode.
     Corrupt,
 }
 
 impl core::fmt::Display for DecodeError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.write_str(match self {
-            Self::Unsupported => "not a PNG or JPEG image",
+            Self::Unsupported => "not an image format this build decodes",
             Self::TooLarge => "the image is too large",
             Self::Corrupt => "the image is damaged",
         })
@@ -49,7 +53,9 @@ fn checked(width: usize, height: usize) -> Result<usize, DecodeError> {
 
 impl Bitmap {
     /// Decode PNG (any bit depth, with or without alpha) or JPEG
-    /// (baseline or progressive) bytes.
+    /// (baseline or progressive) bytes; with feature `image-webp` WebP
+    /// (lossy, lossless, alpha; an animation's first frame), with
+    /// `image-gif` a GIF's first frame.
     ///
     /// # Errors
     /// [`DecodeError::Unsupported`] for other formats, `TooLarge` past the
@@ -79,11 +85,73 @@ impl Bitmap {
             let pixels = d.decode().map_err(|_| DecodeError::Corrupt)?;
             (w, h, count, pixels, ColorSpace::RGBA)
         } else {
+            #[cfg(feature = "image-webp")]
+            if formats::is_webp(bytes) {
+                return finish(formats::webp(bytes)?);
+            }
+            #[cfg(feature = "image-gif")]
+            if formats::is_gif(bytes) {
+                return finish(formats::gif(bytes)?);
+            }
             return Err(DecodeError::Unsupported);
         };
         let pixels = to_bgra(count, pixels, space)?;
         Bitmap::from_bgra(width as u32, height as u32, pixels).ok_or(DecodeError::Corrupt)
     }
+}
+
+impl Bitmap {
+    /// Decode `bytes` (any format [`decode`](Self::decode) takes) into
+    /// `texture`, as its next version. A JPEG the texture's size is decoded
+    /// straight into its pixels (no image-sized allocation: a camera or
+    /// screencast stream); otherwise the decoded image replaces them (the
+    /// texture takes the new size).
+    ///
+    /// # Errors
+    /// As [`decode`](Self::decode). A JPEG that breaks halfway leaves the
+    /// texture partly overwritten.
+    pub fn decode_into(bytes: &[u8], texture: &crate::render::Texture) -> Result<(), DecodeError> {
+        if bytes.starts_with(b"\xff\xd8") {
+            let options = DecoderOptions::new_safe()
+                .set_max_width(usize::MAX)
+                .set_max_height(usize::MAX)
+                .jpeg_set_out_colorspace(ColorSpace::RGBA);
+            let mut d = zune_jpeg::JpegDecoder::new_with_options(ZCursor::new(bytes), options);
+            d.decode_headers().map_err(|_| DecodeError::Corrupt)?;
+            let (w, h) = d.dimensions().ok_or(DecodeError::Corrupt)?;
+            checked(w, h)?;
+            if texture.size() == (w as u32, h as u32) {
+                let mut result = Ok(());
+                texture.update(|dst| {
+                    result = d.decode_into(dst).map_err(|_| DecodeError::Corrupt);
+                    for px in dst.as_chunks_mut::<4>().0 {
+                        px.swap(0, 2);
+                    }
+                });
+                return result;
+            }
+        }
+        let bitmap = Self::decode(bytes)?;
+        let (w, h) = (bitmap.width(), bitmap.height());
+        if texture.size() == (w, h) {
+            texture.update(|dst| dst.copy_from_slice(bitmap.pixels()));
+        } else {
+            texture.resize_with(w, h, bitmap.into_pixels());
+        }
+        Ok(())
+    }
+}
+
+/// The bitmap of WebP/GIF pixels.
+#[cfg(any(feature = "image-webp", feature = "image-gif"))]
+fn finish((w, h, count, pixels, alpha): formats::Decoded) -> Result<Bitmap, DecodeError> {
+    let space = if alpha {
+        ColorSpace::RGBA
+    } else {
+        ColorSpace::RGB
+    };
+    let pixels = to_bgra(count, pixels, space)?;
+    Bitmap::from_bgra(w as u32, h as u32, pixels).ok_or(DecodeError::Corrupt)
 }
 
 /// `pixels` of `space` as BGRA, expanded in place (never two full images).

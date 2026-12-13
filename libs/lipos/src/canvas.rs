@@ -12,6 +12,7 @@
 mod bitmap;
 mod framebuffer;
 mod layers;
+mod mip;
 mod paint;
 mod resample;
 #[cfg(test)]
@@ -20,12 +21,17 @@ mod scaled;
 mod shadow;
 #[cfg(test)]
 mod tests;
+mod texture;
+#[cfg(test)]
+mod texture_tests;
 
 pub use bitmap::Bitmap;
 pub use framebuffer::FramebufferCanvas;
+pub use mip::MipCache;
 pub use paint::{GradientStop, LinearGradient, Paint, Radii};
 pub use scaled::ScaledCanvas;
 pub use shadow::BoxShadow;
+pub use texture::Texture;
 
 use crate::layout::{Point, Rect};
 use crate::text::{Fonts, TextRun};

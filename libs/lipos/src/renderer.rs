@@ -52,6 +52,8 @@ pub trait Renderer {
 /// `TargetRenderer<BufferTarget>` is the headless/test renderer.
 pub struct TargetRenderer<T: PixelTarget> {
     target: SharedTarget<T>,
+    /// Halvings of bitmaps drawn small, kept across frames.
+    mips: crate::canvas::MipCache,
 }
 
 /// Single-threaded shared access to a target.
@@ -68,7 +70,10 @@ impl<T: PixelTarget> TargetRenderer<T> {
 
     /// Create a renderer for a target already shared with a lifecycle runner.
     pub fn from_shared(target: SharedTarget<T>) -> Self {
-        Self { target }
+        Self {
+            target,
+            mips: crate::canvas::MipCache::default(),
+        }
     }
 
     /// Borrow the target, e.g. to read a headless frame.
@@ -97,7 +102,8 @@ impl<T: PixelTarget> Renderer for TargetRenderer<T> {
         let (w, h) = target.size();
         {
             let stride = u32::try_from(target.stride()).unwrap_or(u32::MAX);
-            let mut canvas = FramebufferCanvas::new(target.pixels_mut(), stride, w, h);
+            let mut canvas =
+                FramebufferCanvas::new(target.pixels_mut(), stride, w, h).with_mips(&mut self.mips);
             draw(&mut canvas);
         }
         match damage {

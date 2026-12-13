@@ -13,7 +13,7 @@ pub use crate::model::{Model, ModelEvent, ModelNotify, ModelRc, VecModel};
 pub use crate::node::IntoNode;
 pub use crate::platform::CursorIcon;
 pub use crate::popup::{Placement, PopupHandle};
-pub use crate::render::{Bitmap, Color, Paint};
+pub use crate::render::{Bitmap, Color, Paint, Texture};
 pub use crate::signal::{Computed, Signal};
 pub use crate::text::{
     FontFamily, FontWeight, HorizontalAlignment, TextOverflow, TextStyle, TextWrap,

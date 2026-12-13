@@ -46,9 +46,18 @@ pub struct FramebufferCanvas<'fb> {
     /// Pushes past `CLIP_STACK_DEPTH`; their pops are absorbed.
     clip_overflow: usize,
     layers: Vec<Layer>,
+    /// Halvings for bitmaps drawn small, kept by the renderer across frames.
+    mips: Option<&'fb mut super::MipCache>,
 }
 
 impl<'fb> FramebufferCanvas<'fb> {
+    /// Draw bitmaps shrunk past half their size from `cache`'s halvings
+    /// (without one, they are sampled directly and may shimmer).
+    pub fn with_mips(mut self, cache: &'fb mut super::MipCache) -> Self {
+        self.mips = Some(cache);
+        self
+    }
+
     /// Wrap a BGRA8888 buffer with `stride` bytes per row; `width` is clamped
     /// to `stride / 4` and `height` to the rows `pixels` fully holds.
     pub fn new(pixels: &'fb mut [u8], stride: u32, width: u32, height: u32) -> Self {
@@ -73,6 +82,7 @@ impl<'fb> FramebufferCanvas<'fb> {
             clips: alloc::vec![full],
             clip_overflow: 0,
             layers: Vec::new(),
+            mips: None,
         }
     }
 
@@ -188,8 +198,10 @@ impl Canvas for FramebufferCanvas<'_> {
         }
         let (x0, y0) = (i64::from(shape.x), i64::from(shape.y));
         let (w, h) = (u64::from(shape.w), u64::from(shape.h));
+        let level = self.mips.as_deref_mut().and_then(|m| m.level(bitmap, w, h));
+        let source = level.as_ref().unwrap_or(bitmap);
         self.raster().fill_round_with(&shape, |x, y| {
-            super::resample::sample(bitmap, w, h, (x - x0) as u64, (y - y0) as u64)
+            super::resample::sample(source, w, h, (x - x0) as u64, (y - y0) as u64)
         });
     }
 

@@ -92,7 +92,7 @@ pub use dropdown::Dropdown;
 pub use flex_box::{AlignContent, AlignItems, FlexBox, FlexDirection, FlexItem, FlexWrap, Justify};
 pub use grid::Grid;
 pub use group_box::GroupBox;
-pub use image::Image;
+pub use image::{Fit, Image};
 pub use key_area::{KeyArea, KeyEvent};
 pub use line_chart::{LineChart, Series};
 pub use list_view::{ListDataProvider, ListView, VecProvider, VirtualListView};

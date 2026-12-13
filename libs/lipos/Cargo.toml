@@ -24,6 +24,8 @@ zune-png = { version = "0.5.2", default-features = false, optional = true }
 zune-jpeg = { version = "0.5.15", default-features = false, optional = true }
 ab_glyph_rasterizer = { version = "0.1.10", default-features = false, features = ["libm"], optional = true }
 qrcodegen-no-heap = { version = "1.8.1", optional = true }
+image-webp = { version = "0.2.5", optional = true }
+gif = { version = "0.14.2", default-features = false, features = ["std"], optional = true }
 
 [dev-dependencies]
 # Differential oracle for the Markdown parser (std only, so never a runtime
@@ -38,6 +40,10 @@ macros = ["dep:lipos-macros"]
 std = []
 # `Bitmap::decode` (PNG, JPEG) and `image_url("..")` for `Image` in `.lipos`.
 image-decode = ["dep:zune-core", "dep:zune-png", "dep:zune-jpeg"]
+# `Bitmap::decode` of WebP (lossy, lossless, alpha); its decoder needs `std`.
+image-webp = ["std", "image-decode", "dep:image-webp"]
+# `Bitmap::decode` of GIF (the first frame); its LZW decoder needs `std`.
+image-gif = ["std", "image-decode", "dep:gif"]
 # The `Svg` widget: a flat SVG subset (icons) drawn at any size, tintable.
 svg = ["dep:ab_glyph_rasterizer"]
 # The `QrCode` widget.

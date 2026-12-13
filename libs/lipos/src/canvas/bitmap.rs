@@ -7,8 +7,12 @@ use core::sync::atomic::{AtomicU64, Ordering};
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
+#[derive(Clone)]
 struct Data {
     id: u64,
+    /// Bumped by every in-place change (a [`Texture`](super::Texture)
+    /// update); caches key on `(id, version)`.
+    version: u64,
     width: u32,
     height: u32,
     /// Tightly packed BGRA rows (straight alpha).
@@ -41,6 +45,7 @@ impl Bitmap {
         (pixels.len() == len).then(|| {
             Self(Arc::new(Data {
                 id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
+                version: 0,
                 width,
                 height,
                 pixels,
@@ -67,6 +72,57 @@ impl Bitmap {
     pub fn pixels(&self) -> &[u8] {
         &self.0.pixels
     }
+
+    /// How many times the pixels were changed in place (0 for a bitmap
+    /// never behind a [`Texture`](super::Texture)). With [`id`](Self::id),
+    /// the key of a backend's copy.
+    pub fn version(&self) -> u64 {
+        self.0.version
+    }
+
+    /// The pixels to change in place, then a new version. Copies them first
+    /// (keeping the id) when another handle shares them.
+    pub(crate) fn edit(&mut self, f: impl FnOnce(&mut [u8])) {
+        let data = Arc::make_mut(&mut self.0);
+        f(&mut data.pixels);
+        data.version += 1;
+    }
+
+    /// The same pixels under a new id, at version 0 (copied unless this was
+    /// the only handle): a texture made from it must not share an id with
+    /// other holders of the bitmap.
+    pub(crate) fn renamed(self) -> Self {
+        let mut data = Arc::try_unwrap(self.0).unwrap_or_else(|shared| (*shared).clone());
+        data.id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+        data.version = 0;
+        Self(Arc::new(data))
+    }
+
+    /// The pixels, without a copy unless another handle shares them.
+    #[cfg(feature = "image-decode")]
+    pub(crate) fn into_pixels(self) -> Vec<u8> {
+        Arc::try_unwrap(self.0).map_or_else(|shared| shared.pixels.clone(), |d| d.pixels)
+    }
+
+    /// New pixels and size under the same id, as a new version; `None`
+    /// (unchanged) unless `pixels` holds `width * height * 4` bytes.
+    pub(crate) fn replace(&mut self, width: u32, height: u32, pixels: Vec<u8>) -> Option<()> {
+        let len = (width as usize)
+            .checked_mul(height as usize)?
+            .checked_mul(4)?;
+        if pixels.len() != len {
+            return None;
+        }
+        let (id, version) = (self.0.id, self.0.version + 1);
+        self.0 = Arc::new(Data {
+            id,
+            version,
+            width,
+            height,
+            pixels,
+        });
+        Some(())
+    }
 }
 
 impl PartialEq for Bitmap {
@@ -80,6 +136,7 @@ impl core::fmt::Debug for Bitmap {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("Bitmap")
             .field("id", &self.0.id)
+            .field("version", &self.0.version)
             .field("width", &self.0.width)
             .field("height", &self.0.height)
             .finish()
