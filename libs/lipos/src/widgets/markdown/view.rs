@@ -24,7 +24,7 @@ use crate::node::Node;
 use crate::render_ctx::RenderCtx;
 use crate::signal::{Signal, SubscriptionHandle, WeakSignal};
 use crate::value::Value;
-use crate::widgets::text::wrap::font_px;
+use crate::widgets::text::paragraph::font_px;
 use crate::widgets::text::{link_press, LinkHandler, LinkPress};
 
 /// Flattened blocks, their layout and what it was made for.
@@ -147,7 +147,7 @@ pub struct Markdown {
     /// when it changes.
     text: Option<Value<String>>,
     source: MarkdownSource,
-    font_scale: f32,
+    font_scale: Value<f32>,
     on_link: LinkHandler,
     /// URL of the link under the last press, until the release.
     pressed_link: Option<String>,
@@ -173,7 +173,7 @@ impl Markdown {
         Self {
             text,
             source,
-            font_scale: 1.0,
+            font_scale: Value::constant(1.0),
             on_link: None,
             pressed_link: None,
             bounds: Rect::ZERO,
@@ -184,9 +184,11 @@ impl Markdown {
         }
     }
 
-    /// Body text size relative to the app font (headings scale with it).
-    pub fn font_scale(mut self, scale: f32) -> Self {
-        self.font_scale = scale;
+    /// Body text size relative to the app font (headings scale with it): a
+    /// constant or a signal (a chat's font-size setting) that lays the
+    /// document out again when it changes, without touching other widgets.
+    pub fn font_scale(mut self, scale: impl Into<Value<f32>>) -> Self {
+        self.font_scale = scale.into();
         self
     }
 
@@ -213,7 +215,8 @@ impl Markdown {
 
 impl Node for Markdown {
     fn layout(&mut self, constraints: Constraints, cx: &mut crate::layout::LayoutCx<'_>) -> Size {
-        let px = font_px(cx.font.size_px() * self.font_scale, cx.font.size_px());
+        let scale = *self.font_scale.get();
+        let px = font_px(cx.font.size_px() * scale, cx.font.size_px());
         let mut doc = self.doc.borrow_mut();
         let text = self.text.as_deref();
         doc.update(self.source.doc(), text, constraints.max.w, px, cx.font);
@@ -258,6 +261,7 @@ impl Node for Markdown {
             source: self.source.doc().clone(),
             doc: self.doc.clone(),
         });
+        let region_scale = region.clone();
         let mark = move || {
             doc.borrow_mut().stale = true;
             region.borrow_mut().mark_measure(rect, probe.clone());
@@ -266,6 +270,12 @@ impl Node for Markdown {
             Some(text) => text.subscribe(mark),
             None => self.source.subscribe(mark),
         };
-        alloc::vec![h]
+        // A new scale changes every block's size: lay out again.
+        let resize = self.font_scale.subscribe(move || {
+            let mut region = region_scale.borrow_mut();
+            region.mark(rect);
+            region.request_layout();
+        });
+        alloc::vec![h, resize]
     }
 }

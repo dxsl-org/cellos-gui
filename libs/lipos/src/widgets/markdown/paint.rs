@@ -6,7 +6,6 @@ use super::flatten::Piece;
 use crate::canvas::Paint;
 use crate::layout::{Point, Rect};
 use crate::render_ctx::RenderCtx;
-use crate::widgets::text::wrap::paint_words;
 
 /// Paint `blocks` laid out as `laid` inside `b`; blocks outside the clip are
 /// skipped. `px` is the body text size (list bullets).
@@ -53,7 +52,7 @@ pub(super) fn paint_blocks(
                     _ => continue,
                 };
                 let origin = Point::new(rect.x + x, rect.y);
-                paint_words(&wrapped.words, spans, origin, color, cx);
+                wrapped.paint(spans, origin, color, cx);
             }
             (Body::Code { size_px, line_h }, Piece::Code { lines }) => {
                 let shape = theme.shape();

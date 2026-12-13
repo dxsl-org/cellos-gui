@@ -4,23 +4,8 @@
 extern crate alloc;
 use alloc::string::String;
 
-use super::span::TextSpan;
-use super::wrap::Word;
 use crate::event::{Event, MouseButton};
 use crate::layout::{Point, Rect};
-
-/// The link under `pos`, for words laid out with their top-left at `origin`.
-pub(crate) fn link_at<'a>(
-    words: &[Word],
-    spans: &'a [TextSpan],
-    origin: Point,
-    pos: Point,
-) -> Option<&'a str> {
-    words
-        .iter()
-        .find(|w| w.rect.offset(origin.x, origin.y).contains(pos))
-        .and_then(|w| spans.get(w.span as usize)?.link.as_deref())
-}
 
 /// What a press or release means for a widget with links.
 pub(crate) enum LinkPress {

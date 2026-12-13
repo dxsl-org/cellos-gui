@@ -146,10 +146,10 @@ fn paint_skips_blocks_outside_the_clip() {
         });
     });
     let painted: Vec<String> = texts(&buf).into_iter().map(|(t, _)| t).collect();
-    assert!(painted.contains(&String::from("Paragraph")));
+    assert!(painted.iter().any(|t| t.starts_with("Paragraph")));
     assert!(
         painted.len() < 30,
-        "painted {} words for a 60px clip",
+        "painted {} lines for a 60px clip",
         painted.len()
     );
 }

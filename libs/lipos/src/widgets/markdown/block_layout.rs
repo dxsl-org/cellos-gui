@@ -12,8 +12,7 @@ use alloc::vec::Vec;
 use super::flatten::Piece;
 use crate::font_context::FontContext;
 use crate::layout::{Point, Size};
-use crate::widgets::text::link_at;
-use crate::widgets::text::wrap::{font_px, wrap, Wrapped};
+use crate::widgets::text::paragraph::{font_px, Paragraph};
 use crate::widgets::text::TextSpan;
 
 const LINE_SPACING: f32 = 4.0;
@@ -31,7 +30,7 @@ pub(crate) enum Body {
     /// Paragraph, list item or quote text, `x` from the block's left.
     Words {
         x: f32,
-        wrapped: Wrapped,
+        wrapped: Paragraph,
     },
     Code {
         size_px: f32,
@@ -66,7 +65,7 @@ pub(crate) fn list_x(indent: u8) -> f32 {
 
 fn lay_block(block: &Piece, max_w: f32, base_px: f32, font: &mut FontContext) -> LaidBlock {
     let words = |x: f32, spans: &[TextSpan], font: &mut FontContext| {
-        let wrapped = wrap(spans, max_w - x, LINE_SPACING, base_px, font);
+        let wrapped = Paragraph::new(spans, max_w - x, LINE_SPACING, base_px, font.fonts());
         let size = Size::new(wrapped.size.w + x, wrapped.size.h);
         (size, Body::Words { x, wrapped })
     };
@@ -180,6 +179,6 @@ pub(crate) fn link_in<'a>(
             _ => return None,
         };
         let at = Point::new(origin.x + x, origin.y + laid.y);
-        link_at(&wrapped.words, spans, at, pos)
+        wrapped.link_at(spans, at, pos)
     })
 }

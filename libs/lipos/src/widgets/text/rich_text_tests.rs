@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! `RichText` and wrapping: ported v1 tests plus the v2 cache and dirty rules.
+//! `RichText` and paragraph layout: ported v1 tests plus the v2 cache and dirty rules.
 
 extern crate alloc;
 use alloc::{rc::Rc, string::String, vec, vec::Vec};
 use core::cell::RefCell;
 
-use super::wrap::wrap;
+use super::paragraph::Paragraph;
 use super::{RichText, TextSpan};
 use crate::canvas::Color;
 use crate::dirty::DirtyRect;
@@ -46,8 +46,9 @@ fn unstyled_spans_resolve_colours_from_the_theme() {
             TextSpan::link("link", "https://cellos.org"),
         ]);
         let buf = paint_node(&mut view, theme);
-        assert_eq!(text_color(&buf, "plain"), Some(theme.text_primary()));
-        assert_eq!(text_color(&buf, "code"), Some(theme.text_primary()));
+        // One run per span on the line, each with its own trailing space.
+        assert_eq!(text_color(&buf, "plain "), Some(theme.text_primary()));
+        assert_eq!(text_color(&buf, "code "), Some(theme.text_primary()));
         assert_eq!(fills(&buf)[0].1, theme.button_normal());
         assert_eq!(text_color(&buf, "link"), Some(theme.link()));
         assert_eq!(lines(&buf), [theme.link()]);
@@ -70,23 +71,21 @@ fn narrow_widths_wrap_into_rows() {
     let size = lay(&mut view, 100.0);
     assert!(size.w <= 100.0);
     assert!(size.h > FontContext::default().line_height());
-    let wrapped = wrap(
-        &view.spans.get(),
-        100.0,
-        4.0,
-        16.0,
-        &mut FontContext::default(),
-    );
-    assert!(wrapped.words.len() >= 9);
+    let font = FontContext::default();
+    let wrapped = Paragraph::new(&view.spans.get(), 100.0, 4.0, 16.0, font.fonts());
+    assert!(wrapped.lines.len() >= 4, "{}", wrapped.lines.len());
 }
 
 #[test]
 fn a_newline_starts_a_row() {
-    let mut font = FontContext::default();
-    let one = wrap(&[TextSpan::plain("a b")], 400.0, 4.0, 16.0, &mut font);
-    let two = wrap(&[TextSpan::plain("a\nb")], 400.0, 4.0, 16.0, &mut font);
+    let font = FontContext::default();
+    let one = Paragraph::new(&[TextSpan::plain("a b")], 400.0, 4.0, 16.0, font.fonts());
+    let two = Paragraph::new(&[TextSpan::plain("a\nb")], 400.0, 4.0, 16.0, font.fonts());
     assert!(two.size.h > one.size.h);
-    assert_eq!(two.words[1].rect.x, 0.0);
+    assert_eq!(
+        (two.lines.len(), two.runs[1].x, two.runs[1].line),
+        (2, 0.0, 1)
+    );
 }
 
 #[test]
@@ -196,15 +195,41 @@ fn a_link_handler_may_replace_the_spans() {
 
 #[test]
 fn hostile_sizes_and_long_lines_stay_bounded() {
-    let mut font = FontContext::default();
+    let font = FontContext::default();
     let huge = TextSpan::plain("big").size(1.0e9);
     let nan = TextSpan::plain("nan").size(f32::NAN);
-    assert_eq!(
-        wrap(&[huge, nan], 400.0, 4.0, 16.0, &mut font).words.len(),
-        2
-    );
+    let both = Paragraph::new(&[huge, nan], 400.0, 4.0, 16.0, font.fonts());
+    assert_eq!(both.runs.len(), 2);
+    assert!(both.size.w.is_finite() && both.size.h.is_finite());
 
     let line: String = "word ".repeat(200_000); // 1 MB, one paragraph
-    let wrapped = wrap(&[TextSpan::plain(line)], 800.0, 4.0, 16.0, &mut font);
-    assert_eq!(wrapped.words.len(), 200_000);
+    let wrapped = Paragraph::new(&[TextSpan::plain(line)], 800.0, 4.0, 16.0, font.fonts());
+    assert!(wrapped.lines.len() > 1000);
+    assert!(wrapped.lines.iter().all(|l| l.height > 0.0));
+}
+
+#[test]
+fn struck_text_draws_a_line_in_its_colour() {
+    let red = Color::rgb(200, 0, 0);
+    let mut view = RichText::new(vec![TextSpan::strike("gone").color(red)]);
+    assert_eq!(lines(&paint_node(&mut view, &LIGHT_THEME)), [red]);
+}
+
+#[test]
+fn a_font_size_signal_lays_the_text_out_again() {
+    let size = Signal::new(16.0f32);
+    let mut view = RichText::new(vec![TextSpan::plain("Xin chào")]).font_size(&size);
+    let small = lay(&mut view, 400.0);
+    let dirty = Rc::new(RefCell::new(DirtyRect::new()));
+    let _handles = view.collect_dirty_handles(dirty.clone());
+    size.set(32.0);
+    assert!(
+        dirty.borrow_mut().take_layout_dirty(),
+        "a new size asks for a layout"
+    );
+    let big = lay(&mut view, 400.0);
+    assert!(big.h > small.h && big.w > small.w, "{small:?} → {big:?}");
+    // Spans with their own size keep it.
+    let mut fixed = RichText::new(vec![TextSpan::plain("x").size(12.0)]).font_size(40.0);
+    assert!(lay(&mut fixed, 400.0).h < 30.0);
 }
