@@ -22,11 +22,15 @@ use lipos::App;
 use winit::event::{Ime, WindowEvent};
 use winit::window::{Theme, Window, WindowId};
 
+use crate::geometry::{self, WindowGeometry};
 use crate::input;
 use crate::platform::WinitPlatform;
 use crate::present::Presenter;
 use crate::system_appearance::{self, Attachment};
-use crate::Error;
+use crate::{Error, WindowOpener};
+
+/// What [`Embedded::on_geometry`] calls.
+type OnGeometry = dyn FnMut(&WindowGeometry);
 
 /// Tick period while the app has running timers.
 const FRAME: Duration = Duration::from_millis(16);
@@ -73,6 +77,9 @@ pub struct Embedded {
     requested: bool,
     /// UI code asked to close; reported once by `take_close_request`.
     close: bool,
+    /// The scale the presenter's buffer was sized for.
+    scale: f64,
+    on_geometry: Option<Box<OnGeometry>>,
     /// Follows the system appearance until dropped with the window.
     _appearance: Attachment,
 }
@@ -89,6 +96,17 @@ impl Embedded {
         make: impl FnOnce(Box<dyn Renderer>) -> App,
         wake: impl Fn() + Send + Sync + 'static,
     ) -> Result<Self, Error> {
+        Self::attach(window, make, None, wake)
+    }
+
+    /// [`new`](Self::new) for a [`Host`](crate::Host) window, whose platform
+    /// carries the host's opener.
+    pub(crate) fn attach(
+        window: Rc<Window>,
+        make: impl FnOnce(Box<dyn Renderer>) -> App,
+        opener: Option<WindowOpener>,
+        wake: impl Fn() + Send + Sync + 'static,
+    ) -> Result<Self, Error> {
         let back = Rc::new(RefCell::new(BufferTarget::new(1, 1)));
         let mut presenter = Presenter::new(window.clone(), back.clone())
             .map_err(|e| Error::Surface(e.to_string()))?;
@@ -96,7 +114,8 @@ impl Embedded {
         presenter.resize(size.width, size.height);
         let mut app = make(Box::new(TargetRenderer::from_shared(back)));
         app.set_scale(window.scale_factor() as f32);
-        app.set_platform(Box::new(WinitPlatform::new(window.clone())));
+        app.set_window_state(geometry::state(&window));
+        app.set_platform(Box::new(WinitPlatform::new(window.clone(), opener)));
         let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(wake);
         app.set_waker({
             let wake = wake.clone();
@@ -113,6 +132,8 @@ impl Embedded {
             last_frame: Instant::now(),
             requested: false,
             close: false,
+            scale: window.scale_factor(),
+            on_geometry: None,
             _appearance: appearance,
             window,
         };
@@ -130,6 +151,19 @@ impl Embedded {
         self.window.id()
     }
 
+    /// Where the window is and how big, to restore it next time through
+    /// [`Window::position`](crate::Window::position),
+    /// [`Window::maximized`](crate::Window::maximized) and its size.
+    pub fn geometry(&self) -> WindowGeometry {
+        geometry::geometry(&self.window)
+    }
+
+    /// Call `f` with the new [`geometry`](Self::geometry) whenever the window
+    /// moved or was resized (maximising included), e.g. to save it.
+    pub fn on_geometry(&mut self, f: impl FnMut(&WindowGeometry) + 'static) {
+        self.on_geometry = Some(Box::new(f));
+    }
+
     /// Feed one event of this window. `CloseRequested` is ignored (the host
     /// decides); `RedrawRequested` ticks the app and presents the frame.
     /// Errors: the frame could not be presented.
@@ -140,9 +174,27 @@ impl Embedded {
                     self.app.mark_dirty();
                     self.redraw();
                 }
+                self.app.set_window_state(geometry::state(&self.window));
+                self.geometry_changed();
             }
-            WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
+            WindowEvent::Moved(_) => self.geometry_changed(),
+            WindowEvent::Occluded(_) => {
+                self.app.set_window_state(geometry::state(&self.window));
+                self.redraw();
+            }
+            WindowEvent::ScaleFactorChanged {
+                scale_factor,
+                inner_size_writer,
+            } => {
+                // Keep the logical size: ask for it at the new scale and size
+                // the buffer for it before the `Resized` that may follow.
+                let size =
+                    geometry::scaled_size(self.window.inner_size(), self.scale, *scale_factor);
+                let _ = inner_size_writer.clone().request_inner_size(size);
+                self.scale = *scale_factor;
+                self.presenter.resize(size.width, size.height);
                 self.app.set_scale(*scale_factor as f32);
+                self.app.mark_dirty();
                 self.redraw();
             }
             WindowEvent::ThemeChanged(theme) => {
@@ -217,6 +269,12 @@ impl Embedded {
     /// The app, e.g. to mark it dirty after changing state from outside.
     pub fn app_mut(&mut self) -> &mut App {
         &mut self.app
+    }
+
+    fn geometry_changed(&mut self) {
+        if let Some(f) = self.on_geometry.as_mut() {
+            f(&geometry::geometry(&self.window));
+        }
     }
 
     fn redraw(&mut self) {

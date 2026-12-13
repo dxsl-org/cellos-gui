@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! [`Window`]: the options of the one window an app runs in.
+//! [`Window`]: the options of a window an app runs in.
 
 use lipos::render::Renderer;
 use lipos::{App, IntoNode};
-use winit::dpi::LogicalSize;
+use winit::dpi::{LogicalSize, PhysicalPosition};
 use winit::window::WindowAttributes;
 
-use crate::{start, Error, TEXT_PX};
+use crate::host_windows::MakeApp;
+use crate::{Error, Host, TEXT_PX};
 
 /// The window an app runs in: title, size and the options a desktop app
 /// usually sets. Sizes are logical pixels.
@@ -28,6 +29,8 @@ pub struct Window {
     max_size: Option<(u32, u32)>,
     resizable: bool,
     centered: bool,
+    position: Option<(i32, i32)>,
+    maximized: bool,
     #[cfg_attr(not(feature = "system-appearance"), allow(dead_code))]
     system_font: bool,
 }
@@ -42,6 +45,8 @@ impl Window {
             max_size: None,
             resizable: true,
             centered: false,
+            position: None,
+            maximized: false,
             system_font: true,
         }
     }
@@ -71,6 +76,22 @@ impl Window {
         self
     }
 
+    /// Open it with its outer top-left corner at `position`, in physical
+    /// desktop pixels (a saved [`WindowGeometry::position`](crate::WindowGeometry::position)).
+    /// Overrides [`centered`](Self::centered). Ignored where apps cannot
+    /// place windows (Wayland).
+    pub fn position(mut self, position: (i32, i32)) -> Self {
+        self.position = Some(position);
+        self.centered = false;
+        self
+    }
+
+    /// Open it maximised.
+    pub fn maximized(mut self, maximized: bool) -> Self {
+        self.maximized = maximized;
+        self
+    }
+
     /// Draw [`run`](Self::run)'s text with the OS's UI font (default `true`,
     /// with the `system-appearance` feature; see [`system_fonts`](crate::system_fonts))
     /// or with the bundled Inter (`false`). [`run_app`](Self::run_app) apps
@@ -89,17 +110,9 @@ impl Window {
         F: FnOnce() -> N + 'static,
         N: IntoNode,
     {
-        #[cfg(feature = "system-appearance")]
-        if self.system_font {
-            return self.run_app(move |renderer| {
-                let mut app = App::with_fonts(root().into_node(), renderer, crate::system_fonts());
-                app.set_font_size(TEXT_PX);
-                app
-            });
-        }
-        self.run_app(move |renderer| {
-            App::new(root().into_node(), renderer).with_font(lipos_fonts::INTER_REGULAR, TEXT_PX)
-        })
+        let host = Host::new();
+        host.opener().open(self, root);
+        host.run()
     }
 
     /// Like [`run`](Self::run), but `make` builds the `App` from the window's
@@ -109,8 +122,32 @@ impl Window {
     where
         F: FnOnce(Box<dyn Renderer>) -> App + 'static,
     {
-        let centered = self.centered;
-        start(self.attributes(), centered, Box::new(make))
+        let host = Host::new();
+        host.opener().open_app(self, make);
+        host.run()
+    }
+
+    /// What [`run`](Self::run) builds its `App` with.
+    pub(crate) fn maker<F, N>(&self, root: F) -> Box<MakeApp>
+    where
+        F: FnOnce() -> N + 'static,
+        N: IntoNode,
+    {
+        #[cfg(feature = "system-appearance")]
+        if self.system_font {
+            return Box::new(move |renderer| {
+                let mut app = App::with_fonts(root().into_node(), renderer, crate::system_fonts());
+                app.set_font_size(TEXT_PX);
+                app
+            });
+        }
+        Box::new(move |renderer| {
+            App::new(root().into_node(), renderer).with_font(lipos_fonts::INTER_REGULAR, TEXT_PX)
+        })
+    }
+
+    pub(crate) fn is_centered(&self) -> bool {
+        self.centered
     }
 
     pub(crate) fn attributes(&self) -> WindowAttributes {
@@ -118,7 +155,11 @@ impl Window {
         let mut a = winit::window::Window::default_attributes()
             .with_title(self.title.clone())
             .with_inner_size(logical(self.size))
-            .with_resizable(self.resizable);
+            .with_resizable(self.resizable)
+            .with_maximized(self.maximized);
+        if let Some((x, y)) = self.position {
+            a = a.with_position(PhysicalPosition::new(x, y));
+        }
         if let Some(min) = self.min_size {
             a = a.with_min_inner_size(logical(min));
         }
@@ -132,7 +173,7 @@ impl Window {
 #[cfg(test)]
 mod tests {
     use super::Window;
-    use winit::dpi::{LogicalSize, Size};
+    use winit::dpi::{LogicalSize, PhysicalPosition, Position, Size};
 
     #[test]
     fn options_become_window_attributes() {
@@ -155,5 +196,22 @@ mod tests {
             Some(Size::Logical(LogicalSize::new(1200.0, 900.0)))
         );
         assert!(!a.resizable);
+        assert!(!a.maximized);
+        assert_eq!(a.position, None);
+    }
+
+    #[test]
+    fn position_and_maximized_become_window_attributes() {
+        let w = Window::new("buttre", (600, 420))
+            .centered(true)
+            .position((-1200, 40))
+            .maximized(true);
+        let a = w.attributes();
+        assert_eq!(
+            a.position,
+            Some(Position::Physical(PhysicalPosition::new(-1200, 40)))
+        );
+        assert!(a.maximized);
+        assert!(!w.is_centered(), "an explicit position wins over centring");
     }
 }

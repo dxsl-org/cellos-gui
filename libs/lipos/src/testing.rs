@@ -24,11 +24,25 @@
 //! Frames are BGRA bytes, row after row; two trees that draw the same pixels
 //! give equal frames, which is how a `.lipos` component is checked against the
 //! Rust it stands for. [`Harness::with_renderer`] runs the same app on another
-//! backend, so its frames can be compared with the CPU's.
+//! backend, so its frames can be compared with the CPU's. With the
+//! `image-decode` feature, [`png`] and [`Harness::frame_png`] turn a frame into
+//! a PNG to look at; [`diff`] says where two frames differ.
 
 extern crate alloc;
+#[cfg(all(feature = "std", feature = "image-decode"))]
+extern crate std;
+
+mod diff;
+#[cfg(feature = "image-decode")]
+mod png;
+#[cfg(test)]
+mod tests;
+
 use alloc::{boxed::Box, rc::Rc, vec::Vec};
 use core::cell::RefCell;
+pub use diff::diff;
+#[cfg(feature = "image-decode")]
+pub use png::png;
 
 use crate::app_runner::App;
 use crate::canvas::Canvas;
@@ -45,6 +59,8 @@ use crate::target::BufferTarget;
 pub struct Harness {
     app: App,
     frames: Frames,
+    /// Physical size of the surface, pixels.
+    size: (u32, u32),
 }
 
 /// Where a harness reads its frames from.
@@ -97,10 +113,17 @@ impl Harness {
     }
 
     fn start(root: impl IntoNode, renderer: Box<dyn Renderer>, scale: f32, frames: Frames) -> Self {
+        let size = renderer.size();
         let mut app = App::new(root, renderer);
         app.set_scale(scale);
         app.tick(&[]);
-        Self { app, frames }
+        Self { app, frames, size }
+    }
+
+    /// The surface's physical size in pixels: the width and height of every
+    /// frame.
+    pub fn size(&self) -> (u32, u32) {
+        self.size
     }
 
     fn pixels(&self) -> Vec<u8> {
@@ -135,6 +158,44 @@ impl Harness {
             Event::MousePress { pos, button },
             Event::MouseRelease { pos, button },
         ]);
+    }
+
+    /// Two left clicks at (`x`, `y`) in consecutive ticks, close enough in time
+    /// and place for the app to report a double click.
+    pub fn double_click(&mut self, x: f32, y: f32) {
+        self.click(x, y);
+        self.click(x, y);
+    }
+
+    /// A left-button drag from `from` to `to`: a press, `steps` moves along
+    /// the line (at least one, ending on `to`), then a release, one tick each.
+    pub fn drag(&mut self, from: (f32, f32), to: (f32, f32), steps: u32) {
+        let button = MouseButton::Left;
+        let at = |t: f32| Point::new(from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t);
+        self.send(&[Event::MousePress {
+            pos: at(0.0),
+            button,
+        }]);
+        let steps = steps.max(1);
+        for i in 1..=steps {
+            self.send(&[Event::MouseMove {
+                pos: at(i as f32 / steps as f32),
+            }]);
+        }
+        self.send(&[Event::MouseRelease {
+            pos: at(1.0),
+            button,
+        }]);
+    }
+
+    /// A wheel scroll at (`x`, `y`) by `dx`, `dy` lines (positive `dy`
+    /// scrolls up, as [`Event::Scroll`]).
+    pub fn scroll(&mut self, x: f32, y: f32, dx: f32, dy: f32) {
+        self.send(&[Event::Scroll {
+            pos: Point::new(x, y),
+            delta_x: dx,
+            delta_y: dy,
+        }]);
     }
 
     /// The pointer moves to (`x`, `y`) with no button held (hover).
@@ -197,6 +258,24 @@ impl Harness {
     /// focus, themes).
     pub fn app(&mut self) -> &mut App {
         &mut self.app
+    }
+
+    /// Runs one tick, like [`frame`](Self::frame), and returns the frame as a
+    /// PNG file's bytes.
+    #[cfg(feature = "image-decode")]
+    pub fn frame_png(&mut self) -> Vec<u8> {
+        let (width, height) = self.size;
+        png(&self.frame(), width, height)
+    }
+
+    /// Writes [`frame_png`](Self::frame_png) to `path`.
+    ///
+    /// # Errors
+    ///
+    /// When the file cannot be written.
+    #[cfg(all(feature = "std", feature = "image-decode"))]
+    pub fn save_png(&mut self, path: impl AsRef<std::path::Path>) -> std::io::Result<()> {
+        std::fs::write(path, self.frame_png())
     }
 }
 

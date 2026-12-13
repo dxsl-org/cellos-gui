@@ -1,166 +1,141 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Markdown → blocks, ported from the v1 `MarkdownView` parser.
+//! Markdown (CommonMark + GitHub extensions) → a tree of [`Block`]s.
 //!
-//! Markdown is untrusted when an app renders a document: both passes are a
-//! single forward scan (linear in the input), never recurse, and cap the list
-//! indent, so nesting depth or line length cannot blow up time or memory.
+//! # Supported syntax
+//! Blocks: paragraphs (continuation and lazy lines), ATX and setext headings,
+//! block quotes, bullet and ordered lists (nesting, continuation, tight or
+//! loose), task items `- [ ]`/`- [x]`, fenced (```` ``` ````, `~~~`) and
+//! indented code, tables with alignment, thematic breaks, HTML blocks (kept as
+//! text). Inlines: emphasis and strong emphasis by the CommonMark delimiter
+//! rules (flanking, the rule of three, `openers_bottom`), `~strike~` and
+//! `~~strike~~`, code spans, inline links and images, `<scheme:…>` and
+//! `<email>` autolinks, bare `www.`/`http(s)://` links, hard breaks,
+//! backslash escapes, numeric and common named entities.
+//!
+//! Not supported: link reference definitions and reference links (they would
+//! let later text change earlier blocks, which [`IncrementalDoc`] relies on
+//! not happening), footnotes, inline HTML as markup (it stays text), and the
+//! less common named entities. Unlike CommonMark, a code block left open (no
+//! closing fence) and an HTML block drop their trailing blank lines, so a
+//! block's source range always reproduces it.
+//!
+//! # Untrusted input
+//! Markdown from an LLM or a remote peer is untrusted. Parsing is a single
+//! pass over the lines plus a linear inline pass per leaf: containers nest at
+//! most [`MAX_NESTING`] deep (deeper markers stay text), a table has at most
+//! [`MAX_TABLE_COLUMNS`] columns (a wider one stays a paragraph), and link
+//! destinations nest parentheses at most 32 deep. Link and image URLs are
+//! reported as written, `javascript:` included: the app decides what to open
+//! or fetch.
 
 extern crate alloc;
-use alloc::string::{String, ToString};
-use alloc::vec::Vec;
+use alloc::{string::String, vec::Vec};
+use core::ops::Range;
 
 use crate::widgets::text::TextSpan;
 
-/// Deepest list indent kept; deeper items render at this level.
-pub const MAX_LIST_INDENT: u8 = 16;
+mod block;
+mod build;
+mod emphasis;
+mod html;
+mod incremental;
+mod inline;
+mod line;
+mod link;
+mod starts;
+mod table;
+mod tree;
 
-/// One parsed block.
+pub use incremental::IncrementalDoc;
+pub(crate) use inline::parse_inlines;
+
+/// Deepest nesting of block quotes, lists and list items.
+pub const MAX_NESTING: usize = 32;
+
+/// Most columns a table may have.
+pub const MAX_TABLE_COLUMNS: usize = 64;
+
+/// A block and the source bytes it was parsed from.
+///
+/// `source` runs from the start of the block's first line (after the markers
+/// of the blocks containing it) to the end of its last line, line ending and
+/// trailing blank lines excluded. Slicing a top-level block's range out of
+/// the document and parsing it alone gives the same block.
 #[derive(Clone, Debug, PartialEq)]
-pub enum MarkdownBlock {
+pub struct Block {
+    /// What the block is.
+    pub kind: BlockKind,
+    /// Byte range in the parsed source.
+    pub source: Range<usize>,
+    /// Nested blocks: the items of a list, the blocks of an item or a quote.
+    pub children: Vec<Block>,
+}
+
+/// The kind of a [`Block`], with its leaf content.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub enum BlockKind {
+    /// Inline text; soft line breaks are spaces, hard breaks `\n`.
+    Paragraph(Vec<TextSpan>),
+    /// A heading of level 1–6.
     Heading {
+        /// 1 to 6.
         level: u8,
+        /// The heading's text.
+        spans: Vec<TextSpan>,
+    },
+    /// A list; its children are [`BlockKind::Item`]s.
+    List {
+        /// Numbered (`1.`, `1)`) rather than bulleted.
+        ordered: bool,
+        /// Number of the first item (0 for bullets).
+        start: u32,
+        /// No blank line between items or their blocks: render items
+        /// without paragraph spacing.
+        tight: bool,
+    },
+    /// A list item; its children are its blocks.
+    Item {
+        /// `Some(checked)` for a task item (`- [ ]`, `- [x]`).
+        task: Option<bool>,
+    },
+    /// A block quote; its children are its blocks.
+    Quote,
+    /// Fenced or indented code.
+    Code {
+        /// First word of the fence's info string; empty if none.
+        lang: String,
+        /// The code, each line ending in `\n`.
         text: String,
     },
-    Paragraph {
-        spans: Vec<TextSpan>,
+    /// A table.
+    Table {
+        /// Alignment of each column.
+        align: Vec<ColumnAlign>,
+        /// The header row, then the body rows; every row has one cell per
+        /// column.
+        rows: Vec<Vec<Vec<TextSpan>>>,
     },
-    CodeBlock {
-        lang: String,
-        lines: Vec<String>,
-    },
-    ListItem {
-        indent: u8,
-        bullet: char,
-        spans: Vec<TextSpan>,
-    },
-    Blockquote {
-        spans: Vec<TextSpan>,
-    },
+    /// A thematic break.
     Rule,
+    /// An HTML block, as written (each line ending in `\n`).
+    Html(String),
 }
 
-/// Inline formatting: `code`, **bold**, *italic*, [link](url). An unclosed
-/// marker runs to the end of the text.
-pub fn parse_inlines(text: &str) -> Vec<TextSpan> {
-    let mut spans = Vec::new();
-    let mut chars = text.chars().peekable();
-    let mut buf = String::new();
-    let flush = |buf: &mut String, spans: &mut Vec<TextSpan>| {
-        if !buf.is_empty() {
-            spans.push(TextSpan::plain(core::mem::take(buf)));
-        }
-    };
-    while let Some(c) = chars.next() {
-        match c {
-            '`' => {
-                flush(&mut buf, &mut spans);
-                let code: String = chars.by_ref().take_while(|&c| c != '`').collect();
-                push_styled(&mut spans, TextSpan::code(code));
-            }
-            '*' if chars.peek() == Some(&'*') => {
-                chars.next();
-                flush(&mut buf, &mut spans);
-                let mut bold = String::new();
-                while let Some(inner) = chars.next() {
-                    if inner == '*' && chars.peek() == Some(&'*') {
-                        chars.next();
-                        break;
-                    }
-                    bold.push(inner);
-                }
-                push_styled(&mut spans, TextSpan::bold(bold));
-            }
-            '*' => {
-                flush(&mut buf, &mut spans);
-                let italic: String = chars.by_ref().take_while(|&c| c != '*').collect();
-                push_styled(&mut spans, TextSpan::italic(italic));
-            }
-            '[' => {
-                flush(&mut buf, &mut spans);
-                let label: String = chars.by_ref().take_while(|&c| c != ']').collect();
-                let mut url = String::new();
-                if chars.peek() == Some(&'(') {
-                    chars.next();
-                    url = chars.by_ref().take_while(|&c| c != ')').collect();
-                }
-                push_styled(&mut spans, TextSpan::link(label, url));
-            }
-            _ => buf.push(c),
-        }
-    }
-    flush(&mut buf, &mut spans);
-    spans
+/// How a table column aligns its cells.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ColumnAlign {
+    /// No alignment given (`---`).
+    None,
+    /// `:--`
+    Left,
+    /// `:-:`
+    Center,
+    /// `--:`
+    Right,
 }
 
-/// Keep a marked-up span only if it has text: empty markers (`` `` ``, `[]`)
-/// would otherwise cost a span each.
-fn push_styled(spans: &mut Vec<TextSpan>, span: TextSpan) {
-    if !span.text.is_empty() {
-        spans.push(span);
-    }
-}
-
-/// Split a document into blocks, line by line.
-pub fn parse(input: &str) -> Vec<MarkdownBlock> {
-    let mut blocks = Vec::new();
-    let mut code: Option<(String, Vec<String>)> = None;
-    for line in input.lines() {
-        let trimmed = line.trim();
-        if let Some(lang) = trimmed.strip_prefix("```") {
-            match code.take() {
-                Some((lang, lines)) => blocks.push(MarkdownBlock::CodeBlock { lang, lines }),
-                None => code = Some((lang.trim().to_string(), Vec::new())),
-            }
-            continue;
-        }
-        if let Some((_, lines)) = code.as_mut() {
-            lines.push(String::from(line));
-            continue;
-        }
-        if let Some(block) = parse_line(line, trimmed) {
-            blocks.push(block);
-        }
-    }
-    if let Some((lang, lines)) = code.filter(|(_, lines)| !lines.is_empty()) {
-        blocks.push(MarkdownBlock::CodeBlock { lang, lines });
-    }
-    blocks
-}
-
-/// One line outside a code fence; `None` for a blank line.
-fn parse_line(line: &str, trimmed: &str) -> Option<MarkdownBlock> {
-    if trimmed.is_empty() {
-        return None;
-    }
-    if matches!(trimmed, "---" | "***" | "___") {
-        return Some(MarkdownBlock::Rule);
-    }
-    for (level, prefix) in [(1u8, "# "), (2, "## "), (3, "### "), (4, "#### ")] {
-        if let Some(rest) = trimmed.strip_prefix(prefix) {
-            return Some(MarkdownBlock::Heading {
-                level,
-                text: rest.trim().to_string(),
-            });
-        }
-    }
-    if let Some(rest) = trimmed.strip_prefix("> ") {
-        return Some(MarkdownBlock::Blockquote {
-            spans: parse_inlines(rest),
-        });
-    }
-    if let Some(rest) = trimmed
-        .strip_prefix("- ")
-        .or_else(|| trimmed.strip_prefix("* "))
-    {
-        let leading = line.len() - line.trim_start().len();
-        let indent = (leading / 2).min(MAX_LIST_INDENT as usize) as u8;
-        return Some(MarkdownBlock::ListItem {
-            indent,
-            bullet: '*',
-            spans: parse_inlines(rest),
-        });
-    }
-    Some(MarkdownBlock::Paragraph {
-        spans: parse_inlines(trimmed),
-    })
+/// Parse a whole document.
+pub fn parse(source: &str) -> Vec<Block> {
+    block::Parser::run(source, 0, &[]).into_blocks()
 }

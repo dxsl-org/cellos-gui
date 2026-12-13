@@ -1,130 +1,96 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Two windows on one event loop the host owns, each with its own Lipos app
-//! through `Embedded`: `cargo run --example two_windows`. Closing a window
-//! drops its app; closing the last one ends the loop.
-
-use std::collections::HashMap;
-use std::rc::Rc;
-use std::time::Instant;
+//! Windows opened at runtime on one `Host`: `cargo run --example two_windows`.
+//! The first window's button opens another window, each with its own app;
+//! each closes on its own, and closing the last one ends the program.
+//!
+//! With `--smoke` it runs unattended and exits 0: the first window opens a
+//! second one, which closes itself, then the first closes.
 
 use lipos::prelude::*;
-use lipos::Node;
-use lipos_winit::Embedded;
-use winit::application::ApplicationHandler;
-use winit::dpi::LogicalSize;
-use winit::event::WindowEvent;
-use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
-use winit::window::WindowId;
+use lipos_winit::{Host, Window, WindowHandle, WindowOpener};
 
-/// The host's user event: an app got a value from another thread.
-#[derive(Debug)]
-struct Wake(WindowId);
-
-struct Host {
-    proxy: EventLoopProxy<Wake>,
-    windows: HashMap<WindowId, Embedded>,
-    started: bool,
+fn main() -> Result<(), lipos_winit::Error> {
+    let smoke = std::env::args().any(|a| a == "--smoke");
+    let host = Host::new();
+    let opener = host.opener();
+    host.opener()
+        .open_app(Window::new("Main", (360, 240)), move |renderer| {
+            closable(renderer, move |close| main_ui(opener, smoke, close))
+        });
+    host.run()
 }
 
-impl Host {
-    fn open(
-        &mut self,
-        event_loop: &ActiveEventLoop,
-        title: &str,
-        root: impl FnOnce() -> Box<dyn Node>,
-    ) -> Result<(), lipos_winit::Error> {
-        let attributes = winit::window::Window::default_attributes()
-            .with_title(title)
-            .with_inner_size(LogicalSize::new(360, 240));
-        let window = event_loop
-            .create_window(attributes)
-            .map_err(|e| lipos_winit::Error::Window(e.to_string()))?;
-        let (id, proxy) = (window.id(), self.proxy.clone());
-        let ui = Embedded::new(
-            Rc::new(window),
-            |renderer| App::new(root(), renderer).with_font(lipos_fonts::INTER_REGULAR, 16.0),
-            move || {
-                let _ = proxy.send_event(Wake(id));
-            },
-        )?;
-        self.windows.insert(id, ui);
-        Ok(())
-    }
+/// An `App` whose tree gets the `Callback` that closes its window.
+fn closable<N: IntoNode>(
+    renderer: Box<dyn lipos::render::Renderer>,
+    ui: impl FnOnce(Callback<()>) -> N,
+) -> App {
+    let close: Callback<()> = Callback::new();
+    let app = App::new(ui(close.clone()), renderer).with_font(lipos_fonts::INTER_REGULAR, 16.0);
+    let handle = app.close_handle();
+    close.set(move |()| handle.close());
+    app
 }
 
-impl ApplicationHandler<Wake> for Host {
-    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        if std::mem::replace(&mut self.started, true) {
-            return;
+fn main_ui(opener: WindowOpener, smoke: bool, close: Callback<()>) -> impl IntoNode {
+    let opened = Signal::new(0u32);
+    let last: Signal<Option<WindowHandle>> = Signal::new(None);
+    let open = {
+        let (opened, last) = (opened.clone(), last.clone());
+        move || {
+            opened.update(|n| *n += 1);
+            let n = opened.value();
+            let window = Window::new(format!("Window {n}"), (320, 160));
+            let handle = opener.open_app(window, move |renderer| {
+                closable(renderer, move |close| second_ui(n, smoke, close))
+            });
+            println!("two_windows: opening window {n}");
+            last.set(Some(handle));
         }
-        let counter = || {
-            let count = Signal::new(0);
-            let inc = count.clone();
-            lipos::column![
-                Text::new(count.map(|n| format!("Count: {n}"))),
-                Button::new("Increment").on_clicked(move || inc.update(|n| *n += 1)),
-            ]
-            .gap(8.0)
-            .into_node()
-        };
-        let text = || Text::new("A second window, a second app.").into_node();
-        for (title, root) in [
-            ("Counter", &counter as &dyn Fn() -> Box<dyn Node>),
-            ("Text", &text),
-        ] {
-            if let Err(error) = self.open(event_loop, title, root) {
-                eprintln!("two_windows: {error}");
-                event_loop.exit();
-            }
-        }
-    }
-
-    fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
-        let Some(ui) = self.windows.get_mut(&id) else {
-            return;
-        };
-        let close = match event {
-            WindowEvent::CloseRequested => true,
-            _ => match ui.handle_event(&event) {
-                Ok(()) => ui.take_close_request(),
-                Err(error) => {
-                    eprintln!("two_windows: {error}");
-                    true
-                }
-            },
-        };
-        if close {
-            // Dropping the `Embedded` drops its window.
-            self.windows.remove(&id);
-            if self.windows.is_empty() {
-                event_loop.exit();
-            }
-        }
-    }
-
-    fn user_event(&mut self, _: &ActiveEventLoop, Wake(id): Wake) {
-        if let Some(ui) = self.windows.get_mut(&id) {
-            ui.wake();
-        }
-    }
-
-    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
-        let next: Option<Instant> = self
-            .windows
-            .values_mut()
-            .filter_map(Embedded::about_to_wait)
-            .min();
-        event_loop.set_control_flow(next.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
-    }
-}
-
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let event_loop = EventLoop::<Wake>::with_user_event().build()?;
-    let mut host = Host {
-        proxy: event_loop.create_proxy(),
-        windows: HashMap::new(),
-        started: false,
     };
-    event_loop.run_app(&mut host)?;
-    Ok(())
+    let on_click = open.clone();
+    let report = move || {
+        let id = last.get().as_ref().and_then(WindowHandle::id);
+        println!("two_windows: window created: {}", id.is_some());
+    };
+    let on_close = close.clone();
+    lipos::column![
+        Text::new(opened.map(|n| format!("Windows opened: {n}"))),
+        Button::new("Open a window").on_clicked(on_click),
+        Button::new("Close").on_clicked(move || on_close.call(())),
+        Timer::new(300)
+            .repeat(false)
+            .running(smoke)
+            .on_triggered(open),
+        Timer::new(600)
+            .repeat(false)
+            .running(smoke)
+            .on_triggered(report),
+        Timer::new(1500)
+            .repeat(false)
+            .running(smoke)
+            .on_triggered(move || {
+                println!("two_windows: closing main");
+                close.call(());
+            }),
+    ]
+    .padding(12.0)
+    .gap(8.0)
+}
+
+fn second_ui(n: u32, smoke: bool, close: Callback<()>) -> impl IntoNode {
+    let on_close = close.clone();
+    lipos::column![
+        Text::new(format!("Window {n}: its own app.")),
+        Button::new("Close").on_clicked(move || on_close.call(())),
+        Timer::new(400)
+            .repeat(false)
+            .running(smoke)
+            .on_triggered(move || {
+                println!("two_windows: closing window {n}");
+                close.call(());
+            }),
+    ]
+    .padding(12.0)
+    .gap(8.0)
 }

@@ -56,9 +56,37 @@ gives the same `Fonts` to apps built with `run_app` or `Embedded`.
 Turn both off with `default-features = false` (drops zbus, fontdb and the
 platform crates).
 
+## Several windows
+
+`Host` runs any number of windows on one loop; its `WindowOpener` opens more
+at runtime (from a button, say) and the loop ends when the last one closes or
+on `WindowOpener::exit`. `lipos_winit::opener(cx.platform())` finds the opener
+from inside a widget.
+
+```rust,no_run
+use lipos::prelude::*;
+use lipos_winit::{Host, Window};
+
+let host = Host::new();
+let opener = host.opener();
+host.opener().open(Window::new("Main", (480, 320)), move || {
+    Button::new("New window").on_clicked(move || {
+        opener.open(Window::new("Another", (320, 200)), || Text::new("Hi"));
+    })
+});
+host.run().unwrap();
+```
+
+UI code moves, resizes, minimises and maximises its window through
+`Platform::{begin_window_drag, begin_window_resize, set_window_state}` and
+follows `App::window_state()`. `Window::position` and `Window::maximized`
+restore what `Embedded::geometry` / `Embedded::on_geometry` saved (positions
+are ignored on Wayland). `cargo run --example two_windows` opens windows from
+a button (`-- --smoke` runs unattended).
+
 ## Embedding in your own event loop
 
-A host that owns its winit loop (several windows, custom user events, a
+A host that owns its winit loop (custom user events, a
 window drawn by other means) attaches an app to each of its windows with
 `Embedded`, forwards that window's events and combines the deadlines:
 
@@ -78,7 +106,5 @@ fn attach(window: winit::window::Window) -> Result<lipos_winit::Embedded, lipos_
 // about_to_wait:              ui.about_to_wait() -> earliest deadline of all windows
 // user event:                 ui.wake()
 ```
-
-`cargo run --example two_windows` runs two apps on one loop.
 
 License: MIT OR Apache-2.0.

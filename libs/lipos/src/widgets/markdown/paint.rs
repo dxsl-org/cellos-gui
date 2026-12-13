@@ -2,7 +2,7 @@
 //! Painting of a laid-out Markdown document.
 
 use super::block_layout::{Body, LaidBlock, CODE_PAD};
-use super::parse::MarkdownBlock;
+use super::flatten::Piece;
 use crate::canvas::Paint;
 use crate::layout::{Point, Rect};
 use crate::render_ctx::RenderCtx;
@@ -11,7 +11,7 @@ use crate::widgets::text::wrap::paint_words;
 /// Paint `blocks` laid out as `laid` inside `b`; blocks outside the clip are
 /// skipped. `px` is the body text size (list bullets).
 pub(super) fn paint_blocks(
-    blocks: &[MarkdownBlock],
+    blocks: &[Piece],
     laid: &[LaidBlock],
     b: Rect,
     px: f32,
@@ -30,22 +30,24 @@ pub(super) fn paint_blocks(
             continue;
         }
         match (&laid.body, block) {
-            (Body::Heading { size_px }, MarkdownBlock::Heading { text, .. }) => {
+            (Body::Heading { size_px }, Piece::Heading { text, .. }) => {
                 cx.draw_text_at_size(rect.origin(), text, theme.text_primary(), *size_px);
             }
             (Body::Words { x, wrapped }, block) => {
                 let (spans, color) = match block {
-                    MarkdownBlock::Paragraph { spans } => (spans, theme.text_primary()),
-                    MarkdownBlock::Blockquote { spans } => {
+                    Piece::Paragraph { spans } => (spans, theme.text_primary()),
+                    Piece::Quote { spans } => {
                         let bar = Rect::new(rect.x, rect.y, 3.0, rect.h);
                         cx.canvas.fill_rect(bar, theme.accent());
                         (spans, theme.text_secondary())
                     }
-                    MarkdownBlock::ListItem { spans, bullet, .. } => {
-                        let mut mark = [0u8; 4];
-                        let pos = Point::new(rect.x + x - 10.0, rect.y + 2.0);
-                        let mark = bullet.encode_utf8(&mut mark);
-                        cx.draw_text_at_size(pos, mark, theme.text_secondary(), px);
+                    Piece::ListItem { spans, bullet, .. } => {
+                        if let Some(bullet) = bullet {
+                            let mut mark = [0u8; 4];
+                            let pos = Point::new(rect.x + x - 10.0, rect.y + 2.0);
+                            let mark = bullet.encode_utf8(&mut mark);
+                            cx.draw_text_at_size(pos, mark, theme.text_secondary(), px);
+                        }
                         (spans, theme.text_primary())
                     }
                     _ => continue,
@@ -53,7 +55,7 @@ pub(super) fn paint_blocks(
                 let origin = Point::new(rect.x + x, rect.y);
                 paint_words(&wrapped.words, spans, origin, color, cx);
             }
-            (Body::Code { size_px, line_h }, MarkdownBlock::CodeBlock { lines, .. }) => {
+            (Body::Code { size_px, line_h }, Piece::Code { lines }) => {
                 let shape = theme.shape();
                 cx.canvas
                     .fill_round_rect(rect, shape.panel(), &Paint::from(theme.surface()));

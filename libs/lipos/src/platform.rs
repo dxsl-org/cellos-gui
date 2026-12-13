@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! What an app asks of the system it runs on: the clipboard, the input
-//! method's window and the mouse cursor's shape. An adapter (`lipos-winit`)
+//! method's window, the mouse cursor's shape and its window (moving,
+//! resizing, minimising, maximising). An adapter (`lipos-winit`)
 //! installs its own with [`App::set_platform`](crate::App::set_platform);
 //! without one an app keeps an in-app clipboard ([`LocalPlatform`]).
 
 extern crate alloc;
 use alloc::string::String;
+use core::any::Any;
 use core::cell::RefCell;
 
 use crate::layout::Rect;
@@ -27,6 +29,66 @@ pub trait Platform {
     /// Show `cursor` as the mouse cursor. The default does nothing: a system
     /// without a mouse cursor ignores it.
     fn set_cursor(&self, _cursor: CursorIcon) {}
+
+    /// Start moving the window with the mouse, from a press on a custom title
+    /// bar (call it from the left-button press). The default does nothing:
+    /// a system without movable windows ignores it.
+    fn begin_window_drag(&self) {}
+
+    /// Start resizing the window from `edge` with the mouse, from a press on
+    /// a custom border. The default does nothing.
+    fn begin_window_resize(&self, _edge: ResizeEdge) {}
+
+    /// Minimise, maximise or restore the window. The default does nothing.
+    fn set_window_state(&self, _state: WindowState) {}
+
+    /// The window's state now. The default: `Restored`.
+    fn window_state(&self) -> WindowState {
+        WindowState::Restored
+    }
+
+    /// The adapter's own platform, for adapter-specific services
+    /// (`lipos_winit::opener`). The default: `None`.
+    fn as_any(&self) -> Option<&dyn Any> {
+        None
+    }
+}
+
+/// The edge or corner of a window a resize starts from
+/// ([`Platform::begin_window_resize`]).
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ResizeEdge {
+    /// The top edge.
+    North,
+    /// The bottom edge.
+    South,
+    /// The right edge.
+    East,
+    /// The left edge.
+    West,
+    /// The top-right corner.
+    NorthEast,
+    /// The top-left corner.
+    NorthWest,
+    /// The bottom-right corner.
+    SouthEast,
+    /// The bottom-left corner.
+    SouthWest,
+}
+
+/// Whether a window is minimised, maximised or neither
+/// ([`Platform::set_window_state`], `App::window_state`).
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum WindowState {
+    /// Neither minimised nor maximised.
+    #[default]
+    Restored,
+    /// Hidden to the taskbar or dock.
+    Minimized,
+    /// Filling the screen's work area.
+    Maximized,
 }
 
 /// The shape of the mouse cursor over a widget
@@ -49,6 +111,10 @@ pub enum CursorIcon {
     Move,
     /// A barred circle: an action that is not allowed here.
     NotAllowed,
+    /// Diagonal arrows, top-left to bottom-right: a corner that resizes.
+    ResizeNwse,
+    /// Diagonal arrows, top-right to bottom-left: a corner that resizes.
+    ResizeNesw,
 }
 
 /// A clipboard inside the app and no input method: the default.
@@ -83,3 +149,18 @@ impl Platform for NoPlatform {
 }
 
 pub(crate) static NO_PLATFORM: NoPlatform = NoPlatform;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn platform_defaults_are_noop() {
+        let p = LocalPlatform::default();
+        p.begin_window_drag();
+        p.begin_window_resize(ResizeEdge::SouthEast);
+        p.set_window_state(WindowState::Maximized);
+        assert_eq!(p.window_state(), WindowState::Restored);
+        assert!(p.as_any().is_none());
+    }
+}

@@ -31,6 +31,11 @@ pub struct TextSpan {
     pub size_px: Option<f32>,
     /// Reported to `on_link` when pressed; the widget never opens it.
     pub link: Option<String>,
+    /// Struck through.
+    pub strike: bool,
+    /// An inline image: its source as written (the widget never fetches
+    /// it); `text` is the alt text, drawn in its place.
+    pub image: Option<String>,
 }
 
 impl TextSpan {
@@ -45,6 +50,24 @@ impl TextSpan {
             code: false,
             size_px: None,
             link: None,
+            strike: false,
+            image: None,
+        }
+    }
+
+    /// Struck-through text.
+    pub fn strike(text: impl Into<String>) -> Self {
+        Self {
+            strike: true,
+            ..Self::plain(text)
+        }
+    }
+
+    /// An inline image `src` with alt text `alt`.
+    pub fn image(alt: impl Into<String>, src: impl Into<String>) -> Self {
+        Self {
+            image: Some(src.into()),
+            ..Self::plain(alt)
         }
     }
 

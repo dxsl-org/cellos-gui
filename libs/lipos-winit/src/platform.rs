@@ -1,31 +1,42 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The system clipboard, input method and mouse cursor for a Lipos app in a
-//! winit window.
+//! The system clipboard, input method, mouse cursor and window control for a
+//! Lipos app in a winit window.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use std::any::Any;
+
 use lipos::layout::Rect;
 use lipos::platform::CursorIcon;
-use lipos::Platform;
+use lipos::{Platform, ResizeEdge, WindowState};
 use winit::dpi::{PhysicalPosition, PhysicalSize};
-use winit::window::{CursorIcon as Shape, Window};
+use winit::window::{CursorIcon as Shape, ResizeDirection, Window};
+
+use crate::WindowOpener;
 
 /// Clipboard through `arboard` (an in-app one when the system has none),
-/// the input method through the window.
+/// the input method and window control through the window.
 pub(crate) struct WinitPlatform {
     window: Rc<Window>,
+    /// The host's opener, for windows a [`Host`](crate::Host) runs.
+    opener: Option<WindowOpener>,
     system: RefCell<Option<arboard::Clipboard>>,
     local: RefCell<Option<String>>,
 }
 
 impl WinitPlatform {
-    pub(crate) fn new(window: Rc<Window>) -> Self {
+    pub(crate) fn new(window: Rc<Window>, opener: Option<WindowOpener>) -> Self {
         Self {
             window,
+            opener,
             system: RefCell::new(arboard::Clipboard::new().ok()),
             local: RefCell::new(None),
         }
+    }
+
+    pub(crate) fn opener(&self) -> Option<&WindowOpener> {
+        self.opener.as_ref()
     }
 }
 
@@ -64,6 +75,51 @@ impl Platform for WinitPlatform {
     fn set_cursor(&self, cursor: CursorIcon) {
         self.window.set_cursor(shape(cursor));
     }
+
+    // Window control is best effort: a system that refuses it (Wayland
+    // without the protocol, a tiling manager) leaves the window as it is.
+    fn begin_window_drag(&self) {
+        let _ = self.window.drag_window();
+    }
+
+    fn begin_window_resize(&self, edge: ResizeEdge) {
+        if let Some(direction) = direction(edge) {
+            let _ = self.window.drag_resize_window(direction);
+        }
+    }
+
+    fn set_window_state(&self, state: WindowState) {
+        match state {
+            WindowState::Minimized => self.window.set_minimized(true),
+            WindowState::Maximized => self.window.set_maximized(true),
+            _ => {
+                self.window.set_minimized(false);
+                self.window.set_maximized(false);
+            }
+        }
+    }
+
+    fn window_state(&self) -> WindowState {
+        crate::geometry::state(&self.window)
+    }
+
+    fn as_any(&self) -> Option<&dyn Any> {
+        Some(self)
+    }
+}
+
+fn direction(edge: ResizeEdge) -> Option<ResizeDirection> {
+    Some(match edge {
+        ResizeEdge::North => ResizeDirection::North,
+        ResizeEdge::South => ResizeDirection::South,
+        ResizeEdge::East => ResizeDirection::East,
+        ResizeEdge::West => ResizeDirection::West,
+        ResizeEdge::NorthEast => ResizeDirection::NorthEast,
+        ResizeEdge::NorthWest => ResizeDirection::NorthWest,
+        ResizeEdge::SouthEast => ResizeDirection::SouthEast,
+        ResizeEdge::SouthWest => ResizeDirection::SouthWest,
+        _ => return None,
+    })
 }
 
 fn shape(cursor: CursorIcon) -> Shape {
@@ -74,6 +130,8 @@ fn shape(cursor: CursorIcon) -> Shape {
         CursorIcon::ResizeVertical => Shape::NsResize,
         CursorIcon::Move => Shape::Move,
         CursorIcon::NotAllowed => Shape::NotAllowed,
+        CursorIcon::ResizeNwse => Shape::NwseResize,
+        CursorIcon::ResizeNesw => Shape::NeswResize,
         _ => Shape::Default,
     }
 }

@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Markdown: a bounded parser and the `Markdown` widget.
+//! Markdown: a bounded GFM parser and the `Markdown` widget.
 
 mod block_layout;
+mod flatten;
 mod paint;
-mod parse;
+pub(crate) mod parse;
+mod source;
 mod view;
 
+pub use source::MarkdownSource;
 pub use view::Markdown;
 
 #[cfg(test)]
 mod markdown_tests;
+#[cfg(test)]
+mod parse_tests;

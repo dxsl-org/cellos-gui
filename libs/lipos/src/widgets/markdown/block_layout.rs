@@ -9,7 +9,7 @@
 extern crate alloc;
 use alloc::vec::Vec;
 
-use super::parse::MarkdownBlock;
+use super::flatten::Piece;
 use crate::font_context::FontContext;
 use crate::layout::{Point, Size};
 use crate::widgets::text::link_at;
@@ -49,13 +49,13 @@ pub(crate) struct LaidBlock {
 }
 
 /// Space (above, below) a block, as in the v1 renderer.
-fn margins(block: &MarkdownBlock) -> (f32, f32) {
-    match block {
-        MarkdownBlock::Heading { .. } => (6.0, 4.0),
-        MarkdownBlock::Paragraph { .. } | MarkdownBlock::Blockquote { .. } => (0.0, 8.0),
-        MarkdownBlock::CodeBlock { .. } => (0.0, 10.0),
-        MarkdownBlock::ListItem { .. } => (0.0, 4.0),
-        MarkdownBlock::Rule => (0.0, 0.0),
+fn margins(piece: &Piece) -> (f32, f32) {
+    match piece {
+        Piece::Heading { .. } => (6.0, 4.0),
+        Piece::Paragraph { .. } | Piece::Quote { .. } => (0.0, 8.0),
+        Piece::Code { .. } => (0.0, 10.0),
+        Piece::ListItem { .. } => (0.0, 4.0),
+        Piece::Rule => (0.0, 0.0),
     }
 }
 
@@ -64,14 +64,14 @@ pub(crate) fn list_x(indent: u8) -> f32 {
     indent as f32 * LIST_STEP + LIST_STEP
 }
 
-fn lay_block(block: &MarkdownBlock, max_w: f32, base_px: f32, font: &mut FontContext) -> LaidBlock {
+fn lay_block(block: &Piece, max_w: f32, base_px: f32, font: &mut FontContext) -> LaidBlock {
     let words = |x: f32, spans: &[TextSpan], font: &mut FontContext| {
         let wrapped = wrap(spans, max_w - x, LINE_SPACING, base_px, font);
         let size = Size::new(wrapped.size.w + x, wrapped.size.h);
         (size, Body::Words { x, wrapped })
     };
     let (size, body) = match block {
-        MarkdownBlock::Heading { level, text } => {
+        Piece::Heading { level, text } => {
             let scale = [1.5, 1.3, 1.15, 1.05][(*level).clamp(1, 4) as usize - 1];
             let size_px = font_px(base_px * scale, base_px);
             let w = font.measure_at(text, size_px);
@@ -80,10 +80,10 @@ fn lay_block(block: &MarkdownBlock, max_w: f32, base_px: f32, font: &mut FontCon
                 Body::Heading { size_px },
             )
         }
-        MarkdownBlock::Paragraph { spans } => words(0.0, spans, font),
-        MarkdownBlock::Blockquote { spans } => words(QUOTE_INDENT, spans, font),
-        MarkdownBlock::ListItem { indent, spans, .. } => words(list_x(*indent), spans, font),
-        MarkdownBlock::CodeBlock { lines, .. } => {
+        Piece::Paragraph { spans } => words(0.0, spans, font),
+        Piece::Quote { spans } => words(QUOTE_INDENT, spans, font),
+        Piece::ListItem { indent, spans, .. } => words(list_x(*indent), spans, font),
+        Piece::Code { lines } => {
             let size_px = font_px((base_px * 0.9).max(11.0), base_px);
             let line_h = font.line_height_at(size_px);
             let w = if max_w.is_finite() {
@@ -95,44 +95,50 @@ fn lay_block(block: &MarkdownBlock, max_w: f32, base_px: f32, font: &mut FontCon
             let h = lines.len() as f32 * line_h + CODE_PAD.1 * 2.0;
             (Size::new(w, h), Body::Code { size_px, line_h })
         }
-        MarkdownBlock::Rule => (Size::new(0.0, 12.0), Body::Rule),
+        Piece::Rule => (Size::new(0.0, 12.0), Body::Rule),
     };
     LaidBlock { y: 0.0, size, body }
 }
 
-/// Lay out `new`, reusing `old_laid` for the blocks of `old` that `new` keeps
-/// at its head and tail. `reuse` is false when the width or font changed.
-/// Returns the blocks and the document size; `wraps` counts blocks laid out.
+/// Lay out `new`, reusing `old_laid` for the pieces the old document and
+/// `new` share at their head and tail. The old document is `new[..head]`,
+/// then `old_mid`, then the last `tail` pieces of `new`. `reuse` is false
+/// when the width or font changed. Returns the pieces' layout and the
+/// document size; `wraps` counts pieces laid out.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn relayout(
-    old: &[MarkdownBlock],
+    (head, old_mid, tail): (usize, &[Piece], usize),
     old_laid: Vec<LaidBlock>,
-    new: &[MarkdownBlock],
+    new: &[Piece],
     reuse: bool,
     max_w: f32,
     base_px: f32,
     font: &mut FontContext,
     wraps: &mut u32,
 ) -> (Vec<LaidBlock>, Size) {
-    let reuse = reuse && old_laid.len() == old.len();
-    let head = if reuse {
-        old.iter().zip(new).take_while(|(a, b)| a == b).count()
-    } else {
-        0
-    };
-    let room = old.len().min(new.len()) - head;
-    let tail = if reuse {
-        old.iter()
+    let old_len = head + old_mid.len() + tail;
+    let reuse = reuse && old_laid.len() == old_len;
+    let (head, tail) = if reuse {
+        let new_mid = &new[head..new.len() - tail];
+        let same = old_mid
+            .iter()
+            .zip(new_mid)
+            .take_while(|(a, b)| a == b)
+            .count();
+        let room = old_mid.len().min(new_mid.len()) - same;
+        let same_end = old_mid[same..]
+            .iter()
             .rev()
-            .zip(new.iter().rev())
+            .zip(new_mid[same..].iter().rev())
             .take(room)
             .take_while(|(a, b)| a == b)
-            .count()
+            .count();
+        (head + same, tail + same_end)
     } else {
-        0
+        (0, 0)
     };
     let mut kept: Vec<Option<LaidBlock>> = old_laid.into_iter().map(Some).collect();
-    let shift = old.len() as isize - new.len() as isize;
+    let shift = old_len as isize - new.len() as isize;
     let (mut y, mut widest) = (0.0f32, 0.0f32);
     let mut laid = Vec::with_capacity(new.len());
     for (i, block) in new.iter().enumerate() {
@@ -158,19 +164,19 @@ pub(crate) fn relayout(
 
 /// The link under `pos`, for a document laid out with its top-left at `origin`.
 pub(crate) fn link_in<'a>(
-    blocks: &'a [MarkdownBlock],
+    pieces: &'a [Piece],
     laid: &[LaidBlock],
     origin: Point,
     pos: Point,
 ) -> Option<&'a str> {
-    blocks.iter().zip(laid).find_map(|(block, laid)| {
+    pieces.iter().zip(laid).find_map(|(piece, laid)| {
         let Body::Words { x, wrapped } = &laid.body else {
             return None;
         };
-        let spans = match block {
-            MarkdownBlock::Paragraph { spans }
-            | MarkdownBlock::Blockquote { spans }
-            | MarkdownBlock::ListItem { spans, .. } => spans,
+        let spans = match piece {
+            Piece::Paragraph { spans } | Piece::Quote { spans } | Piece::ListItem { spans, .. } => {
+                spans
+            }
             _ => return None,
         };
         let at = Point::new(origin.x + x, origin.y + laid.y);

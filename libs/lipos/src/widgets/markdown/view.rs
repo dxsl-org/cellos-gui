@@ -1,73 +1,116 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! `Markdown` — a document rendered from Markdown source.
 //!
-//! The source is parsed into blocks and each block is laid out on its own (see
-//! `block_layout`). An edit re-parses once, in the dirty pass, and lays out
-//! only the changed blocks; when the document keeps its size that is a
-//! repaint. Paint skips blocks outside the clip.
+//! The source is parsed into blocks (re-parsing only the open tail after an
+//! append, see `IncrementalDoc`), flattened into pieces, and each piece is
+//! laid out on its own (see `block_layout`). An edit is handled once, in the
+//! dirty pass, and lays out only the changed pieces; when the document keeps
+//! its size that is a repaint. Paint skips pieces outside the clip.
 
 extern crate alloc;
 use alloc::{boxed::Box, rc::Rc, string::String, vec::Vec};
 use core::cell::RefCell;
 
 use super::block_layout::{link_in, relayout, LaidBlock};
+use super::flatten::{flatten, Piece};
 use super::paint::paint_blocks;
-use super::parse::{parse, MarkdownBlock};
+use super::parse::IncrementalDoc;
+use super::source::MarkdownSource;
 use crate::dirty::{DirtyRegion, Measure};
 use crate::event::{Event, EventCx};
 use crate::font_context::FontContext;
 use crate::layout::{Constraints, Rect, Size};
 use crate::node::Node;
 use crate::render_ctx::RenderCtx;
-use crate::signal::{SubscriptionHandle, WeakSignal};
+use crate::signal::{Signal, SubscriptionHandle, WeakSignal};
 use crate::value::Value;
 use crate::widgets::text::wrap::font_px;
 use crate::widgets::text::{link_press, LinkHandler, LinkPress};
 
-/// Parsed blocks, their layout and what it was made for.
+/// Flattened blocks, their layout and what it was made for.
 #[derive(Default)]
 struct Doc {
-    blocks: Vec<MarkdownBlock>,
+    pieces: Vec<Piece>,
+    /// Index of the first piece of each top-level block.
+    starts: Vec<usize>,
+    /// `IncrementalDoc::generation` the pieces were flattened from.
+    seen: u64,
     laid: Vec<LaidBlock>,
     width: f32,
     px: f32,
-    /// The source changed since `blocks` was parsed.
+    /// The app's text changed since it was copied into the source.
     stale: bool,
     size: Size,
-    /// Blocks laid out so far (tests count re-layouts).
+    /// Pieces laid out so far (tests count re-layouts).
     wraps: u32,
 }
 
 impl Doc {
-    /// Bring the layout up to date for `source` at `(width, px)`.
-    fn update(&mut self, source: &str, width: f32, px: f32, font: &mut FontContext) {
+    /// Bring the layout up to date with `source` (first copying `text` into
+    /// it if that changed) at `(width, px)`.
+    fn update(
+        &mut self,
+        source: &RefCell<IncrementalDoc>,
+        text: Option<&Signal<String>>,
+        width: f32,
+        px: f32,
+        font: &mut FontContext,
+    ) {
+        let mut source = source.borrow_mut();
+        if core::mem::take(&mut self.stale) {
+            if let Some(text) = text {
+                source.set(&text.get());
+            }
+        }
+        source.update();
+        let generation = source.generation();
         let same_key = self.width == width && self.px == px;
-        if !self.stale && same_key {
+        if generation == self.seen && same_key {
             return;
         }
-        let blocks = if self.stale {
-            parse(source)
+        // Top-level blocks `from..old_end` became `from..new_end`; after one
+        // missed update every block is flattened again.
+        let blocks = source.blocks();
+        let (from, new_end, old_end) = if generation == self.seen {
+            let n = self.starts.len();
+            (n, n, n)
+        } else if generation == self.seen + 1 {
+            let changed = source.changed();
+            (
+                changed.start,
+                changed.end,
+                changed.start + source.replaced(),
+            )
         } else {
-            core::mem::take(&mut self.blocks)
+            (0, blocks.len(), self.starts.len())
         };
-        let old = if self.stale {
-            &self.blocks[..]
-        } else {
-            &blocks[..]
-        };
+        let piece = |i: usize| self.starts.get(i).copied().unwrap_or(self.pieces.len());
+        let (piece_from, piece_end) = (piece(from), piece(old_end));
+        let (mut mid, mut mid_starts) = (Vec::new(), Vec::new());
+        flatten(&blocks[from..new_end], &mut mid, &mut mid_starts);
+        let grown = mid.len() as isize - (piece_end - piece_from) as isize;
+        let new_mid = mid.len();
+        let old_mid: Vec<Piece> = self.pieces.splice(piece_from..piece_end, mid).collect();
+        let rest: Vec<usize> = self.starts.drain(old_end..).collect();
+        self.starts.truncate(from);
+        self.starts
+            .extend(mid_starts.into_iter().map(|s| s + piece_from));
+        self.starts
+            .extend(rest.into_iter().map(|s| (s as isize + grown) as usize));
+        let tail = self.pieces.len() - piece_from - new_mid;
         let laid = core::mem::take(&mut self.laid);
         let (laid, size) = relayout(
-            old,
+            (piece_from, &old_mid, tail),
             laid,
-            &blocks,
+            &self.pieces,
             same_key,
             width,
             px,
             font,
             &mut self.wraps,
         );
-        (self.blocks, self.laid, self.size) = (blocks, laid, size);
-        (self.width, self.px, self.stale) = (width, px, false);
+        (self.laid, self.size, self.seen) = (laid, size, generation);
+        (self.width, self.px) = (width, px);
     }
 }
 
@@ -75,26 +118,35 @@ impl Doc {
 /// the document's size changed.
 struct SourceMeasure {
     // Weak: the probe lives in this signal's subscriptions.
-    source: WeakSignal<String>,
+    text: Option<WeakSignal<String>>,
+    source: Rc<RefCell<IncrementalDoc>>,
     doc: Rc<RefCell<Doc>>,
 }
 
 impl Measure for SourceMeasure {
     fn changed(&self, font: &mut FontContext) -> bool {
-        let Some(source) = self.source.upgrade() else {
-            return false;
+        let text = match &self.text {
+            Some(weak) => match weak.upgrade() {
+                Some(text) => Some(text),
+                None => return false,
+            },
+            None => None,
         };
         let mut doc = self.doc.borrow_mut();
         let before = doc.size;
         let (width, px) = (doc.width, doc.px);
-        doc.update(&source.get(), width, px, font);
+        doc.update(&self.source, text.as_ref(), width, px, font);
         doc.size != before
     }
 }
 
-/// Markdown document: headings, paragraphs, lists, code, quotes and rules.
+/// Markdown document: headings, paragraphs, lists, code, quotes and rules
+/// (tables, task boxes and images show as text for now).
 pub struct Markdown {
-    pub(crate) source: Value<String>,
+    /// The app's text when built with [`Markdown::new`], copied into `source`
+    /// when it changes.
+    text: Option<Value<String>>,
+    source: MarkdownSource,
     font_scale: f32,
     on_link: LinkHandler,
     /// URL of the link under the last press, until the release.
@@ -105,9 +157,22 @@ pub struct Markdown {
 
 impl Markdown {
     /// A document rendering `source` at font scale 1.0, with no link handler.
+    /// A changed source re-parses only from the first open block when its
+    /// text before that block is unchanged (a streamed reply).
     pub fn new(source: impl Into<Value<String>>) -> Self {
+        Self::build(Some(source.into()), MarkdownSource::default())
+    }
+
+    /// A document rendering a shared [`MarkdownSource`]; appends to it
+    /// re-parse and lay out only the open tail, without copying the text.
+    pub fn from_source(source: &MarkdownSource) -> Self {
+        Self::build(None, source.clone())
+    }
+
+    fn build(text: Option<Value<String>>, source: MarkdownSource) -> Self {
         Self {
-            source: source.into(),
+            text,
+            source,
             font_scale: 1.0,
             on_link: None,
             pressed_link: None,
@@ -126,7 +191,8 @@ impl Markdown {
     }
 
     /// Called with the URL of a link when it is clicked (left release over the
-    /// link it was pressed on). The handler may change the source.
+    /// link it was pressed on). The handler may change the source. The URL is
+    /// as written, any scheme included (`javascript:` too): the app decides.
     pub fn on_link(mut self, f: impl Fn(&str) + 'static) -> Self {
         self.on_link = Some(Box::new(f));
         self
@@ -149,7 +215,8 @@ impl Node for Markdown {
     fn layout(&mut self, constraints: Constraints, cx: &mut crate::layout::LayoutCx<'_>) -> Size {
         let px = font_px(cx.font.size_px() * self.font_scale, cx.font.size_px());
         let mut doc = self.doc.borrow_mut();
-        doc.update(&self.source.get(), constraints.max.w, px, cx.font);
+        let text = self.text.as_deref();
+        doc.update(self.source.doc(), text, constraints.max.w, px, cx.font);
         let size = constraints.constrain(doc.size);
         self.bounds = Rect::from_origin_size(constraints.origin, size);
         size
@@ -161,7 +228,7 @@ impl Node for Markdown {
 
     fn paint(&self, cx: &mut RenderCtx<'_>) {
         let doc = self.doc.borrow();
-        paint_blocks(&doc.blocks, &doc.laid, self.bounds, doc.px, cx);
+        paint_blocks(&doc.pieces, &doc.laid, self.bounds, doc.px, cx);
     }
 
     fn event(&mut self, event: &Event, _cx: &EventCx<'_>) -> bool {
@@ -171,7 +238,7 @@ impl Node for Markdown {
         let (doc, origin) = (&self.doc, self.bounds.origin());
         let find = |pos| {
             let doc = doc.borrow();
-            link_in(&doc.blocks, &doc.laid, origin, pos).map(String::from)
+            link_in(&doc.pieces, &doc.laid, origin, pos).map(String::from)
         };
         match link_press(event, self.bounds, &mut self.pressed_link, find) {
             LinkPress::Fire(url) => {
@@ -187,13 +254,18 @@ impl Node for Markdown {
         let rect = self.bounds;
         let doc = self.doc.clone();
         let probe: Rc<dyn Measure> = Rc::new(SourceMeasure {
-            source: self.source.downgrade(),
+            text: self.text.as_ref().map(|t| t.downgrade()),
+            source: self.source.doc().clone(),
             doc: self.doc.clone(),
         });
-        let h = self.source.subscribe(move || {
+        let mark = move || {
             doc.borrow_mut().stale = true;
             region.borrow_mut().mark_measure(rect, probe.clone());
-        });
+        };
+        let h = match &self.text {
+            Some(text) => text.subscribe(mark),
+            None => self.source.subscribe(mark),
+        };
         alloc::vec![h]
     }
 }

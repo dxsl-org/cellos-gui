@@ -7,6 +7,9 @@
 //! A 5 000-block document sits in a `ScrollArea` on a 1280×800 headless
 //! surface; each scenario reports the median of `RUNS` ticks, the layout
 //! passes it caused and the Markdown blocks laid out again per tick.
+//! `bench_markdown_append` streams a 20 KB chat transcript in ~4-byte chunks:
+//! the parse per append (`IncrementalDoc`), and append + tick through a
+//! `Markdown::from_source` widget.
 
 extern crate std;
 
@@ -21,7 +24,8 @@ use crate::layout::{Point, Rect};
 use crate::renderer::TargetRenderer;
 use crate::signal::Signal;
 use crate::target::BufferTarget;
-use crate::widgets::{markdown::Markdown, scroll_area::ScrollArea};
+use crate::widgets::markdown::parse::{parse, IncrementalDoc};
+use crate::widgets::{markdown::Markdown, scroll_area::ScrollArea, MarkdownSource};
 
 const RUNS: usize = 31;
 const BLOCKS: usize = 5_000;
@@ -34,6 +38,93 @@ fn document(edited: &str) -> String {
             _ => format!("Block {i:05} has **bold**, `code` and a [link](https://cellos.org).\n\n"),
         })
         .collect()
+}
+
+/// A chat transcript of at least 20 KB, as ~4-byte tokens (1–7 bytes, on
+/// char boundaries).
+fn streamed_transcript() -> (String, Vec<(usize, usize)>) {
+    let chats = [
+        include_str!("../tests/data/markdown/chat-1.md"),
+        include_str!("../tests/data/markdown/chat-2.md"),
+        include_str!("../tests/data/markdown/chat-3.md"),
+    ];
+    let mut text = String::new();
+    while text.len() < 20 * 1024 {
+        for chat in chats {
+            text.push_str(chat);
+            text.push('\n');
+        }
+    }
+    let (mut tokens, mut at, mut seed) = (Vec::new(), 0, 0x2545_F491u32);
+    while at < text.len() {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        let mut end = (at + 1 + seed as usize % 7).min(text.len());
+        while !text.is_char_boundary(end) {
+            end += 1;
+        }
+        tokens.push((at, end));
+        at = end;
+    }
+    (text, tokens)
+}
+
+/// (p50, p99, max) of `samples`, in microseconds.
+fn percentiles(samples: &mut [f64]) -> (f64, f64, f64) {
+    samples.sort_unstable_by(f64::total_cmp);
+    let at = |q: f64| samples[((samples.len() - 1) as f64 * q) as usize];
+    (at(0.5), at(0.99), samples[samples.len() - 1])
+}
+
+#[test]
+#[ignore = "benchmark; run explicitly with --ignored --nocapture"]
+fn bench_markdown_append() {
+    let (text, tokens) = streamed_transcript();
+    let micros = |start: Instant| start.elapsed().as_nanos() as f64 / 1_000.0;
+
+    let mut doc = IncrementalDoc::default();
+    let mut parse_us = Vec::with_capacity(tokens.len());
+    for &(a, b) in &tokens {
+        let start = Instant::now();
+        doc.append(&text[a..b]);
+        doc.update();
+        parse_us.push(micros(start));
+    }
+    assert_eq!(doc.blocks(), parse(&text));
+    let start = Instant::now();
+    let full = parse(&text);
+    let one_shot = micros(start);
+
+    let source = MarkdownSource::new("");
+    let root = ScrollArea::new(Markdown::from_source(&source));
+    let mut app = App::new(
+        root,
+        Box::new(TargetRenderer::new(BufferTarget::new(1280, 800))),
+    );
+    app.tick(&[]);
+    let mut tick_us = Vec::with_capacity(tokens.len());
+    for &(a, b) in &tokens {
+        let start = Instant::now();
+        source.append(&text[a..b]);
+        app.tick(&[]);
+        tick_us.push(micros(start));
+    }
+
+    std::println!(
+        "document: {} bytes, {} top-level blocks, {} appends; one-shot parse {one_shot:.0} us",
+        text.len(),
+        full.len(),
+        tokens.len()
+    );
+    std::println!("scenario                          p50_us    p99_us    max_us");
+    for (name, samples) in [
+        ("A1 append + parse", &mut parse_us),
+        ("A2 append + tick (1280x800)", &mut tick_us),
+    ] {
+        let (p50, p99, max) = percentiles(samples);
+        std::println!("{name:<30} {p50:>9.1} {p99:>9.1} {max:>9.1}");
+    }
 }
 
 #[test]

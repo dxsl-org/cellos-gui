@@ -62,6 +62,9 @@ set by the method of the same name.
   `Slider` (range, step, vertical), `ProgressBar`, `Spinner`,
   `Dropdown`, filtering `ComboBox`, virtualised `ListView` and `TableView`, `DatePicker`, `TimePicker`, `TabWidget`, `Card`, `Image`, `Drawing`, `RichText`, `Markdown`,
   charts, dialogs and toasts.
+- Markdown: a bounded GitHub-flavoured parser (`lipos::markdown`: tables, task lists, strikethrough,
+  autolinks, nested lists and quotes) giving blocks with source ranges; a streamed reply appended to a
+  `MarkdownSource` (`Markdown::from_source`) re-parses only its open last block.
 - Box properties on any widget (`Decoration`): background colour or linear gradient, rounded corners,
   border, opacity, clip, padding, `enabled`, `focusable`.
 - Input: `TouchArea` (taps, drags, right and double clicks, wheel, hover, cursor shape), `KeyArea`,
@@ -83,8 +86,8 @@ set by the method of the same name.
   `image_url("..")` in `.lipos`), `svg` (the `Svg` widget: icons drawn sharp at any size, tintable),
   `qr` (the `QrCode` widget). Without them nothing is added to the build.
 
-`lipos::testing` runs a tree without a window: send clicks and keys, compare
-frames.
+`lipos::testing` runs a tree without a window: send clicks, drags, scrolls and
+keys, compare frames, and (with `image-decode`) save a frame as a PNG.
 
 ## Running it
 

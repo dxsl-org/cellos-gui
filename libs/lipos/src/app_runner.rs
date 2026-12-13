@@ -21,6 +21,8 @@ mod app_focus;
 mod app_input;
 #[path = "app_scale.rs"]
 mod app_scale;
+#[path = "app_window.rs"]
+mod app_window;
 
 extern crate alloc;
 use crate::canvas::Radii;
@@ -141,6 +143,8 @@ pub struct App {
     clicks: app_input::Clicks,
     /// The mouse cursor last shown.
     cursor: crate::platform::CursorIcon,
+    /// Minimised / maximised / restored, as the adapter last reported it.
+    window_state: crate::signal::Signal<crate::platform::WindowState>,
     /// Receivers of values from other threads, and what wakes the adapter.
     #[cfg(feature = "std")]
     inboxes: Vec<crate::channel::Inbox>,
@@ -191,6 +195,7 @@ impl App {
             text_input: None,
             clicks: app_input::Clicks::default(),
             cursor: crate::platform::CursorIcon::Default,
+            window_state: crate::signal::Signal::new(crate::platform::WindowState::Restored),
             #[cfg(feature = "std")]
             inboxes: Vec::new(),
             #[cfg(feature = "std")]

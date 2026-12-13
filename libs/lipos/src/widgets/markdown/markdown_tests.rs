@@ -6,7 +6,7 @@ use crate::canvas::Radii;
 use alloc::{format, rc::Rc, string::String, vec::Vec};
 use core::cell::RefCell;
 
-use super::parse::{parse, parse_inlines, MarkdownBlock};
+use super::parse::{parse, parse_inlines, Block, BlockKind, MAX_NESTING, MAX_TABLE_COLUMNS};
 use super::Markdown;
 use crate::dirty::DirtyRect;
 use crate::event::{Event, MouseButton};
@@ -52,22 +52,29 @@ fn inline_parsing() {
 fn block_parsing() {
     let md = "# Title\n\n## Subtitle\n\nParagraph text\n\n```rust\nfn main() {}\n```\n\n- Item 1\n- Item 2\n\n> Quoted note\n\n---";
     let blocks = parse(md);
-    let has = |f: &dyn Fn(&MarkdownBlock) -> bool| blocks.iter().any(f);
+    let has = |f: &dyn Fn(&BlockKind) -> bool| blocks.iter().any(|b| f(&b.kind));
     assert!(has(
-        &|b| matches!(b, MarkdownBlock::Heading { level: 1, text } if text == "Title")
+        &|k| matches!(k, BlockKind::Heading { level: 1, spans } if spans[0].text == "Title")
     ));
     assert!(has(
-        &|b| matches!(b, MarkdownBlock::Heading { level: 2, text } if text == "Subtitle")
+        &|k| matches!(k, BlockKind::Heading { level: 2, spans } if spans[0].text == "Subtitle")
     ));
     assert!(has(
-        &|b| matches!(b, MarkdownBlock::CodeBlock { lang, lines } if lang == "rust" && lines[0] == "fn main() {}")
+        &|k| matches!(k, BlockKind::Code { lang, text } if lang == "rust" && text == "fn main() {}\n")
     ));
-    assert!(has(&|b| matches!(
-        b,
-        MarkdownBlock::ListItem { bullet: '*', .. }
-    )));
-    assert!(has(&|b| matches!(b, MarkdownBlock::Blockquote { .. })));
-    assert!(has(&|b| matches!(b, MarkdownBlock::Rule)));
+    let list = blocks.iter().find(|b| {
+        matches!(
+            b.kind,
+            BlockKind::List {
+                ordered: false,
+                tight: true,
+                ..
+            }
+        )
+    });
+    assert_eq!(list.map(|l| l.children.len()), Some(2));
+    assert!(has(&|k| matches!(k, BlockKind::Quote)));
+    assert!(has(&|k| matches!(k, BlockKind::Rule)));
 }
 
 #[test]
@@ -147,27 +154,58 @@ fn paint_skips_blocks_outside_the_clip() {
     );
 }
 
+fn depth(blocks: &[Block]) -> usize {
+    blocks
+        .iter()
+        .map(|b| 1 + depth(&b.children))
+        .max()
+        .unwrap_or(0)
+}
+
 #[test]
 fn hostile_input_stays_bounded() {
-    let deep_list = format!("{}- deep", " ".repeat(100_000));
-    let blocks = parse(&deep_list);
-    assert!(matches!(
-        blocks[0],
-        MarkdownBlock::ListItem {
-            indent: super::parse::MAX_LIST_INDENT,
-            ..
-        }
-    ));
+    // Deep indentation is a code block, not a deep list.
+    let indented = format!("{}- deep", " ".repeat(100_000));
+    assert!(matches!(parse(&indented)[0].kind, BlockKind::Code { .. }));
 
-    let nested_quotes = format!("{}quote", "> ".repeat(100_000));
-    assert_eq!(parse(&nested_quotes).len(), 1);
+    // Container markers past the nesting cap stay text.
+    for marker in ["> ", "- ", "1. ", "> - "] {
+        let deep = format!("{}deep", marker.repeat(10_000));
+        let blocks = parse(&deep);
+        assert!(depth(&blocks) <= MAX_NESTING + 1, "{marker:?}");
+        let size = lay(&mut Markdown::new(deep), 800.0);
+        assert!(size.h > 0.0);
+    }
+    let staircase: String = (0..2_000)
+        .map(|i| format!("{}- {i}\n", "  ".repeat(i)))
+        .collect();
+    assert!(depth(&parse(&staircase)) <= MAX_NESTING + 1);
 
-    let one_line = "**a** *b* `c` [d](e) ".repeat(50_000); // ~1 MB
+    let wide_header = |n: usize| format!("{}|\n{}|\n", "| a ".repeat(n), "|---".repeat(n));
+    let table = parse(&wide_header(MAX_TABLE_COLUMNS));
+    assert!(
+        matches!(&table[0].kind, BlockKind::Table { align, .. } if align.len() == MAX_TABLE_COLUMNS)
+    );
+    let too_wide = parse(&wide_header(1_000));
+    assert!(matches!(too_wide[0].kind, BlockKind::Paragraph(_)));
+    let ragged = format!("| a | b |\n|---|---|\n{}|\n", "| x ".repeat(1_000));
+    let BlockKind::Table { rows, .. } = &parse(&ragged)[0].kind else {
+        panic!("a table");
+    };
+    assert_eq!(rows[1].len(), 2, "body rows keep the header's columns");
+
+    let one_line = "**a** *b* `c` [d](e) ~~f~~ <g:h> www.i.org ".repeat(25_000); // ~1 MB
     let size = lay(&mut Markdown::new(one_line), 800.0);
     assert!(size.h > 0.0);
 
     let unclosed = format!("**{}", "x".repeat(1_000_000));
     assert_eq!(parse_inlines(&unclosed).len(), 1);
+    let ticks: String = (1..2_000).map(|n| "`".repeat(n % 40 + 1) + "a").collect();
+    assert!(!parse_inlines(&ticks).is_empty());
+    let brackets = format!("{}{}", "[".repeat(100_000), "](x)".repeat(100_000));
+    assert!(!parse_inlines(&brackets).is_empty());
+    let parens = format!("[a]({}", "(".repeat(100_000));
+    assert!(!parse_inlines(&parens).is_empty());
 }
 
 #[test]
@@ -220,7 +258,11 @@ fn a_long_code_block_paints_only_visible_lines() {
 
 #[test]
 fn empty_inline_markers_make_no_spans() {
-    let spans = parse_inlines("a``b[]c");
-    assert!(spans.iter().all(|s| !s.text.is_empty()));
-    assert_eq!(spans.len(), 3);
+    for text in ["a``b[]c", "a****b", "a[](x)b", "`` ``"] {
+        let spans = parse_inlines(text);
+        assert!(
+            spans.iter().all(|s| !s.text.is_empty()),
+            "{text:?}: {spans:?}"
+        );
+    }
 }

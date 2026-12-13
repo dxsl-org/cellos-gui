@@ -150,5 +150,10 @@ pub(crate) fn paint_words(
             cx.canvas
                 .draw_line(Point::new(rect.x, y), Point::new(rect.x + rect.w, y), color);
         }
+        if span.strike {
+            let y = rect.y + libm::roundf(rect.h * 0.55);
+            cx.canvas
+                .draw_line(Point::new(rect.x, y), Point::new(rect.x + rect.w, y), color);
+        }
     }
 }

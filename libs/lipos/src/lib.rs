@@ -60,6 +60,16 @@ mod tree;
 mod value;
 pub mod widgets;
 
+/// The Markdown parser behind the [`Markdown`](widgets::Markdown) widget:
+/// GFM source → a tree of blocks with source ranges, re-parsed incrementally
+/// as text is appended.
+pub mod markdown {
+    pub use crate::widgets::markdown::parse::{
+        parse, Block, BlockKind, ColumnAlign, IncrementalDoc, MAX_NESTING, MAX_TABLE_COLUMNS,
+    };
+    pub use crate::widgets::MarkdownSource;
+}
+
 /// Drawing: the canvas trait widgets paint through, the renderers that drive
 /// a frame, and the pixel targets they draw into.
 pub mod render {
@@ -82,7 +92,7 @@ pub use component::{Callback, TreeSlot};
 pub use focus::FocusHandle;
 pub use node::IntoNode;
 pub use node::Node;
-pub use platform::{LocalPlatform, Platform};
+pub use platform::{LocalPlatform, Platform, ResizeEdge, WindowState};
 pub use renderer::TargetRenderer;
 pub use signal::{Computed, Signal};
 pub use target::{BufferTarget, PixelTarget};
