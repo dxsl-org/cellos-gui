@@ -49,6 +49,8 @@ impl Fonts {
     pub fn set_fallback_source(&mut self, source: Box<dyn FallbackSource>) {
         self.source = Some(source);
         self.missing.get_mut().clear();
+        #[cfg(feature = "color-glyphs")]
+        self.no_emoji.get_mut().clear();
         self.runs.get_mut().clear();
     }
 
@@ -77,6 +79,37 @@ impl Fonts {
             return None;
         }
         added.map(|font| (font, glyph))
+    }
+
+    /// For an emoji written with the emoji presentation selector (U+FE0F,
+    /// "❤️"): a colour face that draws `c`, among those found or from the
+    /// source, even when a text font has `c` too.
+    #[cfg(feature = "color-glyphs")]
+    pub(crate) fn resolve_emoji(&self, c: char) -> Option<FontId> {
+        let colorful = |font: FontId| {
+            self.with_face(font, |_, face, atlas| {
+                face.is_some_and(crate::color::is_colorful) && atlas.glyph_id(c) != 0
+            })
+        };
+        let found = self.found.borrow().clone();
+        if let Some(font) = found.into_iter().find(|&f| colorful(f)) {
+            return Some(font);
+        }
+        if self.no_emoji.borrow().contains(&c) {
+            return None;
+        }
+        let data = self.source.as_ref()?.font_for(c);
+        let font = data
+            .and_then(|d| self.add_found(d))
+            .filter(|&f| colorful(f));
+        if font.is_none() {
+            let mut none = self.no_emoji.borrow_mut();
+            if none.len() >= MAX_MISSING {
+                none.clear();
+            }
+            none.insert(c);
+        }
+        font
     }
 
     /// The face for `data`, added the first time it is seen; `None` if it

@@ -31,6 +31,9 @@ pub struct ShapedGlyph {
     /// of one grapheme (a letter with its marks, an emoji sequence) share it,
     /// and a ligature has the cluster of its first character.
     pub cluster: u32,
+    /// Drawn in the font's own colours (an emoji), not the text colour;
+    /// only with the `color-glyphs` feature.
+    pub color: bool,
 }
 
 /// A shaped line: glyphs with positions, at one size.
@@ -147,6 +150,17 @@ impl Fonts {
         }
         let baseline = y + run.ascent;
         for g in &run.glyphs {
+            #[cfg(feature = "color-glyphs")]
+            if g.color {
+                if let Some(image) = self.color_image(g.font, g.glyph, run.px) {
+                    let at = (
+                        round_pixel(x + g.x) + image.left,
+                        round_pixel(baseline + g.y) + image.top,
+                    );
+                    crate::color::blit(pixels, stride, at, &image, color[3], clip);
+                    continue;
+                }
+            }
             self.with(g.font, |atlas| {
                 let (metrics, bitmap) = atlas.rasterize_glyph(g.glyph, run.px);
                 let gx = round_pixel(x + g.x + metrics.xmin as f32);

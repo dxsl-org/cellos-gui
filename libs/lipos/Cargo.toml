@@ -41,6 +41,8 @@ image-decode = ["dep:zune-core", "dep:zune-png", "dep:zune-jpeg"]
 svg = ["dep:ab_glyph_rasterizer"]
 # The `QrCode` widget.
 qr = ["dep:qrcodegen-no-heap"]
+# Colour glyphs (emoji): COLR v0/v1 and CBDT/sbix, drawn in their own colours.
+color-glyphs = ["lipos-text/color-glyphs"]
 
 [package.metadata.docs.rs]
 all-features = true

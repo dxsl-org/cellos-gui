@@ -17,3 +17,12 @@ unicode-normalization = { version = "0.1", default-features = false }
 harfrust = { version = "0.16", default-features = false, features = ["libm"] }
 unicode-linebreak = "0.1"
 unicode-segmentation = "1"
+read-fonts = { version = "0.47", default-features = false, optional = true }
+zune-core = { version = "0.5.4", default-features = false, optional = true }
+zune-png = { version = "0.5.2", default-features = false, optional = true }
+ab_glyph_rasterizer = { version = "0.1.10", default-features = false, features = ["libm"], optional = true }
+libm = { version = "0.2", optional = true }
+
+[features]
+# Colour glyphs (emoji): COLR v0/v1 paint graphs and CBDT/sbix bitmaps.
+color-glyphs = ["dep:read-fonts", "dep:zune-core", "dep:zune-png", "dep:ab_glyph_rasterizer", "dep:libm"]

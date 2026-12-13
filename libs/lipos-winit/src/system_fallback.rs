@@ -3,9 +3,11 @@
 //! Chinese, Japanese, Korean, symbols. Each kind of character has a list of
 //! families the OSes ship (Segoe UI Emoji, Microsoft YaHei, Apple Color Emoji,
 //! PingFang, Noto CJK …); the first installed one that draws the character is
-//! used. The system font list is read once per process, on a background
-//! thread started with the first window, and each font file is read once and
-//! kept for every window.
+//! used. On Windows and macOS those families are read straight from their
+//! known files; the system font list (fontdb, all a Linux desktop has) is read
+//! once per process on a background thread started with the first window, and
+//! only consulted for what the known files lack. Each font file is read once
+//! and kept for every window.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -44,12 +46,60 @@ pub(crate) fn warm_up() {
 
 impl FallbackSource for SystemFallback {
     fn font_for(&self, c: char) -> Option<FontData> {
-        let kind = families(c);
-        kind.iter()
-            .chain(families_for_anything())
-            .filter_map(|name| face_data(name))
+        let names = || families(c).iter().chain(families_for_anything());
+        // Known files first: no wait for the font list on Windows and macOS.
+        names()
+            .filter_map(|name| known_file(name))
+            .chain(names().filter_map(|name| face_data(name)))
             .find(|&data| font_covers(data, c))
     }
+}
+
+/// Where Windows and macOS keep family `name`, read (face 0: any face of
+/// these collections covers the same characters).
+fn known_file(name: &str) -> Option<FontData> {
+    let file = known_path(name)?;
+    let bytes = read(&file)?;
+    Some(FontData { bytes, index: 0 })
+}
+
+#[cfg(windows)]
+fn known_path(name: &str) -> Option<PathBuf> {
+    let file = match name {
+        "Segoe UI Emoji" => "seguiemj.ttf",
+        "Segoe UI Symbol" => "seguisym.ttf",
+        "Segoe UI Historic" => "seguihis.ttf",
+        "Segoe UI" => "segoeui.ttf",
+        "Microsoft YaHei UI" | "Microsoft YaHei" => "msyh.ttc",
+        "Microsoft JhengHei UI" => "msjh.ttc",
+        "Yu Gothic UI" => "YuGothM.ttc",
+        "Meiryo" => "meiryo.ttc",
+        "Malgun Gothic" => "malgun.ttf",
+        "Nirmala UI" => "Nirmala.ttc",
+        "Ebrima" => "ebrima.ttf",
+        "Leelawadee UI" => "LeelawUI.ttf",
+        _ => return None,
+    };
+    let root = std::env::var_os("WINDIR").unwrap_or_else(|| "C:\\Windows".into());
+    Some(PathBuf::from(root).join("Fonts").join(file))
+}
+
+#[cfg(target_os = "macos")]
+fn known_path(name: &str) -> Option<PathBuf> {
+    let file = match name {
+        "Apple Color Emoji" => "Apple Color Emoji.ttc",
+        "PingFang SC" => "PingFang.ttc",
+        "Hiragino Sans" => "ヒラギノ角ゴシック W3.ttc",
+        "Apple SD Gothic Neo" => "AppleSDGothicNeo.ttc",
+        "Apple Symbols" => "Apple Symbols.ttf",
+        _ => return None,
+    };
+    Some(PathBuf::from("/System/Library/Fonts").join(file))
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+fn known_path(_: &str) -> Option<PathBuf> {
+    None
 }
 
 /// The installed face of family `name` (its regular style), read.

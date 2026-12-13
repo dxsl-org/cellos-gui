@@ -14,6 +14,8 @@
 extern crate alloc;
 
 mod cache;
+#[cfg(feature = "color-glyphs")]
+mod color;
 pub mod fallback;
 pub mod font_atlas;
 pub mod fonts;

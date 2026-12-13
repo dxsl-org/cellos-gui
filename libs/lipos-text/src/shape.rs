@@ -69,12 +69,25 @@ impl Fonts {
             return current.unwrap_or(font);
         };
         if let Some(current) = current {
-            let neutral = base.is_whitespace() || base.is_ascii_punctuation();
+            let emoji = cluster.contains(['\u{FE0F}', '\u{20E3}']);
+            let neutral = (base.is_whitespace() || base.is_ascii_punctuation()) && !emoji;
             if neutral && self.with(current, |a| a.glyph_id(base)) != 0 {
                 return current;
             }
         }
-        self.resolve(base, font).0
+        #[cfg(feature = "color-glyphs")]
+        if cluster.contains('\u{FE0F}') {
+            if let Some(emoji) = self.resolve_emoji(base) {
+                return emoji;
+            }
+        }
+        // A keycap (digit + U+20E3) is an emoji: the text font has the digit.
+        let key = if cluster.contains('\u{20E3}') {
+            '\u{20E3}'
+        } else {
+            base
+        };
+        self.resolve(key, font).0
     }
 
     /// Shapes `buffer` (the characters of `source`: its byte offset and text)
@@ -119,12 +132,20 @@ impl Fonts {
                 return;
             };
             let scale = usable_px(px) / f32::from(units_per_em).max(1.0);
+            #[cfg(feature = "color-glyphs")]
+            let colorful = face.is_some_and(crate::color::is_colorful);
             let infos = buffer.glyph_infos();
             for (i, (info, pos)) in infos.iter().zip(buffer.glyph_positions()).enumerate() {
                 let x = *pen + pos.x_offset as f32 * scale;
                 let y = -(pos.y_offset as f32) * scale;
                 let glyph = u16::try_from(info.glyph_id).unwrap_or(0);
-                out.push(glyph_at(glyph, font, x, y, info.cluster));
+                #[allow(unused_mut)]
+                let mut shaped = glyph_at(glyph, font, x, y, info.cluster);
+                #[cfg(feature = "color-glyphs")]
+                if colorful {
+                    shaped.color = face.is_some_and(|f| crate::color::has_color(f, glyph));
+                }
+                out.push(shaped);
                 *pen += pos.x_advance as f32 * scale;
                 if infos
                     .get(i + 1)
@@ -145,5 +166,6 @@ fn glyph_at(glyph: u16, font: FontId, x: f32, y: f32, cluster: u32) -> ShapedGly
         x,
         y,
         cluster,
+        color: false,
     }
 }

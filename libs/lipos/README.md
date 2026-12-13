@@ -84,7 +84,8 @@ set by the method of the same name.
   and `App::set_design` / `App::follow_design` draw an app in it (see `lipos-designs`).
 - Optional features, off by default: `image-decode` (`Bitmap::decode` for PNG and JPEG, and
   `image_url("..")` in `.lipos`), `svg` (the `Svg` widget: icons drawn sharp at any size, tintable),
-  `qr` (the `QrCode` widget). Without them nothing is added to the build.
+  `qr` (the `QrCode` widget), `color-glyphs` (emoji in their own colours: COLR v0/v1 and
+  CBDT/sbix fonts; `lipos-winit` turns it on). Without them nothing is added to the build.
 
 `lipos::testing` runs a tree without a window: send clicks, drags, scrolls and
 keys, compare frames, and (with `image-decode`) save a frame as a PNG.

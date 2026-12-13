@@ -585,11 +585,16 @@ name = "lipos-text"
 version = "0.3.0"
 dependencies = [
  "ab_glyph",
+ "ab_glyph_rasterizer",
  "harfrust",
+ "libm",
  "lipos-fonts",
+ "read-fonts",
  "unicode-linebreak",
  "unicode-normalization",
  "unicode-segmentation",
+ "zune-core",
+ "zune-png",
 ]
 
 [[package]]

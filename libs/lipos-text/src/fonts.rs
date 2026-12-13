@@ -74,6 +74,9 @@ struct Entry {
     /// caches the font's layout tables). A font registered by copy gives it
     /// a second copy of its bytes.
     face: OnceCell<Option<Font>>,
+    /// Colour glyphs drawn so far.
+    #[cfg(feature = "color-glyphs")]
+    color: RefCell<crate::color::ColorCache>,
     /// `false` for a bundled id left out of [`Fonts::with_faces`].
     present: bool,
 }
@@ -109,6 +112,9 @@ pub struct Fonts {
     pub(crate) by_data: RefCell<BTreeMap<(usize, u32), FontId>>,
     /// Characters the source had no font for (bounded, see `fallback.rs`).
     pub(crate) missing: RefCell<BTreeSet<char>>,
+    /// Characters with no colour face, for emoji presentation (bounded).
+    #[cfg(feature = "color-glyphs")]
+    pub(crate) no_emoji: RefCell<BTreeSet<char>>,
 }
 
 impl Default for Fonts {
@@ -129,6 +135,8 @@ impl Fonts {
                 index: 0,
                 atlas: RefCell::new(None),
                 face: OnceCell::new(),
+                #[cfg(feature = "color-glyphs")]
+                color: RefCell::default(),
                 present: true,
             })
             .collect();
@@ -146,6 +154,8 @@ impl Fonts {
             found: RefCell::default(),
             by_data: RefCell::default(),
             missing: RefCell::default(),
+            #[cfg(feature = "color-glyphs")]
+            no_emoji: RefCell::default(),
         }
     }
 
@@ -165,6 +175,8 @@ impl Fonts {
                 index: 0,
                 atlas: RefCell::new(None),
                 face: OnceCell::new(),
+                #[cfg(feature = "color-glyphs")]
+                color: RefCell::default(),
                 present: false,
             })
             .collect();
@@ -211,6 +223,8 @@ impl Fonts {
             index,
             atlas: RefCell::new(Some(atlas)),
             face: OnceCell::new(),
+            #[cfg(feature = "color-glyphs")]
+            color: RefCell::default(),
             present: true,
         });
         id
@@ -268,6 +282,23 @@ impl Fonts {
             None => Font::new(atlas.font_data().to_vec(), 0),
         });
         f(index, face.as_ref(), atlas)
+    }
+
+    /// `glyph` of `font` drawn in colour at `px`, from the font's cache.
+    #[cfg(feature = "color-glyphs")]
+    pub(crate) fn color_image(
+        &self,
+        font: FontId,
+        glyph: u16,
+        px: f32,
+    ) -> Option<alloc::rc::Rc<crate::color::ColorImage>> {
+        let px = crate::font_atlas::usable_px(px);
+        self.with_face(font, |index, face, _| {
+            let face = face?;
+            let entries = self.entries.borrow();
+            let mut cache = entries[index].color.borrow_mut();
+            cache.image(face, glyph, px)
+        })
     }
 
     fn entry_index(&self, entries: &[Entry], font: FontId) -> usize {
