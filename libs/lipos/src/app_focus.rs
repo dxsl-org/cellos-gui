@@ -128,7 +128,11 @@ impl App {
         if self.focus.current == next {
             return;
         }
-        let old = self.focus.current_bounds();
+        // The ring the old node had drawn, if it draws one.
+        let old = self
+            .focus
+            .current_bounds()
+            .filter(|_| self.focused_draws_ring());
         self.send_to_focused(&Event::Blur);
         self.focus.current = next;
         self.send_to_focused(&Event::Focus);
@@ -237,6 +241,50 @@ impl App {
         }
         if let Some(path) = restore.filter(|p| self.focus.listed(p)) {
             self.move_focus(Some(path));
+        }
+    }
+}
+
+impl App {
+    /// After the subtree at `prefix` of the root laid out alone: refresh the
+    /// tab order's entries inside it only (their bounds moved; nodes outside
+    /// did not). With a modal up, the full refresh.
+    pub(super) fn refresh_focus_under(&mut self, prefix: &[usize]) {
+        if self.focus.layer != Layer::Root || self.overlays.iter().any(|o| o.blocking) {
+            self.refresh_focus();
+            return;
+        }
+        let Some(node) = tree::node_at(&*self.root, prefix) else {
+            self.refresh_focus();
+            return;
+        };
+        // A node above it may keep focus from its children (disabled).
+        let open = (0..prefix.len()).all(|d| {
+            tree::node_at(&*self.root, &prefix[..d]).is_some_and(|n| n.children_focusable())
+        });
+        let found = if open {
+            tree::focusables(node)
+        } else {
+            Vec::new()
+        };
+        let fresh = found.into_iter().map(|(mut path, rect)| {
+            let mut full = prefix.to_vec();
+            full.append(&mut path);
+            (full, rect)
+        });
+        // Pre-order = path order: a subtree's entries are one run.
+        let list = &mut self.focus.list;
+        let start = list.partition_point(|(p, _)| p.as_slice() < prefix);
+        let end = start
+            + list[start..]
+                .iter()
+                .take_while(|(p, _)| p.starts_with(prefix))
+                .count();
+        list.splice(start..end, fresh);
+        if let Some(current) = &self.focus.current {
+            if !self.focus.listed(current) {
+                self.focus.current = None;
+            }
         }
     }
 }

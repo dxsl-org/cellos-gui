@@ -32,12 +32,11 @@ use core::cell::RefCell;
 use crate::dirty::{DirtyRect, DirtyRegion};
 use crate::event::{Event, EventCx, KeyCode, Modifiers};
 use crate::font_context::FontContext;
-use crate::layout::{Constraints, Size};
+use crate::layout::{Constraints, Rect, Size};
 use crate::node::Node;
 use crate::overlay::{ActionQueue, OverlayAction, OverlayEntry};
 use crate::render_ctx::RenderCtx;
 use crate::renderer::Renderer;
-use crate::signal::SubscriptionHandle;
 use crate::theme::Theme;
 use app_focus::FocusState;
 
@@ -112,7 +111,9 @@ pub struct App {
     close: crate::close::CloseHandle,
     font_ctx: FontContext,
     dirty_region: DirtyRegion,
-    dirty_handles: Vec<SubscriptionHandle>,
+    subscriptions: app_scoped::Subscriptions,
+    /// Root paths that laid out in place this tick (scroll areas that moved).
+    scrolled_paths: Vec<crate::tree::NodePath>,
     layout_dirty: bool,
     /// How far past its bounds any node paints, from the last layout.
     cull_margin: f32,
@@ -180,7 +181,8 @@ impl App {
                 ctx
             },
             dirty_region,
-            dirty_handles: Vec::new(),
+            subscriptions: app_scoped::Subscriptions::default(),
+            scrolled_paths: Vec::new(),
             layout_dirty: true,
             cull_margin: 0.0,
             theme: None,
@@ -543,22 +545,48 @@ impl App {
                 None => &system_theme,
             };
             let mut lcx = crate::layout::LayoutCx::with_theme(&mut self.font_ctx, theme);
-            crate::tree::layout_in_place(&mut *self.root, &mut lcx);
+            let mut moved = Vec::new();
+            crate::tree::layout_in_place(&mut *self.root, &mut lcx, &mut Vec::new(), &mut moved);
+            let mut overlay_moved = Vec::new();
             for entry in &mut self.overlays {
-                crate::tree::layout_in_place(&mut *entry.widget, &mut lcx);
+                crate::tree::layout_in_place(
+                    &mut *entry.widget,
+                    &mut lcx,
+                    &mut Vec::new(),
+                    &mut overlay_moved,
+                );
             }
-            let ring = self.focus.current_bounds();
-            self.refresh_focus();
+            let ring = self
+                .focus
+                .current_bounds()
+                .filter(|_| self.focused_draws_ring());
+            // Only what moved subscribes again and refreshes its tab stops.
+            if overlay_moved.is_empty() {
+                for path in &moved {
+                    self.refresh_focus_under(path);
+                    self.resubscribe_under(path);
+                }
+            } else {
+                self.refresh_focus();
+                self.resubscribe();
+            }
             self.repaint_focus(ring);
-            self.resubscribe();
+            self.scrolled_paths = moved;
         }
 
         self.serve_focus_requests();
         self.report_text_input();
 
         // ── Path B: render accumulated dirty region ───────────────────────────
-        let damage = self.dirty_region.borrow_mut().take();
-        if damage.is_none() {
+        // Scrolled content: move what is drawn, repaint the uncovered strip.
+        let scrolls = self.dirty_region.borrow_mut().take_scrolls();
+        for (rect, dy) in scrolls {
+            self.blit_or_repaint(rect, dy);
+        }
+        self.scrolled_paths.clear();
+        // Each disjoint damaged rectangle is painted (and presented) apart.
+        let rects = self.dirty_region.borrow_mut().take_rects();
+        if rects.is_empty() {
             return false;
         }
 
@@ -590,54 +618,71 @@ impl App {
         let scale = self.scale;
         let cull_margin = self.cull_margin;
 
-        // Damage is logical; the renderer presents physical pixels.
-        let physical = damage.map(|d| app_scale::physical_rect(d, scale));
-        renderer.render(physical, &mut |target| {
-            let mut scaled;
-            let canvas: &mut dyn crate::canvas::Canvas = if scale == 1.0 {
-                target
-            } else {
-                scaled = crate::canvas::ScaledCanvas::new(target, scale);
-                &mut scaled
-            };
-            let surface =
-                crate::layout::Rect::new(0.0, 0.0, canvas.width() as f32, canvas.height() as f32);
-            let repaint = damage.unwrap_or(surface);
-            canvas.push_clip(repaint, Radii::ZERO);
-            canvas.fill_rect(repaint, crate::theme::window_fill(theme));
-            let mut cx = RenderCtx {
-                canvas,
-                font: font_ctx,
-                theme,
-                cull_margin,
-            };
-            root.paint(&mut cx);
+        // Whole physical pixels: the clip and the culling then cover exactly
+        // the pixels the repaint clears (a fractional edge would clear a
+        // pixel row whose widget the culling skips).
+        let snap = |r: Rect| {
+            let (x0, y0) = (libm::floorf(r.x * scale), libm::floorf(r.y * scale));
+            let (x1, y1) = (
+                libm::ceilf((r.x + r.w) * scale),
+                libm::ceilf((r.y + r.h) * scale),
+            );
+            Rect::new(x0 / scale, y0 / scale, (x1 - x0) / scale, (y1 - y0) / scale)
+        };
+        for damage in rects.into_iter().map(|r| Some(snap(r))) {
+            // Damage is logical; the renderer presents physical pixels.
+            let physical = damage.map(|d| app_scale::physical_rect(d, scale));
+            renderer.render(physical, &mut |target| {
+                let mut scaled;
+                let canvas: &mut dyn crate::canvas::Canvas = if scale == 1.0 {
+                    target
+                } else {
+                    scaled = crate::canvas::ScaledCanvas::new(target, scale);
+                    &mut scaled
+                };
+                let surface = crate::layout::Rect::new(
+                    0.0,
+                    0.0,
+                    canvas.width() as f32,
+                    canvas.height() as f32,
+                );
+                let repaint = damage.unwrap_or(surface);
+                canvas.push_clip(repaint, Radii::ZERO);
+                canvas.fill_rect(repaint, crate::theme::window_fill(theme));
+                let mut cx = RenderCtx {
+                    canvas,
+                    font: font_ctx,
+                    theme,
+                    cull_margin,
+                };
+                root.paint(&mut cx);
 
-            // Paint overlays bottom-to-top.
-            for entry in overlays.iter() {
-                if entry.blocking {
-                    // Dim the background with a semi-transparent scrim.
-                    let (sw, sh) = (cx.canvas.width() as f32, cx.canvas.height() as f32);
-                    cx.canvas.fill_rect(
-                        crate::layout::Rect::new(0.0, 0.0, sw, sh),
-                        crate::canvas::Color::bgra(0, 0, 0, 160),
-                    );
+                // Paint overlays bottom-to-top.
+                for entry in overlays.iter() {
+                    if entry.blocking {
+                        // Dim the background with a semi-transparent scrim.
+                        let (sw, sh) = (cx.canvas.width() as f32, cx.canvas.height() as f32);
+                        cx.canvas.fill_rect(
+                            crate::layout::Rect::new(0.0, 0.0, sw, sh),
+                            crate::canvas::Color::bgra(0, 0, 0, 160),
+                        );
+                    }
+                    entry.widget.paint(&mut cx);
                 }
-                entry.widget.paint(&mut cx);
-            }
 
-            // Paint toasts above all overlays.
-            for entry in toast_entries.iter() {
-                entry.widget.paint(&mut cx);
-            }
+                // Paint toasts above all overlays.
+                for entry in toast_entries.iter() {
+                    entry.widget.paint(&mut cx);
+                }
 
-            // Post-paint focus ring — drawn on top of all widget content.
-            if let Some((b, kind)) = focus_bounds {
-                let theme = cx.theme;
-                theme.look().focus_ring(&mut cx, b, kind);
-            }
-            cx.canvas.pop_clip();
-        });
+                // Post-paint focus ring — drawn on top of all widget content.
+                if let Some((b, kind)) = focus_bounds {
+                    let theme = cx.theme;
+                    theme.look().focus_ring(&mut cx, b, kind);
+                }
+                cx.canvas.pop_clip();
+            });
+        }
         true
     }
 
@@ -702,23 +747,15 @@ impl App {
         self.root.event(ev, &cx);
     }
 
-    /// Rebuild signal subscriptions for root and overlays, so their closures
-    /// capture the bounds of the latest layout.
-    fn resubscribe(&mut self) {
-        self.dirty_region.borrow_mut().clear_clocks();
-        let mut handles = Vec::new();
-        crate::tree::subscribe_tree(&mut *self.root, &self.dirty_region, &mut handles);
-        for entry in &mut self.overlays {
-            crate::tree::subscribe_tree(&mut *entry.widget, &self.dirty_region, &mut handles);
-        }
-        self.dirty_handles = handles;
-    }
-
     /// Repaint the focus ring's old and new place; focus never moves layout.
     fn repaint_focus(&mut self, old: Option<crate::layout::Rect>) {
+        let new = self
+            .focus
+            .current_bounds()
+            .filter(|_| self.focused_draws_ring());
         let reach = crate::theme::look::FOCUS_RING_REACH;
         let mut dirty = self.dirty_region.borrow_mut();
-        for b in [old, self.focus.current_bounds()].into_iter().flatten() {
+        for b in [old, new].into_iter().flatten() {
             dirty.mark(crate::layout::Rect::new(
                 b.x - reach,
                 b.y - reach,
@@ -726,6 +763,13 @@ impl App {
                 b.h + reach * 2.0,
             ));
         }
+    }
+
+    /// Whether the focused node (if any) has the app draw its focus ring.
+    pub(super) fn focused_draws_ring(&self) -> bool {
+        self.focused_path()
+            .and_then(|(layer, path)| crate::tree::node_at(layer, path))
+            .is_none_or(|n| n.draws_focus_ring())
     }
 
     /// The largest distance any node of the root, the overlays or the toasts
@@ -739,18 +783,14 @@ impl App {
             .map(crate::tree::paint_overflow)
             .fold(0.0, f32::max)
     }
-
-    /// Re-measure text whose signal changed; lay out only if a size changed.
-    /// Every probe runs: each also refreshes its own metric caches.
-    fn remeasure(&mut self) {
-        let probes = self.dirty_region.borrow_mut().take_measures();
-        for probe in probes {
-            if probe.changed(&mut self.font_ctx) {
-                self.layout_dirty = true;
-            }
-        }
-    }
 }
+
+#[path = "app_scoped.rs"]
+mod app_scoped;
+
+#[cfg(test)]
+#[path = "app_scoped_tests.rs"]
+mod app_scoped_tests;
 
 #[cfg(test)]
 #[path = "app_runner_bench.rs"]

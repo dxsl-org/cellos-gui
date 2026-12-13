@@ -183,6 +183,11 @@ impl Node for SelectableArea {
         self.bounds
     }
 
+    fn translate(&mut self, d: crate::layout::Point) -> bool {
+        self.bounds = self.bounds.offset(d.x, d.y);
+        crate::node::translate_children(self, d)
+    }
+
     fn paint(&self, cx: &mut RenderCtx<'_>) {
         self.child.paint(cx);
         let texts = self.texts();
@@ -216,6 +221,11 @@ impl Node for SelectableArea {
     }
 
     fn draws_focus_ring(&self) -> bool {
+        false
+    }
+
+    /// The highlight it paints over its content follows the text.
+    fn paints_over_children(&self) -> bool {
         false
     }
 

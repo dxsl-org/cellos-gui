@@ -191,4 +191,13 @@ pub trait Canvas {
 
     /// End the most recent [`push_opacity`](Self::push_opacity).
     fn pop_opacity(&mut self);
+
+    /// Move the pixels of `rect` down by `dy` pixels (up when negative),
+    /// inside `rect`: what scrolls out is lost, the strip it uncovers keeps
+    /// its old pixels for the caller to repaint. `false` (the default) when
+    /// the canvas cannot (no pixels of its own, or `rect`/`dy` not on whole
+    /// pixels): the caller repaints all of `rect`.
+    fn scroll_rect(&mut self, _rect: Rect, _dy: f32) -> bool {
+        false
+    }
 }

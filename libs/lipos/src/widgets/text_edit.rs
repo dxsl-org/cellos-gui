@@ -237,9 +237,15 @@ struct Remeasure {
     grows: bool,
     lines: Rc<Cell<usize>>,
     width: f32,
+    /// The widget's node path when it subscribed.
+    path: Option<alloc::vec::Vec<usize>>,
 }
 
 impl Measure for Remeasure {
+    fn node_path(&self) -> Option<&[usize]> {
+        self.path.as_deref()
+    }
+
     fn changed(&self, font: &mut FontContext) -> bool {
         let Some(text) = self.text.upgrade() else {
             return false;
@@ -334,6 +340,7 @@ impl Node for TextEdit {
             grows,
             lines: Rc::new(Cell::new(self.view.borrow().layout.lines.len())),
             width: inner(bounds.w),
+            path: region.borrow().subscribing_path(),
         });
         let mark = region.clone();
         let mut handles = alloc::vec![self.text.subscribe(move || {

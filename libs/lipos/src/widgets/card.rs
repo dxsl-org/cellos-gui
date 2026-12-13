@@ -106,6 +106,12 @@ impl Node for Card {
         self.bounds_cache.get()
     }
 
+    fn translate(&mut self, d: crate::layout::Point) -> bool {
+        self.bounds_cache
+            .set(self.bounds_cache.get().offset(d.x, d.y));
+        crate::node::translate_children(self, d)
+    }
+
     fn paint(&self, cx: &mut RenderCtx<'_>) {
         let child = &self.child;
         self.look

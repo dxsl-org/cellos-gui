@@ -47,9 +47,15 @@ struct SourceMeasure {
     region: DirtyRegion,
     /// The widget's bounds when it subscribed.
     rect: Rect,
+    /// The widget's node path when it subscribed.
+    path: Option<Vec<usize>>,
 }
 
 impl Measure for SourceMeasure {
+    fn node_path(&self) -> Option<&[usize]> {
+        self.path.as_deref()
+    }
+
     fn changed(&self, font: &mut FontContext) -> bool {
         let text = match &self.text {
             Some(weak) => match weak.upgrade() {
@@ -245,6 +251,11 @@ impl Node for Markdown {
         self.bounds
     }
 
+    fn translate(&mut self, d: crate::layout::Point) -> bool {
+        self.bounds = self.bounds.offset(d.x, d.y);
+        true
+    }
+
     fn selectable_text(&self) -> Option<&dyn crate::widgets::SelectableText> {
         Some(self)
     }
@@ -312,6 +323,7 @@ impl Node for Markdown {
             doc: self.doc.clone(),
             region: region.clone(),
             rect,
+            path: region.borrow().subscribing_path(),
         });
         let region_scale = region.clone();
         let region_image = region.clone();

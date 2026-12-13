@@ -301,4 +301,37 @@ impl Canvas for FramebufferCanvas<'_> {
             before.blend_back(self.pixels, self.stride as usize, alpha);
         }
     }
+
+    fn scroll_rect(&mut self, rect: Rect, dy: f32) -> bool {
+        let whole = |v: f32| v.is_finite() && v == libm::roundf(v);
+        if ![rect.x, rect.y, rect.w, rect.h, dy].into_iter().all(whole)
+            || rect.x < 0.0
+            || rect.y < 0.0
+        {
+            return false;
+        }
+        let (x, y) = (rect.x as usize, rect.y as usize);
+        let w = (rect.w as usize).min((self.width as usize).saturating_sub(x));
+        let h = (rect.h as usize).min((self.height as usize).saturating_sub(y));
+        let shift = dy.abs() as usize;
+        // Clamped by the surface: the caller's strip would be wrong.
+        if w != rect.w as usize || h != rect.h as usize || shift >= h {
+            return false;
+        }
+        let (stride, bytes) = (self.stride as usize, w * 4);
+        let row = |r: usize| (y + r) * stride + x * 4;
+        // Copy in the direction that never reads a row already overwritten.
+        if dy > 0.0 {
+            for r in (0..h - shift).rev() {
+                self.pixels
+                    .copy_within(row(r)..row(r) + bytes, row(r + shift));
+            }
+        } else {
+            for r in shift..h {
+                self.pixels
+                    .copy_within(row(r)..row(r) + bytes, row(r - shift));
+            }
+        }
+        true
+    }
 }

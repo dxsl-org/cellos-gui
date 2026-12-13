@@ -88,6 +88,11 @@ impl Node for Button {
         self.bounds
     }
 
+    fn translate(&mut self, d: crate::layout::Point) -> bool {
+        self.bounds = self.bounds.offset(d.x, d.y);
+        true
+    }
+
     fn paint(&self, cx: &mut RenderCtx<'_>) {
         let b = self.bounds;
         let theme = cx.theme;

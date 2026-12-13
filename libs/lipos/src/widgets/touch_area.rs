@@ -167,6 +167,13 @@ impl Node for TouchArea {
     fn bounds(&self) -> Rect {
         self.child.bounds()
     }
+    fn paints_over_children(&self) -> bool {
+        false
+    }
+
+    fn translate(&mut self, d: crate::layout::Point) -> bool {
+        crate::node::translate_children(self, d)
+    }
 
     fn paint(&self, cx: &mut RenderCtx<'_>) {
         self.child.paint(cx);

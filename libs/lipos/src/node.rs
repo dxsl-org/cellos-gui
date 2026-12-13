@@ -11,7 +11,7 @@ extern crate alloc;
 use alloc::{boxed::Box, vec::Vec};
 
 use crate::event::Event;
-use crate::layout::{Constraints, Rect, Size};
+use crate::layout::{Constraints, Point, Rect, Size};
 use crate::signal::SubscriptionHandle;
 
 pub use crate::dirty::{DirtyRect, DirtyRegion, Measure};
@@ -130,6 +130,31 @@ pub trait Node: 'static {
         None
     }
 
+    /// Lay the subtree out again with the constraints of its last layout,
+    /// because content inside changed size; `true` if this node kept its
+    /// size, so nothing outside it moves (a relayout boundary). `false`
+    /// (the default): not a boundary, or its size changed — an ancestor or
+    /// the whole tree is laid out instead.
+    fn relayout_inside(&mut self, _cx: &mut LayoutCx<'_>) -> bool {
+        false
+    }
+
+    /// Whether this node paints anything after or around its children (a
+    /// border, a clip's rounded corners, a selection or scrim over them): a
+    /// scroll inside it then cannot just move the drawn pixels. `true` (the
+    /// default) for safety; plain containers return `false`.
+    fn paints_over_children(&self) -> bool {
+        true
+    }
+
+    /// Move this node and everything under it by `d` without laying out
+    /// again (a scroll area scrolled): its bounds and any position it keeps.
+    /// `false` (the default) when it cannot; the caller then lays the subtree
+    /// out again, which also overwrites whatever did move.
+    fn translate(&mut self, _d: Point) -> bool {
+        false
+    }
+
     /// Read-only text a [`SelectableArea`](crate::widgets::SelectableArea)
     /// around the widget can select; `None` (the default) for widgets
     /// without any. The area does not look inside a widget that has some.
@@ -194,6 +219,11 @@ pub trait Node: 'static {
     fn unhandled_key(&mut self, _event: &Event, _cx: &EventCx<'_>) -> bool {
         false
     }
+}
+
+/// [`Node::translate`] every child of `node`; `false` as soon as one cannot.
+pub fn translate_children(node: &mut dyn Node, d: Point) -> bool {
+    (0..node.child_count()).all(|i| node.child_mut(i).is_none_or(|c| c.translate(d)))
 }
 
 /// Paint `children` in order, skipping those too far from the current clip.

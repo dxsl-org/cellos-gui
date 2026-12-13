@@ -66,13 +66,18 @@ pub trait PixelTarget {
 
 /// Packed BGRA8888 buffer owned in memory: the headless and test target.
 ///
-/// Damage accumulates as one bounding box until [`BufferTarget::take_damage`].
+/// Damage accumulates until [`BufferTarget::take_damage`] (its bounding box)
+/// or [`BufferTarget::take_damage_rects`] (the rectangles, at most eight).
 pub struct BufferTarget {
     pixels: Vec<u8>,
     width: u32,
     height: u32,
     damage: Option<PixelRect>,
+    rects: Vec<PixelRect>,
 }
+
+/// Damaged rectangles kept apart; past it they become their bounding box.
+const MAX_DAMAGE_RECTS: usize = 8;
 
 impl BufferTarget {
     /// A zero-filled `width × height` buffer; a zero side clips every draw.
@@ -82,6 +87,7 @@ impl BufferTarget {
             width,
             height,
             damage: None,
+            rects: Vec::new(),
         }
     }
 
@@ -90,9 +96,18 @@ impl BufferTarget {
         &self.pixels
     }
 
-    /// Bounding box of everything damaged since the last call.
+    /// Bounding box of everything damaged since the last call (either
+    /// `take_` call).
     pub fn take_damage(&mut self) -> Option<PixelRect> {
+        self.rects.clear();
         self.damage.take()
+    }
+
+    /// The rectangles damaged since the last call (either `take_` call),
+    /// for a presenter that copies only them.
+    pub fn take_damage_rects(&mut self) -> Vec<PixelRect> {
+        self.damage = None;
+        core::mem::take(&mut self.rects)
     }
 }
 
@@ -110,10 +125,17 @@ impl PixelTarget for BufferTarget {
     }
 
     fn damage(&mut self, rect: PixelRect) {
-        self.damage = Some(match self.damage {
+        let bbox = match self.damage {
             None => rect,
             Some(old) => union(old, rect),
-        });
+        };
+        self.damage = Some(bbox);
+        if self.rects.len() < MAX_DAMAGE_RECTS {
+            self.rects.push(rect);
+        } else {
+            self.rects.clear();
+            self.rects.push(bbox);
+        }
     }
 }
 

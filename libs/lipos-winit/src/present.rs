@@ -52,11 +52,11 @@ impl Presenter {
 
     /// Show what Lipos damaged since the last call; nothing when it damaged nothing.
     pub fn present(&mut self) -> Result<(), softbuffer::SoftBufferError> {
-        let damage = self.back.borrow_mut().take_damage();
-        match damage {
-            Some(rect) => self.copy_out(Some(rect)),
-            None => Ok(()),
+        let rects = self.back.borrow_mut().take_damage_rects();
+        if rects.is_empty() {
+            return Ok(());
         }
+        self.copy_out(Some(&rects))
     }
 
     /// Show the whole back buffer again (the window system lost the contents,
@@ -66,7 +66,12 @@ impl Presenter {
         self.copy_out(None)
     }
 
-    fn copy_out(&mut self, damage: Option<PixelRect>) -> Result<(), softbuffer::SoftBufferError> {
+    /// Copy `damage` (all of the frame for `None`, or when the buffer is not
+    /// the one shown last) to the window and show it.
+    fn copy_out(
+        &mut self,
+        damage: Option<&[PixelRect]>,
+    ) -> Result<(), softbuffer::SoftBufferError> {
         let (width, height) = self.size;
         let (Some(w), Some(h)) = (NonZeroU32::new(width), NonZeroU32::new(height)) else {
             return Ok(());
@@ -79,17 +84,23 @@ impl Presenter {
             w: width,
             h: height,
         };
-        let rect = match damage {
-            Some(rect) if buffer.age() == 1 => rect,
-            _ => full,
+        let rects = match damage {
+            Some(rects) if buffer.age() == 1 => rects,
+            _ => core::slice::from_ref(&full),
         };
-        copy_rect(self.back.borrow().pixels(), &mut buffer, width, rect);
-        buffer.present_with_damage(&[softbuffer::Rect {
-            x: rect.x.max(0) as u32,
-            y: rect.y.max(0) as u32,
-            width: NonZeroU32::new(rect.w).unwrap_or(w),
-            height: NonZeroU32::new(rect.h).unwrap_or(h),
-        }])
+        let back = self.back.borrow();
+        let mut shown = Vec::with_capacity(rects.len());
+        for &rect in rects {
+            copy_rect(back.pixels(), &mut buffer, width, rect);
+            shown.push(softbuffer::Rect {
+                x: rect.x.max(0) as u32,
+                y: rect.y.max(0) as u32,
+                width: NonZeroU32::new(rect.w).unwrap_or(w),
+                height: NonZeroU32::new(rect.h).unwrap_or(h),
+            });
+        }
+        drop(back);
+        buffer.present_with_damage(&shown)
     }
 }
 

@@ -71,6 +71,12 @@ impl Node for Divider {
         self.bounds_cache.get()
     }
 
+    fn translate(&mut self, d: crate::layout::Point) -> bool {
+        self.bounds_cache
+            .set(self.bounds_cache.get().offset(d.x, d.y));
+        true
+    }
+
     fn paint(&self, cx: &mut RenderCtx<'_>) {
         let color = self.color.unwrap_or_else(|| cx.theme.divider());
         cx.canvas.fill_rect(self.bounds_cache.get(), color);

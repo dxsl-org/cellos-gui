@@ -102,6 +102,11 @@ impl Node for ProgressBar {
         self.bounds
     }
 
+    fn translate(&mut self, d: crate::layout::Point) -> bool {
+        self.bounds = self.bounds.offset(d.x, d.y);
+        true
+    }
+
     fn paint(&self, cx: &mut RenderCtx<'_>) {
         let v = self.value.get().clamp(0.0, 1.0);
         let b = self.bounds;

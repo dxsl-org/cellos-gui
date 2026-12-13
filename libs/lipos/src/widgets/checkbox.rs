@@ -84,6 +84,12 @@ impl Node for Checkbox {
         self.bounds_cache.get()
     }
 
+    fn translate(&mut self, d: crate::layout::Point) -> bool {
+        self.bounds_cache
+            .set(self.bounds_cache.get().offset(d.x, d.y));
+        true
+    }
+
     fn paint(&self, cx: &mut RenderCtx<'_>) {
         let b = self.bounds_cache.get();
         let m = cx.theme.metrics();

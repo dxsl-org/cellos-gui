@@ -24,7 +24,18 @@ pub trait Measure {
     /// Refresh any metric caches; `true` when the size the content asks for
     /// differs from the one its last layout used, so the tree must be laid out.
     fn changed(&self, font: &mut FontContext) -> bool;
+
+    /// The content's node path in the root tree, from
+    /// [`DirtyRect::subscribing_path`] when it subscribed, so a size change
+    /// lays out only the nearest relayout boundary above it; `None` (the
+    /// default) lays out the whole tree.
+    fn node_path(&self) -> Option<&[usize]> {
+        None
+    }
 }
+
+/// Damage kept apart before rectangles are merged.
+const MAX_RECTS: usize = 4;
 
 /// Something that changes with time: a timer or an animation the app
 /// advances every tick. Nodes register theirs while they subscribe
@@ -38,14 +49,16 @@ pub(crate) trait Clock {
     fn next_deadline(&self) -> Option<u32>;
 }
 
-/// Accumulates damaged screen regions into a single union rect per frame.
+/// Accumulates damaged screen regions per frame: up to four disjoint
+/// rectangles (overlapping ones merge; a fifth merges into the pair whose
+/// union grows least).
 ///
 /// # Usage
 ///
 /// 1. Wire: `signal.subscribe(|| dirty.mark(widget_bounds))`
 /// 2. Per frame: `renderer.render(dirty.take(), |canvas| { ... })`
 pub struct DirtyRect {
-    region: Option<Rect>,
+    region: Vec<Rect>,
     layout_dirty: bool,
     layout_in_place: bool,
     focus_request: bool,
@@ -54,6 +67,10 @@ pub struct DirtyRect {
     /// Popups opened or closed from code ([`PopupHandle`](crate::popup::PopupHandle)).
     overlay_actions: Vec<crate::overlay::OverlayAction>,
     measures: Vec<Rc<dyn Measure>>,
+    /// Path of the root-tree node subscribing right now.
+    subscribing: Option<Vec<usize>>,
+    /// Areas whose drawn content moved down by `dy` this frame.
+    scrolls: Vec<(Rect, f32)>,
     clocks: Vec<alloc::rc::Weak<dyn Clock>>,
 }
 
@@ -61,20 +78,40 @@ impl DirtyRect {
     /// An empty tracker: no dirty region, no pending layout.
     pub const fn new() -> Self {
         Self {
-            region: None,
+            region: Vec::new(),
             layout_dirty: false,
             layout_in_place: false,
             focus_request: false,
             cursor: None,
             overlay_actions: Vec::new(),
             measures: Vec::new(),
+            subscribing: None,
+            scrolls: Vec::new(),
             clocks: Vec::new(),
         }
     }
 
     /// Advance `clock` with the app until its node leaves the tree.
     pub(crate) fn add_clock(&mut self, clock: &Rc<dyn Clock>) {
-        self.clocks.push(Rc::downgrade(clock));
+        // A subtree subscribed again registers its clocks again.
+        let known = self
+            .clocks
+            .iter()
+            .any(|c| core::ptr::addr_eq(c.as_ptr(), Rc::as_ptr(clock)));
+        if !known {
+            self.clocks.push(Rc::downgrade(clock));
+        }
+    }
+
+    /// Path, in the root tree, of the node whose `collect_dirty_handles` is
+    /// running; `None` outside the root tree's subscription walk. A
+    /// [`Measure`] probe keeps it as its [`Measure::node_path`].
+    pub fn subscribing_path(&self) -> Option<Vec<usize>> {
+        self.subscribing.clone()
+    }
+
+    pub(crate) fn set_subscribing(&mut self, path: Option<Vec<usize>>) {
+        self.subscribing = path;
     }
 
     /// Forget every clock (the tree is about to subscribe again).
@@ -118,12 +155,37 @@ impl DirtyRect {
         core::mem::take(&mut self.overlay_actions)
     }
 
-    /// Union `rect` into the accumulated damage region.
+    /// Add `rect` to the damage: merged with the rectangles it overlaps.
     pub fn mark(&mut self, rect: Rect) {
-        self.region = Some(match self.region {
-            Some(acc) => acc.union(rect),
-            None => rect,
-        });
+        if rect.w <= 0.0 || rect.h <= 0.0 {
+            return;
+        }
+        let mut rect = rect;
+        while let Some(i) = self.region.iter().position(|r| r.intersects(rect)) {
+            rect = rect.union(self.region.swap_remove(i));
+        }
+        self.region.push(rect);
+        if self.region.len() > MAX_RECTS {
+            self.merge_cheapest_pair();
+        }
+    }
+
+    /// Merge the two rectangles whose union adds the least area.
+    fn merge_cheapest_pair(&mut self) {
+        let area = |r: Rect| r.w * r.h;
+        let mut best = (0, 1, f32::INFINITY);
+        for i in 0..self.region.len() {
+            for j in i + 1..self.region.len() {
+                let (a, b) = (self.region[i], self.region[j]);
+                let growth = area(a.union(b)) - area(a) - area(b);
+                if growth < best.2 {
+                    best = (i, j, growth);
+                }
+            }
+        }
+        let b = self.region.swap_remove(best.1);
+        let a = self.region.swap_remove(best.0);
+        self.mark(a.union(b));
     }
 
     /// Ask for a full layout (and full repaint) before the next frame.
@@ -171,14 +233,41 @@ impl DirtyRect {
 
     /// Mark the entire surface as dirty.
     pub(crate) fn mark_all(&mut self, w: f32, h: f32) {
-        self.region = Some(Rect::new(0.0, 0.0, w, h));
+        self.region.clear();
+        self.region.push(Rect::new(0.0, 0.0, w, h));
     }
 
     /// Take the accumulated region and reset to clean.
     ///
     /// Returns `None` if nothing was marked dirty since the last call.
+    #[cfg(test)]
     pub(crate) fn take(&mut self) -> Option<Rect> {
-        self.region.take()
+        let rects = self.take_rects();
+        rects.into_iter().reduce(Rect::union)
+    }
+
+    /// `rect`'s content moved down by `dy` pixels: the runner moves the
+    /// pixels already drawn and repaints the uncovered strip, or repaints
+    /// all of `rect` when it cannot.
+    pub(crate) fn scroll(&mut self, rect: Rect, dy: f32) {
+        match self.scrolls.iter_mut().find(|(r, _)| *r == rect) {
+            Some((_, total)) => *total += dy,
+            None => self.scrolls.push((rect, dy)),
+        }
+    }
+
+    pub(crate) fn take_scrolls(&mut self) -> Vec<(Rect, f32)> {
+        core::mem::take(&mut self.scrolls)
+    }
+
+    /// Whether marked damage touches `rect`.
+    pub(crate) fn damage_touches(&self, rect: Rect) -> bool {
+        self.region.iter().any(|r| r.intersects(rect))
+    }
+
+    /// Take the damage as its disjoint rectangles (at most four) and reset.
+    pub(crate) fn take_rects(&mut self) -> Vec<Rect> {
+        core::mem::take(&mut self.region)
     }
 }
 

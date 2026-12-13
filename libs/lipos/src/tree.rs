@@ -34,14 +34,46 @@ pub(crate) fn node_at<'a>(mut node: &'a dyn Node, path: &[usize]) -> Option<&'a 
     Some(node)
 }
 
-/// Serve pending in-place layouts (`Node::layout_in_place`) in the tree.
-pub(crate) fn layout_in_place(node: &mut dyn Node, cx: &mut LayoutCx<'_>) {
+/// Serve pending in-place layouts (`Node::layout_in_place`) in the tree,
+/// appending the path (below `path`) of each node that laid out to `out`.
+pub(crate) fn layout_in_place(
+    node: &mut dyn Node,
+    cx: &mut LayoutCx<'_>,
+    path: &mut NodePath,
+    out: &mut Vec<NodePath>,
+) {
     if node.layout_in_place(cx) {
+        out.push(path.clone());
         return;
     }
     for slot in 0..node.child_count() {
         if let Some(child) = node.child_mut(slot) {
-            layout_in_place(child, cx);
+            path.push(slot);
+            layout_in_place(child, cx, path, out);
+            path.pop();
+        }
+    }
+}
+
+/// Subscribe every node of the tree below `path`, keeping each node's
+/// handles with its path so a subtree can be subscribed again alone.
+pub(crate) fn subscribe_paths(
+    node: &mut dyn Node,
+    region: &DirtyRegion,
+    path: &mut NodePath,
+    out: &mut Vec<(NodePath, Vec<SubscriptionHandle>)>,
+) {
+    region.borrow_mut().set_subscribing(Some(path.clone()));
+    let handles = node.collect_dirty_handles(Rc::clone(region));
+    region.borrow_mut().set_subscribing(None);
+    if !handles.is_empty() {
+        out.push((path.clone(), handles));
+    }
+    for slot in 0..node.child_count() {
+        if let Some(child) = node.child_mut(slot) {
+            path.push(slot);
+            subscribe_paths(child, region, path, out);
+            path.pop();
         }
     }
 }

@@ -458,6 +458,16 @@ impl Node for FlexBox {
         self.bounds_cache.get()
     }
 
+    fn paints_over_children(&self) -> bool {
+        false
+    }
+
+    fn translate(&mut self, d: crate::layout::Point) -> bool {
+        self.bounds_cache
+            .set(self.bounds_cache.get().offset(d.x, d.y));
+        crate::node::translate_children(self, d)
+    }
+
     fn paint(&self, cx: &mut RenderCtx<'_>) {
         crate::node::paint_children(self.children.iter().map(|i| i.node.as_ref()), cx);
     }

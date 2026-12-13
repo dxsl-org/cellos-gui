@@ -50,6 +50,9 @@ impl<N: Node> Node for Spy<N> {
     fn bounds(&self) -> Rect {
         self.inner.bounds()
     }
+    fn translate(&mut self, d: Point) -> bool {
+        self.inner.translate(d)
+    }
     fn paint(&self, cx: &mut RenderCtx<'_>) {
         self.inner.paint(cx)
     }
@@ -213,6 +216,63 @@ fn bench_retained_tick() {
                     },
                 ]
             }),
+        );
+    }
+}
+
+/// `n` rows like [`fixture`]'s inside a `ScrollArea`, scrolled every tick.
+fn scroll_fixture(n: usize) -> Fixture {
+    let mut rows: Vec<Box<dyn Node>> = Vec::with_capacity(n);
+    for i in 0..n {
+        rows.push(Box::new(
+            crate::widgets::FlexBox::row()
+                .hug()
+                .with_children(alloc::vec![
+                    Box::new(Text::new(format!("Row {i:05} ab"))) as Box<dyn Node>,
+                    Box::new(Button::new("Go")),
+                    Box::new(ProgressBar::new(0.25f32)),
+                ]),
+        ));
+    }
+    let layouts = Rc::new(Cell::new(0));
+    let column = crate::widgets::FlexBox::column().hug().with_children(rows);
+    let root = Spy {
+        inner: crate::widgets::ScrollArea::new(column),
+        bounds: Rc::new(Cell::new(Rect::ZERO)),
+        layouts: layouts.clone(),
+    };
+    let target = BufferTarget::new(1280, 800);
+    let mut app = App::new(root, Box::new(TargetRenderer::new(target)));
+    app.tick(&[]);
+    Fixture {
+        app,
+        texts: Vec::new(),
+        values: Vec::new(),
+        buttons: [
+            Rc::new(Cell::new(Rect::ZERO)),
+            Rc::new(Cell::new(Rect::ZERO)),
+        ],
+        layouts,
+    }
+}
+
+#[test]
+#[ignore = "benchmark; run explicitly with --ignored --nocapture"]
+fn bench_scroll_tick() {
+    std::println!("scenario                      n      median_us  layouts/tick");
+    for n in [500usize, 5_000] {
+        let mut f = scroll_fixture(n);
+        let (us, layouts) = measure(&mut f, |i, _| {
+            let delta_y = if i % 2 == 0 { -3.0 } else { 3.0 };
+            alloc::vec![Event::Scroll {
+                pos: Point::new(400.0, 400.0),
+                delta_x: 0.0,
+                delta_y,
+            }]
+        });
+        std::println!(
+            "{:<28} {n:>6} {us:>12} {layouts:>13.2}",
+            "R1 scroll 3 lines"
         );
     }
 }

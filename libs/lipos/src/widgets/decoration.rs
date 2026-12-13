@@ -303,6 +303,12 @@ impl Node for Decoration {
         self.bounds_cache.get()
     }
 
+    fn translate(&mut self, d: crate::layout::Point) -> bool {
+        self.bounds_cache
+            .set(self.bounds_cache.get().offset(d.x, d.y));
+        crate::node::translate_children(self, d)
+    }
+
     fn paint_overflow(&self) -> f32 {
         self.look.shadow.overflow()
     }

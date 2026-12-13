@@ -85,6 +85,12 @@ impl Node for Image {
         self.bounds_cache.get()
     }
 
+    fn translate(&mut self, d: crate::layout::Point) -> bool {
+        self.bounds_cache
+            .set(self.bounds_cache.get().offset(d.x, d.y));
+        true
+    }
+
     fn paint(&self, cx: &mut RenderCtx<'_>) {
         if let Some(bitmap) = &*self.source.get() {
             cx.canvas.draw_bitmap(self.bounds_cache.get(), bitmap);

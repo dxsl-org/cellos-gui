@@ -46,6 +46,8 @@ pub struct ScrollArea {
     last: Cell<Option<Constraints>>,
     /// A scroll changed the offset since the last layout.
     scrolled: Cell<bool>,
+    /// The `(scroll_x, scroll_y)` the child is laid out at.
+    laid_at: Cell<Point>,
     /// Scroll bar width from the theme at the last layout or measure.
     bar_w: Cell<f32>,
 }
@@ -63,6 +65,7 @@ impl ScrollArea {
             bounds_cache: Cell::new(Rect::ZERO),
             last: Cell::new(None),
             scrolled: Cell::new(false),
+            laid_at: Cell::new(Point::ZERO),
             bar_w: Cell::new(crate::theme::Metrics::DEFAULT.scrollbar_width),
         }
     }
@@ -98,6 +101,8 @@ impl ScrollArea {
     }
 
     fn layout_content(&mut self, origin: Point, max: Size, cx: &mut LayoutCx<'_>) -> Size {
+        self.laid_at
+            .set(Point::new(self.scroll_x.get(), self.scroll_y.get()));
         let at = Point::new(
             origin.x - self.scroll_x.get(),
             origin.y - self.scroll_y.get(),
@@ -149,18 +154,45 @@ impl Node for ScrollArea {
         self.viewport(constraints, content)
     }
 
+    fn relayout_inside(&mut self, cx: &mut LayoutCx<'_>) -> bool {
+        let Some(constraints) = self.last.get() else {
+            return false;
+        };
+        let before = self.bounds_cache.get();
+        self.layout(constraints, cx);
+        self.bounds_cache.get() == before
+    }
+
     fn layout_in_place(&mut self, cx: &mut LayoutCx<'_>) -> bool {
-        match self.last.get() {
-            Some(constraints) if self.scrolled.get() => {
-                self.layout(constraints, cx);
-                true
-            }
-            _ => false,
+        let Some(constraints) = self.last.get().filter(|_| self.scrolled.get()) else {
+            return false;
+        };
+        // A scroll moves the content: shift it, laying out only if some
+        // node in it cannot be moved.
+        let (was, now) = (
+            self.laid_at.get(),
+            Point::new(self.scroll_x.get(), self.scroll_y.get()),
+        );
+        self.scrolled.set(false);
+        if self
+            .child
+            .translate(Point::new(was.x - now.x, was.y - now.y))
+        {
+            self.laid_at.set(now);
+        } else {
+            self.layout(constraints, cx);
         }
+        true
     }
 
     fn bounds(&self) -> Rect {
         self.bounds_cache.get()
+    }
+
+    fn translate(&mut self, d: crate::layout::Point) -> bool {
+        self.bounds_cache
+            .set(self.bounds_cache.get().offset(d.x, d.y));
+        crate::node::translate_children(self, d)
     }
 
     fn paint(&self, cx: &mut RenderCtx<'_>) {
@@ -248,11 +280,20 @@ impl Node for ScrollArea {
                     0.0
                 };
                 if new_y != self.scroll_y.get() || new_x != self.scroll_x.get() {
+                    let dy = self.scroll_y.get() - new_y;
+                    let sideways = self.horizontal || new_x != self.scroll_x.get();
                     self.scroll_y.set(new_y);
                     self.scroll_x.set(new_x);
                     self.scrolled.set(true);
                     cx.relayout_in_place();
-                    cx.repaint(b);
+                    if sideways {
+                        cx.repaint(b);
+                    } else {
+                        // The content moves as drawn; the bar is redrawn.
+                        let bar = self.bar_w.get();
+                        cx.repaint_scrolled(Rect::new(b.x, b.y, (b.w - bar).max(0.0), b.h), dy);
+                        cx.repaint(Rect::new(b.x + b.w - bar, b.y, bar, b.h));
+                    }
                 }
                 true
             }

@@ -67,9 +67,15 @@ struct TextMeasure {
     shape: Rc<Shape>,
     /// The size the text asked for at the last layout and the room it had.
     laid_out: Rc<Cell<(Size, Size)>>,
+    /// The widget's node path when it subscribed.
+    path: Option<alloc::vec::Vec<usize>>,
 }
 
 impl Measure for TextMeasure {
+    fn node_path(&self) -> Option<&[usize]> {
+        self.path.as_deref()
+    }
+
     fn changed(&self, font: &mut FontContext) -> bool {
         let (size, room) = self.laid_out.get();
         self.text
@@ -212,6 +218,11 @@ impl Node for Text {
         self.bounds
     }
 
+    fn translate(&mut self, d: crate::layout::Point) -> bool {
+        self.bounds = self.bounds.offset(d.x, d.y);
+        true
+    }
+
     fn paint(&self, cx: &mut RenderCtx<'_>) {
         let b = self.bounds;
         let color = self
@@ -255,6 +266,7 @@ impl Node for Text {
             text: self.text.downgrade(),
             shape: self.shape.clone(),
             laid_out: self.laid_out.clone(),
+            path: region.borrow().subscribing_path(),
         });
         let mut handles = alloc::vec::Vec::new();
         if let Some(color) = &self.color {

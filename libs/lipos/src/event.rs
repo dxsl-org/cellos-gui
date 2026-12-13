@@ -274,6 +274,13 @@ impl<'a> EventCx<'a> {
         self.region.borrow_mut().mark(rect);
     }
 
+    /// Repaint `rect`, whose content moved down by `dy` pixels (up when
+    /// negative) and is otherwise unchanged (a scroll): the app may move the
+    /// pixels already drawn and repaint only the strip that uncovers.
+    pub fn repaint_scrolled(&self, rect: Rect, dy: f32) {
+        self.region.borrow_mut().scroll(rect, dy);
+    }
+
     /// Lay the tree out again and repaint everything.
     pub fn relayout(&self) {
         self.region.borrow_mut().request_layout();

@@ -44,9 +44,15 @@ struct SpanMeasure {
     spans: WeakSignal<Vec<TextSpan>>,
     cache: Rc<RefCell<WrapCache>>,
     line_spacing: f32,
+    /// The widget's node path when it subscribed.
+    path: Option<alloc::vec::Vec<usize>>,
 }
 
 impl Measure for SpanMeasure {
+    fn node_path(&self) -> Option<&[usize]> {
+        self.path.as_deref()
+    }
+
     fn changed(&self, font: &mut FontContext) -> bool {
         let Some(spans) = self.spans.upgrade() else {
             return false;
@@ -155,6 +161,11 @@ impl Node for RichText {
         self.bounds
     }
 
+    fn translate(&mut self, d: crate::layout::Point) -> bool {
+        self.bounds = self.bounds.offset(d.x, d.y);
+        true
+    }
+
     fn selectable_text(&self) -> Option<&dyn SelectableText> {
         Some(self)
     }
@@ -198,6 +209,7 @@ impl Node for RichText {
             spans: self.spans.downgrade(),
             cache: self.cache.clone(),
             line_spacing: self.line_spacing,
+            path: region.borrow().subscribing_path(),
         });
         let marks = region.clone();
         let h = self.spans.subscribe(move || {
