@@ -22,7 +22,9 @@ mod app_runner;
 mod app_theme;
 mod canvas;
 #[cfg(feature = "std")]
-mod channel;
+pub mod channel;
+#[cfg(all(test, feature = "std"))]
+mod channel_tests;
 mod close;
 mod component;
 pub mod date;
@@ -86,7 +88,7 @@ pub mod render {
 
 pub use app_runner::App;
 #[cfg(feature = "std")]
-pub use channel::Sender;
+pub use channel::{Sender, TrySendError};
 pub use close::CloseHandle;
 pub use component::{Callback, TreeSlot};
 pub use focus::FocusHandle;

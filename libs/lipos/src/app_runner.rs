@@ -13,6 +13,9 @@
 //!
 //! Consuming an event only stops its propagation; it implies no repaint.
 
+#[cfg(feature = "std")]
+#[path = "app_channels.rs"]
+mod app_channels;
 #[path = "app_close.rs"]
 mod app_close;
 #[path = "app_focus.rs"]

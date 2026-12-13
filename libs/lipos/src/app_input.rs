@@ -153,44 +153,6 @@ impl App {
     }
 }
 
-#[cfg(feature = "std")]
-impl App {
-    /// A way in from other threads: values sent through the returned
-    /// [`Sender`](crate::Sender) reach `receive` on this thread at the next
-    /// tick (it may set signals), and wake the adapter's event loop.
-    ///
-    /// ```
-    /// use lipos::prelude::*;
-    /// use lipos::render::{BufferTarget, TargetRenderer};
-    ///
-    /// let status = Signal::new(String::from("working"));
-    /// let mut app = App::new(Text::new(&status), Box::new(TargetRenderer::new(BufferTarget::new(100, 20))));
-    /// let done = app.channel({
-    ///     let status = status.clone();
-    ///     move |text: String| status.set(text)
-    /// });
-    /// std::thread::spawn(move || done.send(String::from("done"))).join().unwrap();
-    /// app.tick(&[]);
-    /// assert_eq!(*status.get(), "done");
-    /// ```
-    pub fn channel<T: Send + 'static>(
-        &mut self,
-        receive: impl Fn(T) + 'static,
-    ) -> crate::Sender<T> {
-        let (sender, inbox) = crate::channel::pair(receive, &self.waker);
-        self.inboxes.push(inbox);
-        sender
-    }
-
-    /// Run `wake` (from any thread) whenever a value is sent: an adapter
-    /// asks its event loop for a tick.
-    pub fn set_waker(&mut self, wake: impl Fn() + Send + Sync + 'static) {
-        if let Ok(mut slot) = self.waker.lock() {
-            *slot = Some(alloc::sync::Arc::new(wake));
-        }
-    }
-}
-
 /// [`App::platform`]: whatever platform the app has now.
 struct PlatformHandle(Rc<core::cell::RefCell<Rc<dyn Platform>>>);
 

@@ -42,6 +42,7 @@ fontdb = { version = "0.24", optional = true, default-features = false, features
 
 [dev-dependencies]
 lipos-designs = { path = "../lipos-designs", version = "0.3.0" }
+tokio = { version = "1", default-features = false, features = ["rt", "time"] }
 
 [[example]]
 name = "composer"
