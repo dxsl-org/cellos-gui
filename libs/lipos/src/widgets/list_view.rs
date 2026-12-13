@@ -382,8 +382,10 @@ impl Node for ListView {
 
         let b = self.bounds_cache.get();
         let consumed = match event {
-            Event::Scroll { pos, delta_y, .. } if b.contains(*pos) => {
-                let new_off = (self.scroll_offset.get() - delta_y * SCROLL_SPEED)
+            Event::Scroll {
+                pos, delta_y, unit, ..
+            } if b.contains(*pos) => {
+                let new_off = (self.scroll_offset.get() - unit.to_pixels(*delta_y, SCROLL_SPEED))
                     .clamp(0.0, self.max_scroll());
                 self.scroll_offset.set(new_off);
                 true
@@ -881,8 +883,10 @@ impl crate::node::Node for VirtualListView {
         let b = self.bounds_cache.get();
         let consumed = 'handled: {
             match event {
-                crate::event::Event::Scroll { pos, delta_y, .. } if b.contains(*pos) => {
-                    self.scroll_y -= delta_y * SCROLL_SPEED;
+                crate::event::Event::Scroll {
+                    pos, delta_y, unit, ..
+                } if b.contains(*pos) => {
+                    self.scroll_y -= unit.to_pixels(*delta_y, SCROLL_SPEED);
                     self.clamp_scroll();
                     self.rebind_slots();
                     true

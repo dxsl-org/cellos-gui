@@ -119,15 +119,19 @@ pub enum Event {
         /// Button released.
         button: MouseButton,
     },
-    /// Wheel or touchpad scroll, in lines; positive `delta_y` scrolls up
+    /// Wheel or touchpad scroll, in `unit`s; positive `delta_y` scrolls up
     /// (content moves down), positive `delta_x` scrolls left.
     Scroll {
         /// Pointer position, screen-space pixels.
         pos: Point,
-        /// Horizontal scroll in lines; positive scrolls left.
+        /// Horizontal scroll in `unit`s; positive scrolls left.
         delta_x: f32,
-        /// Vertical scroll in lines; positive scrolls up.
+        /// Vertical scroll in `unit`s; positive scrolls up.
         delta_y: f32,
+        /// What the deltas count: wheel notches (lines) or, from a touchpad,
+        /// pixels — physical going into `App::tick` (as positions are),
+        /// logical when widgets receive them.
+        unit: ScrollUnit,
     },
 
     // Touch — same BottomUp routing as mouse. `finger_id` disambiguates contacts.
@@ -196,6 +200,40 @@ pub enum Event {
     Focus,
     /// The widget lost keyboard focus.
     Blur,
+}
+
+/// Pixels a line of scroll counts as when a widget wants lines from a
+/// pixel delta ([`ScrollUnit::to_lines`]).
+pub const PIXELS_PER_LINE: f32 = 20.0;
+
+/// What a scroll delta counts.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ScrollUnit {
+    /// Wheel notches: each widget decides how far a line moves.
+    #[default]
+    Lines,
+    /// Pixels (a touchpad or a precise wheel), to follow exactly; logical
+    /// by the time a widget sees them.
+    Pixels,
+}
+
+impl ScrollUnit {
+    /// `delta` in pixels, a line moving `line` pixels.
+    pub fn to_pixels(self, delta: f32, line: f32) -> f32 {
+        match self {
+            Self::Lines => delta * line,
+            Self::Pixels => delta,
+        }
+    }
+
+    /// `delta` in lines, [`PIXELS_PER_LINE`] pixels making one.
+    pub fn to_lines(self, delta: f32) -> f32 {
+        match self {
+            Self::Lines => delta,
+            Self::Pixels => delta / PIXELS_PER_LINE,
+        }
+    }
 }
 
 impl Event {

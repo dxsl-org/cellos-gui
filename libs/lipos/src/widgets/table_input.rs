@@ -107,9 +107,13 @@ pub(super) fn event<T: Clone + 'static>(
             pos,
             delta_x,
             delta_y,
+            unit,
         } if b.contains(*pos) => {
             let s = t.scroll.get();
-            let to = Point::new(s.x - delta_x * SCROLL_SPEED, s.y - delta_y * SCROLL_SPEED);
+            let to = Point::new(
+                s.x - unit.to_pixels(*delta_x, SCROLL_SPEED),
+                s.y - unit.to_pixels(*delta_y, SCROLL_SPEED),
+            );
             t.scroll_to(to, cx);
             true
         }

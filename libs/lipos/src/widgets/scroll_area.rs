@@ -259,6 +259,7 @@ impl Node for ScrollArea {
                 pos,
                 delta_x,
                 delta_y,
+                unit,
             } if b.contains(*pos) => {
                 // The sideways part goes to the content first (a wide code
                 // block or table scrolls inside itself), then to this area.
@@ -267,15 +268,17 @@ impl Node for ScrollArea {
                         pos: *pos,
                         delta_x: *delta_x,
                         delta_y: 0.0,
+                        unit: *unit,
                     };
                     self.child.event(&only_x, cx)
                 };
                 let delta_x = if sideways { 0.0 } else { *delta_x };
                 // delta_y: negative = scroll down (conventional mouse wheel direction)
-                let new_y =
-                    (self.scroll_y.get() - delta_y * SCROLL_SPEED).clamp(0.0, self.max_scroll());
+                let new_y = (self.scroll_y.get() - unit.to_pixels(*delta_y, SCROLL_SPEED))
+                    .clamp(0.0, self.max_scroll());
                 let new_x = if self.horizontal {
-                    (self.scroll_x.get() - delta_x * SCROLL_SPEED).clamp(0.0, self.max_scroll_x())
+                    (self.scroll_x.get() - unit.to_pixels(delta_x, SCROLL_SPEED))
+                        .clamp(0.0, self.max_scroll_x())
                 } else {
                     0.0
                 };
@@ -343,6 +346,7 @@ mod tests {
                     delta_x: 0.0,
                     pos: crate::layout::Point::new(5.0, 5.0),
                     delta_y: -1.0,
+                    unit: crate::event::ScrollUnit::Lines,
                 },
             );
         }
@@ -387,6 +391,7 @@ mod tests {
             pos: Point::new(20.0, 20.0),
             delta_x: -5.0,
             delta_y: 0.0,
+            unit: crate::event::ScrollUnit::Lines,
         }]);
         h.frame();
         h.send(&[

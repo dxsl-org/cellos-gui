@@ -108,6 +108,7 @@ fn the_wheel_over_the_area_goes_to_its_handler() {
         pos: pt(x, 10.0),
         delta_x: 0.0,
         delta_y: -2.0,
+        unit: crate::event::ScrollUnit::Lines,
     };
     h.send(&[scroll(10.0), scroll(150.0)]);
     assert_eq!(*wheel.borrow(), [(0.0, -2.0)]);

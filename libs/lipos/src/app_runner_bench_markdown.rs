@@ -202,6 +202,7 @@ fn bench_markdown_document() {
                 delta_x: 0.0,
                 pos: Point::new(640.0, 400.0),
                 delta_y,
+                unit: crate::event::ScrollUnit::Lines,
             }]
         }),
     );

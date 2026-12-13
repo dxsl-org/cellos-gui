@@ -28,6 +28,11 @@ pub(crate) mod line_chart;
 pub(crate) mod list_view;
 pub(crate) mod markdown;
 pub(crate) mod menu;
+mod message_list;
+#[cfg(test)]
+mod message_list_bench;
+#[cfg(test)]
+mod message_list_tests;
 pub(crate) mod model_rows;
 pub(crate) mod plain_text;
 pub(crate) mod popup_anchor;
@@ -86,6 +91,7 @@ pub use line_chart::{LineChart, Series};
 pub use list_view::{ListDataProvider, ListView, VecProvider, VirtualListView};
 pub use markdown::{CodeStyle, Markdown, MarkdownSource};
 pub use menu::{ContextMenuArea, Menu, MenuBar, MenuItem};
+pub use message_list::{KeyedProvider, MessageList, MessageListHandle, ModelRows, ScrollAlign};
 pub use plain_text::Text;
 pub use popup_anchor::PopupAnchor;
 pub use progress_bar::{Orientation, ProgressBar};

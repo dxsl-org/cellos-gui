@@ -154,6 +154,7 @@ fn a_wide_table_scrolls_sideways() {
                 pos: Point::new(10.0, 10.0),
                 delta_x: dx,
                 delta_y: 0.0,
+                unit: crate::event::ScrollUnit::Lines,
             },
         )
     };
@@ -235,6 +236,7 @@ fn a_streamed_code_block_keeps_its_sideways_scroll() {
             pos: at,
             delta_x: -2.0,
             delta_y: 0.0,
+            unit: crate::event::ScrollUnit::Lines,
         },
     );
     source.append("more");

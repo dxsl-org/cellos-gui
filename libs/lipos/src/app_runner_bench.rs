@@ -268,6 +268,7 @@ fn bench_scroll_tick() {
                 pos: Point::new(400.0, 400.0),
                 delta_x: 0.0,
                 delta_y,
+                unit: crate::event::ScrollUnit::Lines,
             }]
         });
         std::println!(

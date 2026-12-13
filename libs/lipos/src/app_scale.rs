@@ -49,11 +49,22 @@ pub(crate) fn logical_event(ev: &Event, scale: f32) -> Event {
             pos,
             delta_x,
             delta_y,
-        } => Event::Scroll {
-            pos: p(pos),
-            delta_x: *delta_x,
-            delta_y: *delta_y,
-        },
+            unit,
+        } => {
+            // Pixel deltas arrive physical; lines are lines.
+            let k = if *unit == crate::event::ScrollUnit::Pixels {
+                1.0 / scale
+            } else {
+                1.0
+            };
+            Event::Scroll {
+                pos: p(pos),
+                delta_x: *delta_x * k,
+                delta_y: *delta_y * k,
+                unit: *unit,
+            }
+        }
+
         Event::TouchBegin { pos, finger_id } => Event::TouchBegin {
             pos: p(pos),
             finger_id: *finger_id,

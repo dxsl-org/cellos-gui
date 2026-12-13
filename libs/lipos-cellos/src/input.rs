@@ -81,6 +81,7 @@ fn input_event_to_lipos(ev: &InputEvent, cursor: &mut Point) -> Vec<Event> {
             delta_x: *dx as f32,
             pos: *cursor,
             delta_y: *dy as f32,
+            unit: lipos::event::ScrollUnit::Lines,
         }],
     }
 }

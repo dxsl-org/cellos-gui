@@ -174,8 +174,9 @@ impl Markdown {
         self
     }
 
-    /// Scrolls the code block or table under `pos` sideways; true if it moved.
-    fn scroll_sideways(&mut self, pos: Point, delta_x: f32, cx: &EventCx<'_>) -> bool {
+    /// Scrolls the code block or table under `pos` sideways by `dx` pixels;
+    /// true if it moved.
+    fn scroll_sideways(&mut self, pos: Point, dx: f32, cx: &EventCx<'_>) -> bool {
         let mut doc = self.doc.borrow_mut();
         let b = self.bounds;
         let Some(laid) = doc.laid.iter_mut().find(|l| {
@@ -184,7 +185,7 @@ impl Markdown {
         }) else {
             return false;
         };
-        let to = (laid.scroll_x - delta_x * SCROLL_STEP).clamp(0.0, laid.max_scroll());
+        let to = (laid.scroll_x - dx).clamp(0.0, laid.max_scroll());
         if to == laid.scroll_x {
             return false;
         }
@@ -274,8 +275,10 @@ impl Node for Markdown {
 
     fn event(&mut self, event: &Event, cx: &EventCx<'_>) -> bool {
         match *event {
-            Event::Scroll { pos, delta_x, .. } if delta_x != 0.0 && self.bounds.contains(pos) => {
-                return self.scroll_sideways(pos, delta_x, cx);
+            Event::Scroll {
+                pos, delta_x, unit, ..
+            } if delta_x != 0.0 && self.bounds.contains(pos) => {
+                return self.scroll_sideways(pos, unit.to_pixels(delta_x, SCROLL_STEP), cx);
             }
             Event::MousePress {
                 pos,

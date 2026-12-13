@@ -105,17 +105,19 @@ fn buttons_carry_the_cursor_position() {
 }
 
 #[test]
-fn wheel_lines_and_pixels_share_one_unit() {
+fn a_wheel_turns_lines_and_a_touchpad_pixels() {
     let pos = Point::new(1.0, 2.0);
     let line = scroll(MouseScrollDelta::LineDelta(1.0, 2.0), pos);
     assert!(
-        matches!(line, Event::Scroll { delta_x, delta_y, .. } if delta_x == 1.0 && delta_y == 2.0)
+        matches!(line, Event::Scroll { delta_x, delta_y, unit: ScrollUnit::Lines, .. } if delta_x == 1.0 && delta_y == 2.0)
     );
     let pixels = scroll(
         MouseScrollDelta::PixelDelta(PhysicalPosition::new(0.0, -40.0)),
         pos,
     );
-    assert!(matches!(pixels, Event::Scroll { delta_y, .. } if delta_y == -2.0));
+    assert!(
+        matches!(pixels, Event::Scroll { delta_y, unit: ScrollUnit::Pixels, .. } if delta_y == -40.0)
+    );
 }
 
 #[test]

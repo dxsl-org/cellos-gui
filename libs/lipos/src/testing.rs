@@ -203,6 +203,7 @@ impl Harness {
             pos: Point::new(x, y),
             delta_x: dx,
             delta_y: dy,
+            unit: crate::event::ScrollUnit::Lines,
         }]);
     }
 

@@ -5,13 +5,10 @@
 //! Ctrl alone is a shortcut and dropped; Ctrl+Alt (Windows AltGr) and Alt
 //! (macOS Option) still type characters such as `@` or `{`.
 
-use lipos::event::{Event, KeyCode, Modifiers, MouseButton};
+use lipos::event::{Event, KeyCode, Modifiers, MouseButton, ScrollUnit};
 use lipos::layout::Point;
 use winit::event::{ElementState, MouseScrollDelta};
 use winit::keyboard::{Key, ModifiersState, NamedKey};
-
-/// Pixels per wheel line for touchpads that report pixel deltas.
-const PIXELS_PER_LINE: f32 = 20.0;
 
 pub fn modifiers(state: ModifiersState) -> Modifiers {
     Modifiers::new(
@@ -100,18 +97,18 @@ pub fn button(button: winit::event::MouseButton, state: ElementState, pos: Point
     })
 }
 
-/// Wheel lines, positive = scroll up (content moves down), as on Cellos.
+/// A wheel turn in lines, a touchpad's in (physical) pixels; positive =
+/// scroll up (content moves down), as on Cellos.
 pub fn scroll(delta: MouseScrollDelta, pos: Point) -> Event {
-    let (delta_x, delta_y) = match delta {
-        MouseScrollDelta::LineDelta(x, y) => (x, y),
-        MouseScrollDelta::PixelDelta(d) => {
-            (d.x as f32 / PIXELS_PER_LINE, d.y as f32 / PIXELS_PER_LINE)
-        }
+    let (delta_x, delta_y, unit) = match delta {
+        MouseScrollDelta::LineDelta(x, y) => (x, y, ScrollUnit::Lines),
+        MouseScrollDelta::PixelDelta(d) => (d.x as f32, d.y as f32, ScrollUnit::Pixels),
     };
     Event::Scroll {
         pos,
         delta_x,
         delta_y,
+        unit,
     }
 }
 

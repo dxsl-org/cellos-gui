@@ -1093,6 +1093,7 @@ mod tests {
             delta_x: 0.0,
             pos: Point::new(50.0, 50.0),
             delta_y: -1.0,
+            unit: crate::event::ScrollUnit::Lines,
         };
         assert!(app.tick(&[notch]), "the viewport repaints");
         assert_eq!(root_layouts.get(), 1, "no full layout");

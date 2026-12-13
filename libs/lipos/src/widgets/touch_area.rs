@@ -226,9 +226,10 @@ impl Node for TouchArea {
                 pos,
                 delta_x,
                 delta_y,
+                unit,
             } if self.on_scroll.is_some() && bounds.contains(*pos) => {
                 if let Some(cb) = &self.on_scroll {
-                    cb(*delta_x, *delta_y);
+                    cb(unit.to_lines(*delta_x), unit.to_lines(*delta_y));
                 }
                 true
             }

@@ -40,6 +40,7 @@ fn keys_buttons_and_the_wheel_step_and_clamp() {
         pos: Point::new(10.0, 10.0),
         delta_x: 0.0,
         delta_y: -1.0,
+        unit: crate::event::ScrollUnit::Lines,
     }]);
     assert_eq!(*value.get(), 95);
     // The − button sits right of the field, the + button at the right end.

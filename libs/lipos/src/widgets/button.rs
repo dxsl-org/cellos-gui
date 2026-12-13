@@ -124,9 +124,18 @@ impl Node for Button {
         &mut self,
         region: crate::dirty::DirtyRegion,
     ) -> alloc::vec::Vec<crate::signal::SubscriptionHandle> {
-        self.focus
+        let mut handles = self
+            .focus
             .as_ref()
-            .map_or_else(alloc::vec::Vec::new, |f| f.watch(&region))
+            .map_or_else(alloc::vec::Vec::new, |f| f.watch(&region));
+        // A new label may change the button's width: lay out again.
+        let bounds = self.bounds;
+        handles.push(self.label.subscribe(move || {
+            let mut region = region.borrow_mut();
+            region.mark(bounds);
+            region.request_layout();
+        }));
+        handles
     }
 
     fn activate(&mut self) -> bool {
@@ -199,6 +208,17 @@ mod tests {
     use crate::node::Node;
     use crate::theme::{Theme, DARK_THEME, LIGHT_THEME};
     use crate::widgets::style::test_support::{fills, paint_node, strokes, text_color};
+
+    #[test]
+    fn a_label_signal_repaints_the_button() {
+        let label = crate::signal::Signal::new(alloc::string::String::from("Wait"));
+        let mut h = crate::testing::Harness::new(Button::new(&label), (120, 40));
+        h.frame();
+        label.set(alloc::string::String::from("Go on"));
+        let shown = h.frame();
+        h.app().mark_dirty();
+        assert!(h.frame() == shown, "the old label stayed");
+    }
 
     #[test]
     fn paints_with_theme_button_tokens() {

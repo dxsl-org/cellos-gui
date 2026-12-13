@@ -105,6 +105,7 @@ fn assert_twins<S: PartialEq + core::fmt::Debug>(
                     pos: Point::new(x, y),
                     delta_x: 0.0,
                     delta_y,
+                    unit: lipos::event::ScrollUnit::Lines,
                 }]),
                 Step::RightClick(x, y) => {
                     let (pos, button) = (Point::new(x, y), MouseButton::Right);
