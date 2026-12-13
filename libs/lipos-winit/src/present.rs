@@ -74,6 +74,9 @@ impl SoftPresenter {
         let (Some(w), Some(h)) = (NonZeroU32::new(width), NonZeroU32::new(height)) else {
             return Ok(());
         };
+        // Only when a commit follows: on Wayland it asks for a frame
+        // callback, and one asked for without a commit stops every redraw.
+        self.surface.window().pre_present_notify();
         self.surface.resize(w, h)?;
         let mut buffer = self.surface.buffer_mut()?;
         let full = PixelRect {

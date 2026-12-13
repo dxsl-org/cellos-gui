@@ -19,7 +19,7 @@ use lipos::event::{Event, Modifiers};
 use lipos::layout::Point;
 use lipos::render::{BufferTarget, Renderer, SharedTarget, TargetRenderer};
 use lipos::App;
-use winit::event::{Ime, WindowEvent};
+use winit::event::{ElementState, WindowEvent};
 use winit::window::{Theme, Window, WindowId};
 
 use crate::geometry::{self, WindowGeometry};
@@ -80,8 +80,8 @@ pub struct Embedded {
     files: crate::files::FileBatch,
     cursor: Point,
     mods: Modifiers,
-    /// An input method is composing for us: typed text arrives as its commits.
-    ime: bool,
+    /// Which typed text an input method leaves to key events.
+    ime: crate::ime_gate::ImeGate,
     last_frame: Instant,
     /// We asked for the next `RedrawRequested` (input, resize, timers).
     requested: bool,
@@ -158,7 +158,7 @@ impl Embedded {
             files: Default::default(),
             cursor: Point::new(0.0, 0.0),
             mods: Modifiers::default(),
-            ime: false,
+            ime: Default::default(),
             last_frame: Instant::now(),
             requested: false,
             close: false,
@@ -210,6 +210,7 @@ impl Embedded {
     /// decides); `RedrawRequested` ticks the app and presents the frame.
     /// Errors: the frame could not be presented.
     pub fn handle_event(&mut self, event: &WindowEvent) -> Result<(), Error> {
+        crate::ime_gate::log(event);
         match event {
             WindowEvent::Resized(size) => {
                 if self.resize(size.width, size.height)? {
@@ -265,13 +266,15 @@ impl Embedded {
                 self.pending.push(input::scroll(*delta, self.cursor));
             }
             WindowEvent::KeyboardInput { event, .. } => {
-                // With an input method on, text comes as `Ime::Commit`, not here.
-                let text = event.text.as_deref().filter(|_| !self.ime);
+                let text = match event.state {
+                    ElementState::Pressed => self.ime.key_text(event.text.as_deref()),
+                    ElementState::Released => None,
+                };
                 self.pending
                     .extend(input::key(&event.logical_key, event.state, text, self.mods));
             }
             WindowEvent::Ime(ime) => {
-                self.ime = !matches!(ime, Ime::Disabled);
+                self.ime.ime(ime);
                 self.pending.extend(input::ime(ime.clone()));
             }
             WindowEvent::HoveredFile(path) => self.files.hovered(path),
@@ -345,7 +348,6 @@ impl Embedded {
         let rendered = self
             .app
             .tick_with_dt(&events, u32::try_from(dt).unwrap_or(u32::MAX));
-        self.window.pre_present_notify();
         // A redraw nobody asked for: the window system lost the contents.
         let shown = if !rendered && !asked {
             self.presenter.present_all()?

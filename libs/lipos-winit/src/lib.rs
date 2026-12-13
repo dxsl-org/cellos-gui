@@ -31,6 +31,7 @@ mod files;
 mod geometry;
 mod host;
 mod host_windows;
+mod ime_gate;
 mod input;
 mod platform;
 #[cfg(all(feature = "system-appearance", target_os = "linux"))]

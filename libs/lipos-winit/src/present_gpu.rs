@@ -170,6 +170,8 @@ impl GpuPresenter {
             pass.draw(0..3, 0..1);
         }
         self.gpu.queue.submit([encoder.finish()]);
+        // See `SoftPresenter::copy_out`: only right before a commit.
+        self.window.pre_present_notify();
         self.gpu.queue.present(texture);
         if suboptimal {
             self.surface.configure(&self.gpu.device, &self.config);
