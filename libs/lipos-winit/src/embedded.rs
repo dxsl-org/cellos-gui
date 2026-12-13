@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 
 use lipos::event::{Event, Modifiers};
 use lipos::layout::Point;
-use lipos::render::{BufferTarget, Renderer, TargetRenderer};
+use lipos::render::{BufferTarget, Renderer, SharedTarget, TargetRenderer};
 use lipos::App;
 use winit::event::{Ime, WindowEvent};
 use winit::window::{Theme, Window, WindowId};
@@ -25,8 +25,9 @@ use winit::window::{Theme, Window, WindowId};
 use crate::geometry::{self, WindowGeometry};
 use crate::input;
 use crate::platform::WinitPlatform;
-use crate::present::Presenter;
+use crate::present::Present;
 use crate::system_appearance::{self, Attachment};
+use crate::Backend;
 use crate::{Error, WindowOpener};
 
 /// What [`Embedded::on_geometry`] calls.
@@ -64,9 +65,16 @@ const FRAME: Duration = Duration::from_millis(16);
 /// # let _ = &mut ui; Ok(()) }
 /// ```
 pub struct Embedded {
+    /// Before `window`: a GPU surface goes before the window it shows in.
+    presenter: Box<dyn Present>,
+    /// Presents that showed something, for diagnostics and benches.
+    presented: u64,
+    /// Which presenter that is (`Cpu` or `Gpu`).
+    backend: Backend,
+    /// What Lipos draws into and the presenter shows.
+    back: SharedTarget<BufferTarget>,
     window: Rc<Window>,
     app: App,
-    presenter: Presenter,
     pending: Vec<Event>,
     /// Files dragged or dropped since the last flush.
     files: crate::files::FileBatch,
@@ -98,7 +106,17 @@ impl Embedded {
         make: impl FnOnce(Box<dyn Renderer>) -> App,
         wake: impl Fn() + Send + Sync + 'static,
     ) -> Result<Self, Error> {
-        Self::attach(window, make, None, wake)
+        Self::attach(window, make, None, Backend::Auto, wake)
+    }
+
+    /// [`new`](Self::new), presenting with `backend`.
+    pub fn with_backend(
+        window: Rc<Window>,
+        make: impl FnOnce(Box<dyn Renderer>) -> App,
+        backend: Backend,
+        wake: impl Fn() + Send + Sync + 'static,
+    ) -> Result<Self, Error> {
+        Self::attach(window, make, None, backend, wake)
     }
 
     /// [`new`](Self::new) for a [`Host`](crate::Host) window, whose platform
@@ -107,14 +125,20 @@ impl Embedded {
         window: Rc<Window>,
         make: impl FnOnce(Box<dyn Renderer>) -> App,
         opener: Option<WindowOpener>,
+        backend: Backend,
         wake: impl Fn() + Send + Sync + 'static,
     ) -> Result<Self, Error> {
         let back = Rc::new(RefCell::new(BufferTarget::new(1, 1)));
-        let mut presenter = Presenter::new(window.clone(), back.clone())
-            .map_err(|e| Error::Surface(e.to_string()))?;
+        let (mut presenter, mut backend) = crate::backend::presenter(&window, &back, backend)?;
         let size = window.inner_size();
-        presenter.resize(size.width, size.height);
-        let mut app = make(Box::new(TargetRenderer::from_shared(back)));
+        crate::backend::resize(
+            &mut presenter,
+            &mut backend,
+            (&window, &back),
+            size.width,
+            size.height,
+        )?;
+        let mut app = make(Box::new(TargetRenderer::from_shared(back.clone())));
         app.set_scale(window.scale_factor() as f32);
         app.set_window_state(geometry::state(&window));
         app.set_platform(Box::new(WinitPlatform::new(window.clone(), opener)));
@@ -127,6 +151,9 @@ impl Embedded {
         let mut embedded = Self {
             app,
             presenter,
+            presented: 0,
+            backend,
+            back,
             pending: Vec::new(),
             files: Default::default(),
             cursor: Point::new(0.0, 0.0),
@@ -142,6 +169,18 @@ impl Embedded {
         };
         embedded.redraw();
         Ok(embedded)
+    }
+
+    /// How many frames were sent to the screen (a frame that changed
+    /// nothing is not); idle windows present none.
+    pub fn presented(&self) -> u64 {
+        self.presented
+    }
+
+    /// The presenter in use: `Cpu` or `Gpu` (what was asked for, unless
+    /// the GPU was unavailable).
+    pub fn backend(&self) -> Backend {
+        self.backend
     }
 
     /// The window the app is drawn in.
@@ -173,7 +212,7 @@ impl Embedded {
     pub fn handle_event(&mut self, event: &WindowEvent) -> Result<(), Error> {
         match event {
             WindowEvent::Resized(size) => {
-                if self.presenter.resize(size.width, size.height) {
+                if self.resize(size.width, size.height)? {
                     self.app.mark_dirty();
                     self.redraw();
                 }
@@ -195,7 +234,7 @@ impl Embedded {
                     geometry::scaled_size(self.window.inner_size(), self.scale, *scale_factor);
                 let _ = inner_size_writer.clone().request_inner_size(size);
                 self.scale = *scale_factor;
-                self.presenter.resize(size.width, size.height);
+                self.resize(size.width, size.height)?;
                 self.app.set_scale(*scale_factor as f32);
                 self.app.mark_dirty();
                 self.redraw();
@@ -239,7 +278,7 @@ impl Embedded {
             WindowEvent::DroppedFile(path) => self.files.dropped(path),
             WindowEvent::HoveredFileCancelled => self.files.cancelled(),
             WindowEvent::RedrawRequested => {
-                self.frame().map_err(|e| Error::Present(e.to_string()))?;
+                self.frame().map_err(Error::Present)?;
                 self.close |= self.app.take_close_request();
             }
             _ => {}
@@ -297,7 +336,7 @@ impl Embedded {
         self.window.request_redraw();
     }
 
-    fn frame(&mut self) -> Result<(), softbuffer::SoftBufferError> {
+    fn frame(&mut self) -> Result<(), String> {
         let asked = std::mem::take(&mut self.requested);
         let now = Instant::now();
         let dt = now.duration_since(self.last_frame).as_millis();
@@ -307,13 +346,26 @@ impl Embedded {
             .app
             .tick_with_dt(&events, u32::try_from(dt).unwrap_or(u32::MAX));
         self.window.pre_present_notify();
-        if rendered {
-            self.presenter.present()
-        } else if !asked {
-            self.presenter.present_all()
+        // A redraw nobody asked for: the window system lost the contents.
+        let shown = if !rendered && !asked {
+            self.presenter.present_all()?
         } else {
-            Ok(())
-        }
+            self.presenter.present()?
+        };
+        self.presented += u64::from(shown);
+        Ok(())
+    }
+
+    /// Size the presenter for the window; see [`crate::backend::resize`].
+    fn resize(&mut self, width: u32, height: u32) -> Result<bool, Error> {
+        let sources = (&self.window, &self.back);
+        crate::backend::resize(
+            &mut self.presenter,
+            &mut self.backend,
+            sources,
+            width,
+            height,
+        )
     }
 }
 

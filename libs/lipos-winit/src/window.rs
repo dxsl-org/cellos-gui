@@ -38,6 +38,7 @@ pub struct Window {
     transparent_titlebar: bool,
     #[cfg_attr(not(feature = "system-appearance"), allow(dead_code))]
     system_font: bool,
+    backend: crate::Backend,
 }
 
 impl Window {
@@ -56,6 +57,7 @@ impl Window {
             shadow: true,
             transparent_titlebar: false,
             system_font: true,
+            backend: crate::Backend::Auto,
         }
     }
 
@@ -131,6 +133,13 @@ impl Window {
         self
     }
 
+    /// How frames reach the screen (default [`Backend::Auto`](crate::Backend::Auto)):
+    /// the GPU presenter needs the `gpu` feature and falls back to the CPU.
+    pub fn backend(mut self, backend: crate::Backend) -> Self {
+        self.backend = backend;
+        self
+    }
+
     /// Show the tree `root` builds and run until the window is closed (by the
     /// user, or through [`App::close_handle`]). `root` runs once the window
     /// exists. Errors: the event loop could not start, or the window or its
@@ -174,6 +183,10 @@ impl Window {
         Box::new(move |renderer| {
             App::new(root().into_node(), renderer).with_font(lipos_fonts::INTER_REGULAR, TEXT_PX)
         })
+    }
+
+    pub(crate) fn backend_choice(&self) -> crate::Backend {
+        self.backend
     }
 
     pub(crate) fn is_centered(&self) -> bool {

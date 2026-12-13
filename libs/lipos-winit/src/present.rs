@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Copies Lipos's back buffer to the window through softbuffer.
+//! Shows Lipos's back buffer in the window: [`Present`] is what every
+//! presenter does; [`SoftPresenter`] copies through softbuffer (the GPU one
+//! is in `present_gpu`).
 //!
 //! Lipos repaints only dirty regions, so it needs a buffer that keeps the last
 //! frame; softbuffer's may not. Lipos therefore draws into its own
@@ -18,13 +20,37 @@ use winit::window::Window;
 #[cfg(target_endian = "big")]
 compile_error!("lipos-winit converts BGRA bytes as little-endian 0RGB words");
 
-pub struct Presenter {
+/// Shows the back buffer Lipos draws into. Errors are the window system's
+/// or the GPU's, as text.
+pub trait Present {
+    /// Match the window size. A new size gets a fresh, blank back buffer;
+    /// the caller must then have Lipos lay out and repaint everything.
+    fn resize(&mut self, width: u32, height: u32) -> bool;
+
+    /// Show what Lipos damaged since the last call (and anything a
+    /// presenter still owes the window); nothing (no work at all) when
+    /// there is none. `true` when a frame went to the screen.
+    fn present(&mut self) -> Result<bool, String>;
+
+    /// Show the whole back buffer again (the window system lost the
+    /// contents, e.g. an X11 expose), plus anything damaged meanwhile.
+    /// `true` when a frame went to the screen.
+    fn present_all(&mut self) -> Result<bool, String>;
+
+    /// Whether this presenter can show a `width` × `height` window (a GPU
+    /// texture has a maximum size).
+    fn fits(&self, _width: u32, _height: u32) -> bool {
+        true
+    }
+}
+
+pub struct SoftPresenter {
     surface: softbuffer::Surface<Rc<Window>, Rc<Window>>,
     back: SharedTarget<BufferTarget>,
     size: (u32, u32),
 }
 
-impl Presenter {
+impl SoftPresenter {
     pub fn new(
         window: Rc<Window>,
         back: SharedTarget<BufferTarget>,
@@ -36,34 +62,6 @@ impl Presenter {
             back,
             size: (0, 0),
         })
-    }
-
-    /// Match the window size. A new size gets a fresh, blank back buffer;
-    /// the caller must then have Lipos lay out and repaint everything.
-    pub fn resize(&mut self, width: u32, height: u32) -> bool {
-        let size = (width.max(1), height.max(1));
-        if size == self.size {
-            return false;
-        }
-        self.size = size;
-        *self.back.borrow_mut() = BufferTarget::new(size.0, size.1);
-        true
-    }
-
-    /// Show what Lipos damaged since the last call; nothing when it damaged nothing.
-    pub fn present(&mut self) -> Result<(), softbuffer::SoftBufferError> {
-        let rects = self.back.borrow_mut().take_damage_rects();
-        if rects.is_empty() {
-            return Ok(());
-        }
-        self.copy_out(Some(&rects))
-    }
-
-    /// Show the whole back buffer again (the window system lost the contents,
-    /// e.g. an X11 expose), plus anything damaged meanwhile.
-    pub fn present_all(&mut self) -> Result<(), softbuffer::SoftBufferError> {
-        self.back.borrow_mut().take_damage();
-        self.copy_out(None)
     }
 
     /// Copy `damage` (all of the frame for `None`, or when the buffer is not
@@ -102,6 +100,44 @@ impl Presenter {
         drop(back);
         buffer.present_with_damage(&shown)
     }
+}
+
+impl Present for SoftPresenter {
+    fn resize(&mut self, width: u32, height: u32) -> bool {
+        resize_back(&self.back, &mut self.size, width, height)
+    }
+
+    fn present(&mut self) -> Result<bool, String> {
+        let rects = self.back.borrow_mut().take_damage_rects();
+        if rects.is_empty() {
+            return Ok(false);
+        }
+        self.copy_out(Some(&rects)).map_err(|e| e.to_string())?;
+        Ok(true)
+    }
+
+    fn present_all(&mut self) -> Result<bool, String> {
+        self.back.borrow_mut().take_damage();
+        self.copy_out(None).map_err(|e| e.to_string())?;
+        Ok(true)
+    }
+}
+
+/// [`Present::resize`] for any presenter: `size` becomes the window's (at
+/// least 1 × 1), with a fresh back buffer when it changed.
+pub fn resize_back(
+    back: &SharedTarget<BufferTarget>,
+    size: &mut (u32, u32),
+    width: u32,
+    height: u32,
+) -> bool {
+    let new = (width.max(1), height.max(1));
+    if new == *size {
+        return false;
+    }
+    *size = new;
+    *back.borrow_mut() = BufferTarget::new(new.0, new.1);
+    true
 }
 
 /// Copy `rect` (clipped to the frame) from packed BGRA8888 `src` into `0RGB`

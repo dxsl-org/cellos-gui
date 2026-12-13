@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Desktop platform adapter for Lipos: `App`s in winit windows, presented
-//! with softbuffer (CPU frames, no GPU).
+//! Desktop platform adapter for Lipos: `App`s in winit windows. Lipos draws
+//! on the CPU; frames reach the screen through softbuffer, or (feature
+//! `gpu`, [`Backend::Gpu`]) as damaged rows uploaded to a GPU texture.
 //!
 //! ```no_run
 //! use lipos::prelude::*;
@@ -21,6 +22,7 @@
 
 #![deny(missing_docs)]
 
+mod backend;
 #[cfg(feature = "dialogs")]
 pub mod dialog;
 mod embedded;
@@ -36,6 +38,14 @@ mod portal;
 #[cfg(all(feature = "system-appearance", target_os = "linux"))]
 mod portal_appearance;
 mod present;
+#[cfg(feature = "gpu")]
+mod present_gpu;
+#[cfg(feature = "gpu")]
+mod present_gpu_device;
+#[cfg(feature = "gpu")]
+mod present_gpu_pipeline;
+#[cfg(feature = "gpu")]
+mod present_gpu_texture;
 mod services;
 mod system_appearance;
 #[cfg(feature = "system-appearance")]
@@ -46,6 +56,7 @@ mod window;
 #[cfg(all(windows, feature = "win-chrome"))]
 mod windows_chrome;
 
+pub use backend::Backend;
 pub use embedded::Embedded;
 pub use error::Error;
 pub use geometry::WindowGeometry;

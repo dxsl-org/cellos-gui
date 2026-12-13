@@ -247,7 +247,8 @@ impl Runner {
                 .create_window(spec.attributes())
                 .map_err(|e| Error::Window(e.to_string()))?;
             let (id, proxy) = (window.id(), proxy.clone());
-            let ui = Embedded::attach(Rc::new(window), make, Some(opener), move || {
+            let backend = spec.backend_choice();
+            let ui = Embedded::attach(Rc::new(window), make, Some(opener), backend, move || {
                 let _ = proxy.send_event(Wake(id));
             })?;
             let centre = spec.is_centered();
