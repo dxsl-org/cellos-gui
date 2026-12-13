@@ -21,8 +21,11 @@
 
 #![deny(missing_docs)]
 
+#[cfg(feature = "dialogs")]
+pub mod dialog;
 mod embedded;
 mod error;
+mod files;
 mod geometry;
 mod host;
 mod host_windows;
@@ -33,6 +36,7 @@ mod portal;
 #[cfg(all(feature = "system-appearance", target_os = "linux"))]
 mod portal_appearance;
 mod present;
+mod services;
 mod system_appearance;
 #[cfg(feature = "system-appearance")]
 mod system_fallback;

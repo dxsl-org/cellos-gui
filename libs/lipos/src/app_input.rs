@@ -55,10 +55,19 @@ impl App {
     /// installs its own; the default keeps an in-app clipboard).
     pub fn set_platform(&mut self, platform: Box<dyn Platform>) {
         self.platform = Rc::from(platform);
+        *self.platform_slot.borrow_mut() = Rc::clone(&self.platform);
         self.text_input = None;
         // The new platform hears where the chrome is at the next layout.
         self.chrome = crate::platform::ChromeRegions::default();
         self.layout_dirty = true;
+    }
+
+    /// The platform services (clipboard, URLs, window control), for app code
+    /// outside a widget's event (a paste button's callback). The handle
+    /// follows [`set_platform`](Self::set_platform): one taken before an
+    /// adapter installs its platform reaches that platform.
+    pub fn platform(&self) -> Rc<dyn Platform> {
+        Rc::new(PlatformHandle(Rc::clone(&self.platform_slot)))
     }
 
     /// After a left press is routed: send `DoubleClick` if it was the second,
@@ -179,5 +188,53 @@ impl App {
         if let Ok(mut slot) = self.waker.lock() {
             *slot = Some(alloc::sync::Arc::new(wake));
         }
+    }
+}
+
+/// [`App::platform`]: whatever platform the app has now.
+struct PlatformHandle(Rc<core::cell::RefCell<Rc<dyn Platform>>>);
+
+impl PlatformHandle {
+    fn now(&self) -> Rc<dyn Platform> {
+        Rc::clone(&self.0.borrow())
+    }
+}
+
+impl Platform for PlatformHandle {
+    fn clipboard_text(&self) -> Option<alloc::string::String> {
+        self.now().clipboard_text()
+    }
+    fn set_clipboard_text(&self, text: &str) {
+        self.now().set_clipboard_text(text)
+    }
+    fn set_text_input(&self, area: Option<Rect>) {
+        self.now().set_text_input(area)
+    }
+    fn set_cursor(&self, cursor: crate::platform::CursorIcon) {
+        self.now().set_cursor(cursor)
+    }
+    fn begin_window_drag(&self) {
+        self.now().begin_window_drag()
+    }
+    fn begin_window_resize(&self, edge: crate::platform::ResizeEdge) {
+        self.now().begin_window_resize(edge)
+    }
+    fn set_window_state(&self, state: crate::platform::WindowState) {
+        self.now().set_window_state(state)
+    }
+    fn window_state(&self) -> crate::platform::WindowState {
+        self.now().window_state()
+    }
+    fn open_url(&self, url: &str) -> bool {
+        self.now().open_url(url)
+    }
+    fn clipboard_image(&self) -> Option<crate::canvas::Bitmap> {
+        self.now().clipboard_image()
+    }
+    fn set_clipboard_image(&self, image: &crate::canvas::Bitmap) {
+        self.now().set_clipboard_image(image)
+    }
+    fn set_chrome_regions(&self, regions: &crate::platform::ChromeRegions) {
+        self.now().set_chrome_regions(regions)
     }
 }

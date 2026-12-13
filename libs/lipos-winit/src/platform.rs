@@ -77,6 +77,33 @@ impl Platform for WinitPlatform {
         }
     }
 
+    fn open_url(&self, url: &str) -> bool {
+        if !crate::services::allowed_url(url) {
+            return false;
+        }
+        // Launching a handler can take a while (it is watched for early
+        // failure): off the UI thread.
+        let url = url.to_owned();
+        std::thread::spawn(move || open::that_detached(url));
+        true
+    }
+
+    fn clipboard_image(&self) -> Option<lipos::render::Bitmap> {
+        let image = self.system.borrow_mut().as_mut()?.get_image().ok()?;
+        crate::services::bitmap_from_rgba(image.width, image.height, image.bytes.into_owned())
+    }
+
+    fn set_clipboard_image(&self, image: &lipos::render::Bitmap) {
+        if let Some(clipboard) = self.system.borrow_mut().as_mut() {
+            let (width, height, bytes) = crate::services::rgba_from_bitmap(image);
+            let _ = clipboard.set_image(arboard::ImageData {
+                width,
+                height,
+                bytes: bytes.into(),
+            });
+        }
+    }
+
     fn set_cursor(&self, cursor: CursorIcon) {
         self.window.set_cursor(shape(cursor));
     }

@@ -195,6 +195,25 @@ pub enum Event {
         pos: Point,
     },
 
+    // File drag and drop. Systems do not all report where a drag is: `pos`
+    // is `None` then, and the first drop target in event order takes it.
+    /// Files are dragged over the window.
+    FileHover {
+        /// Pointer position (screen-space pixels), when known.
+        pos: Option<Point>,
+        /// The files' paths, as the system gave them.
+        paths: alloc::vec::Vec<alloc::string::String>,
+    },
+    /// Files were dropped on the window.
+    FileDrop {
+        /// Pointer position (screen-space pixels), when known.
+        pos: Option<Point>,
+        /// The files' paths (untrusted: the app decides what to read).
+        paths: alloc::vec::Vec<alloc::string::String>,
+    },
+    /// A file drag left the window or was cancelled.
+    FileHoverCancel,
+
     // Lifecycle events (Direct, fired on focus change)
     /// The widget gained keyboard focus.
     Focus,
@@ -249,6 +268,7 @@ impl Event {
             | Self::TouchEnd { pos, .. }
             | Self::DoubleClick { pos }
             | Self::TripleClick { pos } => Some(*pos),
+            Self::FileHover { pos, .. } | Self::FileDrop { pos, .. } => *pos,
             _ => None,
         }
     }
@@ -269,6 +289,8 @@ impl Event {
             | Self::Scroll { pos, .. }
             | Self::DoubleClick { pos }
             | Self::TripleClick { pos } => Some(*pos),
+            // File drags reach every child, like moves: a drop target the
+            // pointer left must hear it.
             _ => None,
         }
     }

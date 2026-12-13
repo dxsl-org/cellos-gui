@@ -65,6 +65,14 @@ pub(crate) fn logical_event(ev: &Event, scale: f32) -> Event {
             }
         }
 
+        Event::FileHover { pos, paths } => Event::FileHover {
+            pos: pos.as_ref().map(p),
+            paths: paths.clone(),
+        },
+        Event::FileDrop { pos, paths } => Event::FileDrop {
+            pos: pos.as_ref().map(p),
+            paths: paths.clone(),
+        },
         Event::TouchBegin { pos, finger_id } => Event::TouchBegin {
             pos: p(pos),
             finger_id: *finger_id,

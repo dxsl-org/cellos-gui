@@ -16,6 +16,9 @@ pub(crate) mod decoration;
 pub(crate) mod dialog;
 pub(crate) mod divider;
 pub(crate) mod drawing;
+mod drop_area;
+#[cfg(test)]
+mod drop_area_tests;
 pub(crate) mod dropdown;
 pub(crate) mod editor;
 pub(crate) mod flex_box;
@@ -84,6 +87,7 @@ pub use decoration::Decoration;
 pub use dialog::Dialog;
 pub use divider::Divider;
 pub use drawing::Drawing;
+pub use drop_area::DropArea;
 pub use dropdown::Dropdown;
 pub use flex_box::{AlignContent, AlignItems, FlexBox, FlexDirection, FlexItem, FlexWrap, Justify};
 pub use grid::Grid;

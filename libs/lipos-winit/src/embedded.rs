@@ -68,6 +68,8 @@ pub struct Embedded {
     app: App,
     presenter: Presenter,
     pending: Vec<Event>,
+    /// Files dragged or dropped since the last flush.
+    files: crate::files::FileBatch,
     cursor: Point,
     mods: Modifiers,
     /// An input method is composing for us: typed text arrives as its commits.
@@ -126,6 +128,7 @@ impl Embedded {
             app,
             presenter,
             pending: Vec::new(),
+            files: Default::default(),
             cursor: Point::new(0.0, 0.0),
             mods: Modifiers::default(),
             ime: false,
@@ -229,6 +232,9 @@ impl Embedded {
                 self.ime = !matches!(ime, Ime::Disabled);
                 self.pending.extend(input::ime(ime.clone()));
             }
+            WindowEvent::HoveredFile(path) => self.files.hovered(path),
+            WindowEvent::DroppedFile(path) => self.files.dropped(path),
+            WindowEvent::HoveredFileCancelled => self.files.cancelled(),
             WindowEvent::RedrawRequested => {
                 self.frame().map_err(|e| Error::Present(e.to_string()))?;
                 self.close |= self.app.take_close_request();
@@ -249,6 +255,12 @@ impl Embedded {
     /// for timers and animations (`None`: only on input). A host with several
     /// windows sleeps until the earliest deadline of all of them.
     pub fn about_to_wait(&mut self) -> Option<Instant> {
+        // One event per drag step, whatever number of files winit reported.
+        // The pointer's place if it is in the window (it left it when the
+        // drag started in another app).
+        let inside = self.cursor.x >= 0.0 && self.cursor.y >= 0.0;
+        let files = self.files.take(inside.then_some(self.cursor));
+        self.pending.extend(files);
         if !self.pending.is_empty() {
             self.redraw();
         }

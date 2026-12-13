@@ -47,6 +47,23 @@ pub trait Platform {
         WindowState::Restored
     }
 
+    /// Open `url` with the system's handler (a browser, the mail client, a
+    /// file manager); `true` if one was asked to. Adapters accept only
+    /// `http`, `https` and `mailto` URLs (never `file:`, which runs programs).
+    /// The default: `false`.
+    fn open_url(&self, _url: &str) -> bool {
+        false
+    }
+
+    /// The clipboard's image, if it holds one (a screenshot, a copied
+    /// picture). The default: `None`.
+    fn clipboard_image(&self) -> Option<crate::canvas::Bitmap> {
+        None
+    }
+
+    /// Put `image` on the clipboard. The default does nothing.
+    fn set_clipboard_image(&self, _image: &crate::canvas::Bitmap) {}
+
     /// Where a self-drawn title bar's parts are, so the system can treat
     /// them as its own (on Windows: dragging with snapping from the caption,
     /// the snap layouts flyout on the maximize button, resizing from the

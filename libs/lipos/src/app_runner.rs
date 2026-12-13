@@ -140,6 +140,9 @@ pub struct App {
     toast_entries: VecDeque<crate::widgets::toast::ToastEntry>,
     /// Clipboard and input method.
     platform: Rc<dyn crate::platform::Platform>,
+    /// The platform as `App::platform` handles see it: replaced in place by
+    /// `set_platform`, so a handle taken earlier reaches the new one.
+    platform_slot: Rc<RefCell<Rc<dyn crate::platform::Platform>>>,
     /// Where text was last reported typed.
     text_input: Option<crate::layout::Rect>,
     /// The last left press, for double clicks.
@@ -201,6 +204,9 @@ impl App {
             action_queue: ActionQueue::default(),
             toast_entries: VecDeque::new(),
             platform: Rc::new(crate::platform::LocalPlatform::default()),
+            platform_slot: Rc::new(RefCell::new(Rc::new(
+                crate::platform::LocalPlatform::default(),
+            ))),
             text_input: None,
             clicks: app_input::Clicks::default(),
             cursor: crate::platform::CursorIcon::Default,
@@ -744,6 +750,18 @@ impl App {
     /// Route `ev`: the topmost overlay first; a non-blocking overlay passes
     /// on what it does not consume, a blocking one keeps everything.
     fn dispatch(&mut self, ev: &Event) {
+        // A file drag is at one drop target at a time: the others drop their
+        // highlight first (and every one after a drop).
+        if matches!(ev, Event::FileHover { .. }) {
+            self.dispatch_to_tree(&Event::FileHoverCancel);
+        }
+        self.dispatch_to_tree(ev);
+        if matches!(ev, Event::FileDrop { .. }) {
+            self.dispatch_to_tree(&Event::FileHoverCancel);
+        }
+    }
+
+    fn dispatch_to_tree(&mut self, ev: &Event) {
         let platform = Rc::clone(&self.platform);
         let cx = EventCx::new(&self.dirty_region, &self.action_queue).with_platform(&*platform);
         if let Some(top) = self.overlays.last_mut() {
