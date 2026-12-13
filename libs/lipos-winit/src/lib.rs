@@ -49,7 +49,7 @@ mod windows_chrome;
 pub use embedded::Embedded;
 pub use error::Error;
 pub use geometry::WindowGeometry;
-pub use host::{opener, Host, WindowHandle, WindowOpener};
+pub use host::{opener, Host, HostWindow, WindowHandle, WindowOpener};
 #[cfg(feature = "system-appearance")]
 pub use system_font::system_fonts;
 pub use window::Window;

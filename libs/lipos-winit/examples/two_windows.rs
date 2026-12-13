@@ -72,7 +72,7 @@ fn main_ui(opener: WindowOpener, smoke: bool, close: Callback<()>) -> impl IntoN
             .repeat(false)
             .running(smoke)
             .on_triggered(open),
-        Timer::new(600)
+        Timer::new(1000)
             .repeat(false)
             .running(smoke)
             .on_triggered(report),

@@ -32,7 +32,7 @@ fn create(windows: &mut Windows<Fake>, next: &mut u64) {
     windows
         .open_pending(|_| {
             *next += 1;
-            Ok((WindowId::from(*next), Fake))
+            Ok(Some((WindowId::from(*next), Fake)))
         })
         .unwrap();
 }
@@ -84,4 +84,13 @@ fn host_opener_queues_and_creates_on_next_turn() {
     create(&mut windows, &mut next);
     assert_eq!(handle.id(), Some(WindowId::from(2)));
     assert_eq!(windows.len(), 2);
+}
+
+#[test]
+fn host_close_by_id_drops_the_window() {
+    let (host, mut windows) = host_with(2);
+    host.opener().close(WindowId::from(1));
+    windows.close_requested();
+    assert_eq!(windows.len(), 1);
+    assert!(!windows.finished());
 }

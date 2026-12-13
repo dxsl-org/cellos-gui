@@ -15,7 +15,7 @@ use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::window::WindowId;
 
-use crate::host_windows::{Pending, Shared, Slot, Windows};
+use crate::host_windows::{Make, Pending, Shared, Slot, Windows};
 use crate::platform::WinitPlatform;
 use crate::{Embedded, Error, Window};
 
@@ -108,10 +108,37 @@ impl WindowOpener {
         self.shared.exit.set(true);
     }
 
+    /// Open a window the host drives but Lipos does not draw: `make`
+    /// creates it on the loop (a winit window and what shows in it, such as
+    /// a webview) and returns its id with what handles its events, or `None`
+    /// to show nothing after all (it was cancelled, or could not be made and
+    /// said so its own way). `make` gets an opener of this host (to close
+    /// the window later, say). Errors `make` returns end the loop, as for
+    /// any window.
+    pub fn open_window(
+        &self,
+        make: impl FnOnce(
+                &ActiveEventLoop,
+                &WindowOpener,
+            ) -> Result<Option<(WindowId, Box<dyn HostWindow>)>, Error>
+            + 'static,
+    ) -> WindowHandle {
+        self.queue(Make::Custom(Box::new(make)))
+    }
+
+    /// Close window `id` (any kind) at the end of this turn of the loop;
+    /// the host forgets it and drops what drives it.
+    pub fn close(&self, id: WindowId) {
+        self.shared.closing.borrow_mut().push(id);
+    }
+
     fn push(&self, window: Window, make: Box<crate::host_windows::MakeApp>) -> WindowHandle {
+        self.queue(Make::App(window, make))
+    }
+
+    fn queue(&self, make: Make) -> WindowHandle {
         let handle = WindowHandle::default();
         self.shared.queue.borrow_mut().push_back(Pending {
-            window,
             make,
             id: handle.0.clone(),
         });
@@ -138,35 +165,59 @@ pub fn opener(platform: &dyn Platform) -> Option<WindowOpener> {
     winit.opener().cloned()
 }
 
+/// A window a [`Host`] drives that Lipos does not draw (a webview), opened
+/// with [`WindowOpener::open_window`]. Dropping it releases the window.
+pub trait HostWindow {
+    /// Feed one event of this window; `true` when it must close (the host
+    /// then drops it). A close button sends `CloseRequested`.
+    fn event(&mut self, event: &WindowEvent) -> bool;
+
+    /// Called each turn of the loop before it sleeps: when it must wake up
+    /// next for this window (`None`, the default: on input only).
+    fn about_to_wait(&mut self) -> Option<Instant> {
+        None
+    }
+}
+
 /// The loop's user event: a window's app got a value from another thread.
 pub(crate) struct Wake(WindowId);
 
-/// An open window: its app, and whether to centre it after its first frame.
-struct Live {
-    ui: Embedded,
-    centre: bool,
+/// An open window: a Lipos app (and whether to centre it after its first
+/// frame), or a window drawn by other means.
+enum Live {
+    App { ui: Box<Embedded>, centre: bool },
+    Custom(Box<dyn HostWindow>),
 }
 
 impl Slot for Live {
     fn event(&mut self, event: &WindowEvent) -> Result<bool, Error> {
+        let (ui, centre) = match self {
+            Live::Custom(window) => return Ok(window.event(event)),
+            Live::App { ui, centre } => (ui, centre),
+        };
         if let WindowEvent::CloseRequested = event {
             return Ok(true);
         }
-        self.ui.handle_event(event)?;
+        ui.handle_event(event)?;
         if let WindowEvent::RedrawRequested = event {
-            if std::mem::take(&mut self.centre) {
-                crate::geometry::centre_on_monitor(self.ui.window());
+            if std::mem::take(centre) {
+                crate::geometry::centre_on_monitor(ui.window());
             }
         }
-        Ok(self.ui.take_close_request())
+        Ok(ui.take_close_request())
     }
 
     fn wake(&mut self) {
-        self.ui.wake();
+        if let Live::App { ui, .. } = self {
+            ui.wake();
+        }
     }
 
     fn about_to_wait(&mut self) -> Option<Instant> {
-        self.ui.about_to_wait()
+        match self {
+            Live::App { ui, .. } => ui.about_to_wait(),
+            Live::Custom(window) => window.about_to_wait(),
+        }
     }
 }
 
@@ -182,18 +233,31 @@ impl Runner {
     fn open_pending(&mut self, event_loop: &ActiveEventLoop) {
         let (proxy, shared) = (&self.proxy, &self.windows.shared.clone());
         let result = self.windows.open_pending(|pending| {
-            let window = event_loop
-                .create_window(pending.window.attributes())
-                .map_err(|e| Error::Window(e.to_string()))?;
-            let (id, proxy) = (window.id(), proxy.clone());
             let opener = WindowOpener {
                 shared: shared.clone(),
             };
-            let ui = Embedded::attach(Rc::new(window), pending.make, Some(opener), move || {
+            let (spec, make) = match pending.make {
+                Make::Custom(make) => {
+                    let made = make(event_loop, &opener)?;
+                    return Ok(made.map(|(id, window)| (id, Live::Custom(window))));
+                }
+                Make::App(spec, make) => (spec, make),
+            };
+            let window = event_loop
+                .create_window(spec.attributes())
+                .map_err(|e| Error::Window(e.to_string()))?;
+            let (id, proxy) = (window.id(), proxy.clone());
+            let ui = Embedded::attach(Rc::new(window), make, Some(opener), move || {
                 let _ = proxy.send_event(Wake(id));
             })?;
-            let centre = pending.window.is_centered();
-            Ok((id, Live { ui, centre }))
+            let centre = spec.is_centered();
+            Ok(Some((
+                id,
+                Live::App {
+                    ui: Box::new(ui),
+                    centre,
+                },
+            )))
         });
         if let Err(error) = result {
             self.fail(event_loop, error);
@@ -229,6 +293,9 @@ impl ApplicationHandler<Wake> for Runner {
         if !self.resumed {
             return;
         }
+        // Closed windows go first: a window opened in the same turn must not
+        // become key while one about to go is torn down (macOS).
+        self.windows.close_requested();
         self.open_pending(event_loop);
         if self.windows.finished() {
             event_loop.exit();

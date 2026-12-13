@@ -18,10 +18,24 @@ use crate::{Error, Window};
 /// Builds a window's `App` from its renderer.
 pub(crate) type MakeApp = dyn FnOnce(Box<dyn Renderer>) -> App;
 
+/// Makes a window the host drives but Lipos does not draw (a webview).
+pub(crate) type MakeCustom =
+    dyn FnOnce(
+        &winit::event_loop::ActiveEventLoop,
+        &crate::WindowOpener,
+    ) -> Result<Option<(WindowId, Box<dyn crate::HostWindow>)>, Error>;
+
+/// What a queued window is.
+pub(crate) enum Make {
+    /// A Lipos app in `window`.
+    App(Window, Box<MakeApp>),
+    /// Something else, made on the loop.
+    Custom(Box<MakeCustom>),
+}
+
 /// A window asked for and not yet created.
 pub(crate) struct Pending {
-    pub(crate) window: Window,
-    pub(crate) make: Box<MakeApp>,
+    pub(crate) make: Make,
     /// Filled with the window's id once it exists.
     pub(crate) id: Rc<Cell<Option<WindowId>>>,
 }
@@ -32,6 +46,8 @@ pub(crate) struct Pending {
 pub(crate) struct Shared {
     pub(crate) queue: RefCell<VecDeque<Pending>>,
     pub(crate) exit: Cell<bool>,
+    /// Windows UI code asked to close, closed at the end of the turn.
+    pub(crate) closing: RefCell<Vec<WindowId>>,
 }
 
 /// One open window, as the loop drives it.
@@ -77,9 +93,10 @@ impl<S: Slot> Windows<S> {
     /// Create every queued window with `create`, which returns it with its id.
     /// Windows queued while creating (an app opening another at startup) are
     /// created too. Stops at the first error.
+    /// `create` may decline (`None`: nothing to show after all).
     pub(crate) fn open_pending(
         &mut self,
-        mut create: impl FnMut(Pending) -> Result<(WindowId, S), Error>,
+        mut create: impl FnMut(Pending) -> Result<Option<(WindowId, S)>, Error>,
     ) -> Result<(), Error> {
         loop {
             let next = self.shared.queue.borrow_mut().pop_front();
@@ -87,9 +104,18 @@ impl<S: Slot> Windows<S> {
                 return Ok(());
             };
             let handle = pending.id.clone();
-            let (id, slot) = create(pending)?;
-            handle.set(Some(id));
-            self.slots.insert(id, slot);
+            if let Some((id, slot)) = create(pending)? {
+                handle.set(Some(id));
+                self.slots.insert(id, slot);
+            }
+        }
+    }
+
+    /// Drop the windows UI code asked to close.
+    pub(crate) fn close_requested(&mut self) {
+        let ids: Vec<WindowId> = self.shared.closing.borrow_mut().drain(..).collect();
+        for id in ids {
+            self.slots.remove(&id);
         }
     }
 
