@@ -29,9 +29,20 @@ pub struct RenderCtx<'a> {
     /// Active design token set. Widgets read colors and spacing from here
     /// rather than hardcoding values.
     pub theme: &'a dyn Theme,
+    /// What the app tells this frame's painting.
+    pub(crate) frame: FrameCues,
+}
+
+/// What the app tells a frame's painting.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct FrameCues {
     /// How far past its bounds any node of the tree paints (drop shadows):
     /// [`paint_children`](crate::node::paint_children) culls with it.
     pub(crate) cull_margin: f32,
+    /// The keyboard was used last: focus indicators show.
+    pub(crate) focus_visible: bool,
+    /// Alt is held: access keys are underlined.
+    pub(crate) mnemonics_visible: bool,
 }
 
 impl<'a> RenderCtx<'a> {
@@ -65,6 +76,18 @@ impl<'a> RenderCtx<'a> {
         self.font.line_height()
     }
 
+    /// Whether the keyboard was used last, so focus indicators show (a
+    /// widget drawing its own focus state follows it, as the app's focus
+    /// ring does).
+    pub fn focus_visible(&self) -> bool {
+        self.frame.focus_visible
+    }
+
+    /// Whether access keys (`&File`) are underlined now: Alt is held.
+    pub fn mnemonics_visible(&self) -> bool {
+        self.frame.mnemonics_visible
+    }
+
     /// Re-borrow as a shorter-lived `RenderCtx`. Allows passing `cx` to child
     /// widgets when the parent still needs access afterward (split borrow).
     #[inline]
@@ -73,7 +96,7 @@ impl<'a> RenderCtx<'a> {
             canvas: self.canvas,
             font: self.font,
             theme: self.theme,
-            cull_margin: self.cull_margin,
+            frame: self.frame,
         }
     }
 }

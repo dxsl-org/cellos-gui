@@ -226,6 +226,24 @@ pub trait Node: 'static {
         true
     }
 
+    /// Alt+`key` was pressed: activate this node if `key` is its access key
+    /// (the `F` of `&File`) and return `true`. The app asks the nodes of the
+    /// focus layer in tab order, after the window's shortcuts.
+    fn activate_mnemonic(&mut self, _key: char, _cx: &EventCx<'_>) -> bool {
+        false
+    }
+
+    /// This node's overlay was closed. It may still be drawn while it fades
+    /// out, but takes no input: release what an open overlay holds (a menu
+    /// tells its menu bar it closed). The default tells the children.
+    fn retired(&mut self) {
+        for i in 0..self.child_count() {
+            if let Some(child) = self.child_mut(i) {
+                child.retired();
+            }
+        }
+    }
+
     /// Activate the focused widget: Enter that its `event` did not consume.
     ///
     /// Returns `true` if something happened (its bounds are repainted).
@@ -252,7 +270,7 @@ pub fn translate_children(node: &mut dyn Node, d: Point) -> bool {
 /// [`Node::paint_overflow`] (`cx`'s cull margin); a child farther than that
 /// from the clip (the damaged region) has nothing to contribute to this frame.
 pub fn paint_children<'a>(children: impl Iterator<Item = &'a dyn Node>, cx: &mut RenderCtx<'_>) {
-    let m = cx.cull_margin;
+    let m = cx.frame.cull_margin;
     let clip = cx
         .canvas
         .clip_rect()

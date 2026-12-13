@@ -73,7 +73,9 @@ impl Menu {
 }
 
 /// An entry of a [`Menu`]: a title, an optional shortcut shown on the right,
-/// an optional check mark, and what it does.
+/// an optional check mark, and what it does. A `&` in the title marks its
+/// access key (`&Open`: O, underlined; `&&` is a literal `&`): typing it in
+/// the open menu chooses the item.
 #[derive(Clone)]
 pub struct MenuItem {
     pub(crate) title: String,
@@ -95,8 +97,10 @@ impl MenuItem {
         }
     }
 
-    /// Show `keys` on the right (the app binds the keys itself, with a
-    /// [`KeyArea`](crate::widgets::KeyArea)).
+    /// Show `keys` on the right (`Ctrl+S`, see
+    /// [`KeyCombo::parse`](crate::shortcuts::KeyCombo::parse)). In a
+    /// [`MenuBar`] the keys also run the item while the bar is in the tree,
+    /// menu closed; elsewhere bind them yourself.
     pub fn shortcut(mut self, keys: impl Into<String>) -> Self {
         self.shortcut = keys.into();
         self

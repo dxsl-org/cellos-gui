@@ -128,7 +128,7 @@ pub(crate) fn paint_node(node: &mut dyn Node, theme: &dyn Theme) -> Recording {
             canvas,
             font: &mut font,
             theme,
-            cull_margin: 0.0,
+            frame: Default::default(),
         };
         node.paint(&mut cx);
     })

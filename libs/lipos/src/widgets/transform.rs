@@ -154,7 +154,7 @@ impl Node for Transform {
             canvas,
             font,
             theme,
-            cull_margin,
+            frame,
         } = cx;
         let child = &self.child;
         canvas.paint_layer(self.child_bounds.get(), &style, &mut |canvas| {
@@ -162,7 +162,7 @@ impl Node for Transform {
                 canvas,
                 font,
                 theme: *theme,
-                cull_margin: *cull_margin,
+                frame: *frame,
             };
             child.paint(&mut sub);
         });

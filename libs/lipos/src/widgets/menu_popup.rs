@@ -11,6 +11,7 @@ use crate::layout::{Constraints, Point, Rect, Size};
 use crate::node::Node;
 use crate::popup::Placement;
 use crate::render_ctx::RenderCtx;
+use crate::widgets::mnemonic;
 
 const SEPARATOR_H: f32 = 9.0;
 const MIN_W: f32 = 160.0;
@@ -41,16 +42,23 @@ pub(crate) struct MenuPopup {
 /// A row index shared between a menu and what opened it.
 pub(crate) type Slot = Rc<Cell<Option<usize>>>;
 
-impl Drop for MenuPopup {
-    fn drop(&mut self) {
-        if let Some((row, open)) = &self.parent {
-            if open.get() == Some(*row) {
+impl MenuPopup {
+    /// Tell what opened this menu that it closed (once).
+    fn release(&mut self) {
+        if let Some((row, open)) = self.parent.take() {
+            if open.get() == Some(row) {
                 open.set(None);
             }
             if let Some(closed) = &self.closed {
-                closed.set(Some(*row));
+                closed.set(Some(row));
             }
         }
+    }
+}
+
+impl Drop for MenuPopup {
+    fn drop(&mut self) {
+        self.release();
     }
 }
 
@@ -74,6 +82,15 @@ impl MenuPopup {
     pub(crate) fn set_parent(&mut self, row: usize, open: Slot, closed: Option<Slot>) {
         self.parent = Some((row, open));
         self.closed = closed;
+    }
+
+    /// Row `i`'s title as written (with any `&` marker).
+    fn title(&self, i: usize) -> &str {
+        match &self.menu.entries[i] {
+            MenuEntry::Item(item) => &item.title,
+            MenuEntry::Submenu(m) => &m.title,
+            MenuEntry::Separator => "",
+        }
     }
 
     fn selectable(&self, i: usize) -> bool {
@@ -143,6 +160,11 @@ impl MenuPopup {
 }
 
 impl Node for MenuPopup {
+    /// Closed but maybe fading out: the menu bar may open menus again now.
+    fn retired(&mut self) {
+        self.release();
+    }
+
     fn layout(&mut self, constraints: Constraints, cx: &mut crate::layout::LayoutCx<'_>) -> Size {
         let row_h = (cx.font.line_height() + 10.0).max(28.0);
         let pad = cx.theme.metrics().popup_pad;
@@ -158,7 +180,8 @@ impl Node for MenuPopup {
             } else {
                 SHORTCUT_GAP + cx.font.measure(shortcut)
             };
-            w = w.max(MARK_W + cx.font.measure(title) + keys + 12.0 + pad * 2.0);
+            let title = mnemonic::parse(title).text;
+            w = w.max(MARK_W + cx.font.measure(&title) + keys + 12.0 + pad * 2.0);
         }
         let origin = constraints.origin;
         self.rows.clear();
@@ -216,7 +239,14 @@ impl Node for MenuPopup {
             if checked {
                 cx.draw_text(Point::new(row.x + 6.0, ty), "✓", color);
             }
-            cx.draw_text(Point::new(row.x + MARK_W, ty), title, color);
+            // Access keys are always underlined in an open menu.
+            let label = mnemonic::parse(title);
+            let at = Point::new(row.x + MARK_W, ty);
+            cx.draw_text(at, &label.text, color);
+            if let Some(span) = label.underline(|s| cx.font.measure(s)) {
+                let (a, b) = mnemonic::underline_at(at, line_h, span);
+                cx.canvas.draw_line(a, b, color);
+            }
             if !right.is_empty() {
                 let w = cx.measure(right);
                 cx.draw_text(
@@ -251,6 +281,24 @@ impl Node for MenuPopup {
             Event::MouseRelease { pos, .. } | Event::MousePress { pos, .. } => {
                 self.bounds.contains(*pos)
             }
+            Event::KeyPress {
+                key: KeyCode::Char(c),
+                modifiers,
+            } if !modifiers.ctrl && !modifiers.logo => {
+                // An item's access key chooses it.
+                let key = c.to_lowercase().next().unwrap_or(*c);
+                let row = (0..self.menu.entries.len()).find(|&i| {
+                    self.selectable(i) && mnemonic::parse(self.title(i)).key == Some(key)
+                });
+                if let Some(i) = row {
+                    self.select(Some(i), cx);
+                    self.choose(i, cx);
+                }
+                true
+            }
+            // An open menu takes all typing: an access key's character
+            // must not reach the field below.
+            Event::Char(_) => true,
             Event::KeyPress { key, .. } => {
                 let current = self.current.get();
                 match key {

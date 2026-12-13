@@ -24,6 +24,27 @@ use core::cell::{Cell, Ref, RefCell};
 
 // ─── SubscriptionHandle ───────────────────────────────────────────────────────
 
+/// Runs its function when dropped.
+pub(crate) struct OnDrop(Option<alloc::boxed::Box<dyn FnOnce()>>);
+
+impl Drop for OnDrop {
+    fn drop(&mut self) {
+        if let Some(f) = self.0.take() {
+            f();
+        }
+    }
+}
+
+impl SubscriptionHandle {
+    /// A handle that runs `f` when dropped: something registered elsewhere
+    /// (a shortcut) that lives as long as the node's subscriptions.
+    pub(crate) fn on_drop(f: impl FnOnce() + 'static) -> Self {
+        Self {
+            _keep: Keep::Guard(OnDrop(Some(alloc::boxed::Box::new(f)))),
+        }
+    }
+}
+
 /// Keeps a subscription alive. Dropping this value unsubscribes the callback.
 ///
 /// Store in a struct field for the subscription to remain active.
@@ -39,6 +60,7 @@ pub struct SubscriptionHandle {
 enum Keep {
     Signal(Rc<dyn Fn()>),
     Model(Rc<dyn Fn(&crate::model::ModelEvent)>),
+    Guard(OnDrop),
 }
 
 impl SubscriptionHandle {

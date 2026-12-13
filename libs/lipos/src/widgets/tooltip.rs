@@ -15,12 +15,12 @@ use crate::signal::{Signal, SubscriptionHandle};
 use crate::value::Value;
 use crate::widgets::{Card, PopupAnchor, Text};
 
-/// How long the pointer rests before the hint shows.
-pub(crate) const DELAY_MS: u32 = 500;
 /// The hint's offset below the pointer.
 const BELOW: f32 = 20.0;
 
 struct Rest {
+    /// Milliseconds to rest before the hint shows: set, or the theme's.
+    delay: Cell<u32>,
     over: Cell<bool>,
     waited: Cell<u32>,
     at: Cell<Point>,
@@ -44,7 +44,7 @@ impl Clock for Rest {
         }
         let waited = self.waited.get().saturating_add(dt_ms);
         self.waited.set(waited);
-        if waited >= DELAY_MS {
+        if waited >= self.delay.get() {
             let at = self.at.get();
             self.popup.show_at(at.x, at.y + BELOW);
         }
@@ -52,17 +52,21 @@ impl Clock for Rest {
 
     fn next_deadline(&self) -> Option<u32> {
         (self.over.get() && !self.popup.is_open())
-            .then(|| DELAY_MS.saturating_sub(self.waited.get()))
+            .then(|| self.delay.get().saturating_sub(self.waited.get()))
     }
 }
 
 /// Wraps `child` and shows `text` under the pointer once the mouse rests
-/// on the child for half a second; moving off it or pressing hides it.
+/// on the child for [`delay_ms`](Self::delay_ms) (the theme's
+/// [`tooltip_delay_ms`](crate::Theme::tooltip_delay_ms), half a second by
+/// default); moving off it or pressing hides it.
 /// Touch input never shows it. In `.lipos` it is the `tooltip` property of
 /// every element ([`Decoration::tooltip`](super::Decoration::tooltip)).
 pub struct Tooltip {
     inner: Box<dyn Node>,
     rest: Rc<Rest>,
+    /// The delay set with `delay_ms`; `None`: the theme's.
+    delay: Option<u32>,
     _text: Value<String>,
 }
 
@@ -78,18 +82,31 @@ impl Tooltip {
         Self {
             inner: inner.into_node(),
             rest: Rc::new(Rest {
+                delay: Cell::new(500),
                 over: Cell::new(false),
                 waited: Cell::new(0),
                 at: Cell::new(Point::ZERO),
                 popup,
             }),
+            delay: None,
             _text: text,
         }
+    }
+
+    /// Show the hint after the pointer rests `ms` milliseconds, instead of
+    /// the theme's delay.
+    pub fn delay_ms(mut self, ms: u32) -> Self {
+        self.delay = Some(ms);
+        self.rest.delay.set(ms);
+        self
     }
 }
 
 impl Node for Tooltip {
     fn layout(&mut self, constraints: Constraints, cx: &mut crate::layout::LayoutCx<'_>) -> Size {
+        self.rest
+            .delay
+            .set(self.delay.unwrap_or_else(|| cx.theme.tooltip_delay_ms()));
         self.inner.layout(constraints, cx)
     }
 

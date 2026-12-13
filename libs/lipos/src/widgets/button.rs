@@ -10,6 +10,7 @@ use crate::node::Node;
 use crate::render_ctx::RenderCtx;
 use crate::text::{FontWeight, TextStyle};
 use crate::value::Value;
+use crate::widgets::mnemonic;
 
 /// Clickable button.
 ///
@@ -74,7 +75,12 @@ impl Node for Button {
         let fonts = cx.font.fonts();
         let desired = Size {
             w: fonts
-                .shape_spaced(&self.label.get(), o.font, o.px, o.letter_spacing)
+                .shape_spaced(
+                    &mnemonic::parse(&self.label.get()).text,
+                    o.font,
+                    o.px,
+                    o.letter_spacing,
+                )
                 .width
                 + m.control_pad_x * 2.0,
             h: (fonts.line_height(o.font, o.px) + m.control_pad_y * 2.0).max(m.control_min_height),
@@ -99,13 +105,19 @@ impl Node for Button {
         let text = theme.look().button(cx, b, self.hovered, self.pressed);
 
         let o = cx.font.options(&self.style);
-        let run = cx
-            .font
-            .fonts()
-            .shape_spaced(&self.label.get(), o.font, o.px, o.letter_spacing);
+        let label = mnemonic::parse(&self.label.get());
+        let fonts = cx.font.fonts();
+        let run = fonts.shape_spaced(&label.text, o.font, o.px, o.letter_spacing);
         let x = b.x + (b.w - run.width) * 0.5;
         let y = b.y + (b.h - run.line_height) * 0.5;
+        let span = label
+            .underline(|s| fonts.shape_spaced(s, o.font, o.px, o.letter_spacing).width)
+            .filter(|_| cx.mnemonics_visible());
         cx.draw_run(Point::new(x, y), &run, text);
+        if let Some(span) = span {
+            let (a, b) = mnemonic::underline_at(Point::new(x, y), run.line_height, span);
+            cx.canvas.draw_line(a, b, text);
+        }
     }
 
     fn control_kind(&self) -> crate::theme::ControlKind {
@@ -141,6 +153,11 @@ impl Node for Button {
     fn activate(&mut self) -> bool {
         (self.on_click)();
         true
+    }
+
+    /// `&Save` as a label: Alt+S clicks it.
+    fn activate_mnemonic(&mut self, key: char, _cx: &EventCx<'_>) -> bool {
+        mnemonic::parse(&self.label.get()).key == Some(key) && self.activate()
     }
 
     fn event(&mut self, event: &Event, cx: &EventCx<'_>) -> bool {

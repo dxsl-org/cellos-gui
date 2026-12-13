@@ -35,6 +35,8 @@ mod focus;
 mod font_context;
 #[cfg(feature = "image-decode")]
 mod image_decode;
+#[cfg(test)]
+mod interaction_tests;
 pub mod layout;
 mod layout_cx;
 pub mod math;
@@ -50,6 +52,7 @@ pub mod popup;
 pub mod prelude;
 mod render_ctx;
 mod renderer;
+pub mod shortcuts;
 pub mod signal;
 pub mod surface;
 #[cfg(feature = "svg")]

@@ -103,6 +103,8 @@ pub struct DirtyRect {
     /// A transformed subtree's region: what its widgets report goes to the
     /// app's region, rectangles mapped into its coordinates.
     forward: Option<Forward>,
+    /// The app's shortcuts, for widgets that bind keys while mounted.
+    shortcuts: Option<crate::shortcuts::Shortcuts>,
     /// How far past its bounds a node now paints, when more than at the last
     /// layout; the app widens its culling to it.
     overflow: f32,
@@ -132,6 +134,7 @@ impl DirtyRect {
             window_state: None,
             clocks: Vec::new(),
             forward: None,
+            shortcuts: None,
             overflow: 0.0,
         }
     }
@@ -322,6 +325,18 @@ impl DirtyRect {
         self.mark(a.union(b));
     }
 
+    pub(crate) fn set_shortcuts(&mut self, shortcuts: crate::shortcuts::Shortcuts) {
+        self.shortcuts = Some(shortcuts);
+    }
+
+    /// The app's shortcuts; `None` outside an app.
+    pub(crate) fn shortcuts(&self) -> Option<crate::shortcuts::Shortcuts> {
+        if let Some(to) = self.target() {
+            return to.shortcuts();
+        }
+        self.shortcuts.clone()
+    }
+
     /// A node now paints up to `reach` past its bounds (a transform moved
     /// it); culling widens to it from the next frame.
     pub(crate) fn grow_overflow(&mut self, reach: f32) {
@@ -381,6 +396,11 @@ impl DirtyRect {
 
     pub(crate) fn take_measures(&mut self) -> Vec<Rc<dyn Measure>> {
         core::mem::take(&mut self.measures)
+    }
+
+    /// Whether a layout was asked for and not yet done.
+    pub(crate) fn layout_pending(&self) -> bool {
+        self.layout_dirty
     }
 
     pub(crate) fn take_layout_dirty(&mut self) -> bool {

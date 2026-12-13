@@ -205,7 +205,10 @@ impl Embedded {
                 self.redraw();
             }
             WindowEvent::Focused(true) => system_appearance::focused(),
-            WindowEvent::ModifiersChanged(m) => self.mods = input::modifiers(m.state()),
+            WindowEvent::ModifiersChanged(m) => {
+                self.mods = input::modifiers(m.state());
+                self.pending.push(Event::ModifiersChanged(self.mods));
+            }
             WindowEvent::CursorMoved { position, .. } => {
                 self.cursor = Point::new(position.x as f32, position.y as f32);
                 self.pending.push(Event::MouseMove { pos: self.cursor });

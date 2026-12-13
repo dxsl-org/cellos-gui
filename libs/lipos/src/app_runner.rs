@@ -22,6 +22,10 @@ mod app_close;
 mod app_focus;
 #[path = "app_input.rs"]
 mod app_input;
+#[path = "app_keys.rs"]
+mod app_keys;
+#[path = "app_motion.rs"]
+mod app_motion;
 #[path = "app_scale.rs"]
 mod app_scale;
 #[path = "app_window.rs"]
@@ -154,6 +158,12 @@ pub struct App {
     cursor: crate::platform::CursorIcon,
     /// Minimised / maximised / restored, as the adapter last reported it.
     window_state: crate::signal::Signal<crate::platform::WindowState>,
+    /// The window's keyboard shortcuts.
+    shortcuts: crate::shortcuts::Shortcuts,
+    /// Closed overlays fading out.
+    fading: Vec<app_motion::Fading>,
+    /// Focus-ring and access-key visibility from recent input.
+    cues: app_keys::InputCues,
     /// Receivers of values from other threads, and what wakes the adapter.
     #[cfg(feature = "std")]
     inboxes: Vec<crate::channel::Inbox>,
@@ -182,6 +192,8 @@ impl App {
         dirty_region
             .borrow_mut()
             .set_window_state(window_state.clone());
+        let shortcuts = crate::shortcuts::Shortcuts::default();
+        dirty_region.borrow_mut().set_shortcuts(shortcuts.clone());
         Self {
             root: root.into_node(),
             renderer,
@@ -214,6 +226,9 @@ impl App {
             clicks: app_input::Clicks::default(),
             cursor: crate::platform::CursorIcon::Default,
             window_state,
+            shortcuts,
+            fading: Vec::new(),
+            cues: app_keys::InputCues::default(),
             #[cfg(feature = "std")]
             inboxes: Vec::new(),
             #[cfg(feature = "std")]
@@ -240,8 +255,14 @@ impl App {
             .filter(|t| t.config.duration_ms > 0)
             .map(|t| t.config.duration_ms.saturating_sub(t.elapsed_ms));
         let clocks = self.dirty_region.borrow_mut().clocks();
+        // A layout asked for after this tick's (a popup following its
+        // scrolled anchor) needs the next tick at once.
+        let pending =
+            (self.layout_dirty || self.dirty_region.borrow().layout_pending()).then_some(0);
+        let motion = self.motion_running().then_some(0).or(pending);
         toasts
             .chain(clocks.iter().filter_map(|c| c.next_deadline()))
+            .chain(motion)
             .min()
     }
 
@@ -261,8 +282,7 @@ impl App {
 
     /// Pop the topmost overlay. No-op when the overlay stack is empty.
     pub fn pop_overlay(&mut self) {
-        self.overlays.pop();
-        self.layout_dirty = true;
+        self.pop_top();
     }
 
     /// Show a transient toast notification.
@@ -391,6 +411,7 @@ impl App {
         }
         // ── Advance timers and animations in the tree ─────────────────────────
         if dt_ms > 0 {
+            self.advance_motion(dt_ms);
             // Taken out first: a timer's handler may change signals.
             let clocks = self.dirty_region.borrow_mut().clocks();
             for clock in clocks {
@@ -410,6 +431,10 @@ impl App {
 
         // ── Process input events ──────────────────────────────────────────────
         for ev in events {
+            self.note_input(ev);
+            if let Event::ModifiersChanged(_) = ev {
+                continue;
+            }
             // Keys and characters go to the focused node only.
             if let Event::KeyPress { key, modifiers } = ev {
                 self.key_repeat.held_key = Some(*key);
@@ -448,8 +473,7 @@ impl App {
                     }
                 }
             }) {
-                self.overlays.pop();
-                self.layout_dirty = true;
+                self.pop_top();
             }
 
             // A press focuses what is under it before that widget sees it.
@@ -619,6 +643,8 @@ impl App {
             .focus
             .current_bounds()
             .filter(|_| focused.is_none_or(|n| n.draws_focus_ring()))
+            // Only after keyboard use (focus-visible), not after a click.
+            .filter(|_| self.cues.focus_visible)
             .map(|b| {
                 let kind = focused.map_or(crate::theme::ControlKind::Other, |n| n.control_kind());
                 (b, kind)
@@ -626,6 +652,7 @@ impl App {
 
         // Split borrows: renderer, font_ctx, theme, root, overlays, and
         // toast_entries are all disjoint struct fields.
+        let motion_ms = self.transition_ms();
         let renderer = &mut self.renderer;
         let font_ctx = &mut self.font_ctx;
         let system_theme = self.palette.theme();
@@ -635,9 +662,14 @@ impl App {
         };
         let root = &self.root;
         let overlays = &self.overlays;
+        let fading = &self.fading;
         let toast_entries = &self.toast_entries;
         let scale = self.scale;
-        let cull_margin = self.cull_margin;
+        let cues = crate::render_ctx::FrameCues {
+            cull_margin: self.cull_margin,
+            focus_visible: self.cues.focus_visible,
+            mnemonics_visible: self.cues.mnemonics_visible,
+        };
 
         // Whole physical pixels: the clip and the culling then cover exactly
         // the pixels the repaint clears (a fractional edge would clear a
@@ -674,21 +706,32 @@ impl App {
                     canvas,
                     font: font_ctx,
                     theme,
-                    cull_margin,
+                    frame: cues,
                 };
                 root.paint(&mut cx);
 
-                // Paint overlays bottom-to-top.
-                for entry in overlays.iter() {
-                    if entry.blocking {
+                // Closed overlays fading out, then the live ones bottom-to-top,
+                // each `p` of the way in.
+                let gone = fading
+                    .iter()
+                    .map(|f| (&*f.widget, f.blocking, f.progress()));
+                let live = overlays.iter().map(|e| {
+                    (
+                        &*e.widget,
+                        e.blocking,
+                        app_motion::progress(e.age_ms, motion_ms),
+                    )
+                });
+                for (widget, blocking, p) in gone.chain(live) {
+                    if blocking {
                         // Dim the background with a semi-transparent scrim.
                         let (sw, sh) = (cx.canvas.width() as f32, cx.canvas.height() as f32);
                         cx.canvas.fill_rect(
                             crate::layout::Rect::new(0.0, 0.0, sw, sh),
-                            crate::canvas::Color::bgra(0, 0, 0, 160),
+                            crate::canvas::Color::bgra(0, 0, 0, (160.0 * p) as u8),
                         );
                     }
-                    entry.widget.paint(&mut cx);
+                    app_motion::paint_at(widget, p, &mut cx);
                 }
 
                 // Paint toasts above all overlays.
@@ -726,15 +769,17 @@ impl App {
                     self.overlays.push(entry);
                     self.layout_dirty = true;
                 }
-                OverlayAction::Pop => {
-                    self.overlays.pop();
-                    self.layout_dirty = true;
-                }
+                OverlayAction::Pop => self.pop_top(),
                 OverlayAction::Close(id) => {
-                    let before = self.overlays.len();
-                    self.overlays
-                        .retain(|o| o.owner.as_ref().is_none_or(|owner| owner.id() != id));
-                    self.layout_dirty |= self.overlays.len() != before;
+                    let closed: Vec<_> = self
+                        .overlays
+                        .extract_if(.., |o| {
+                            o.owner.as_ref().is_some_and(|owner| owner.id() == id)
+                        })
+                        .collect();
+                    for entry in closed {
+                        self.retire(entry);
+                    }
                 }
                 OverlayAction::ShowToast(config) => {
                     let widget = crate::widgets::toast::Toast::new(&config);

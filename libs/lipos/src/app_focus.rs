@@ -25,7 +25,7 @@ pub(super) enum Layer {
 }
 
 pub(super) struct FocusState {
-    layer: Layer,
+    pub(super) layer: Layer,
     /// Focusable nodes of `layer` and their bounds, in tab order.
     list: Vec<(NodePath, Rect)>,
     current: Option<NodePath>,
@@ -145,14 +145,26 @@ impl App {
     /// focus; anything else goes to the focused node. Enter it ignores
     /// activates it; Escape it ignores closes the topmost overlay.
     pub(super) fn route_key(&mut self, ev: &Event) {
-        if self.overlays.last().is_some_and(|top| top.takes_keys) {
+        let menu_on_top = self.overlays.last().is_some_and(|top| top.takes_keys);
+        if let (true, Event::Char(c)) = (menu_on_top, ev) {
+            if self.eat_char(*c) {
+                return;
+            }
+        }
+        if !menu_on_top && self.key_shortcut(ev) {
+            return;
+        }
+        if menu_on_top {
             let platform = alloc::rc::Rc::clone(&self.platform);
             let cx = crate::event::EventCx::new(&self.dirty_region, &self.action_queue)
                 .with_platform(&*platform);
-            if let Some(top) = self.overlays.last_mut() {
-                if top.widget.event(ev, &cx) {
-                    return;
-                }
+            let taken = self
+                .overlays
+                .last_mut()
+                .is_some_and(|top| top.widget.event(ev, &cx));
+            if taken {
+                self.consumed_key(ev);
+                return;
             }
         }
         if let Event::KeyPress {
@@ -190,10 +202,7 @@ impl App {
             Event::KeyPress {
                 key: KeyCode::Escape,
                 ..
-            } if !self.overlays.is_empty() => {
-                self.overlays.pop();
-                self.layout_dirty = true;
-            }
+            } if !self.overlays.is_empty() => self.pop_top(),
             _ => {}
         }
     }

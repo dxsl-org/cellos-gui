@@ -157,10 +157,7 @@ fn a_tooltip_shows_after_the_pointer_rests_and_hides_when_it_leaves() {
     h.send(&[Event::MouseMove {
         pos: Point::new(10.0, 8.0),
     }]);
-    assert_eq!(
-        h.app().next_deadline(),
-        Some(super::super::tooltip::DELAY_MS)
-    );
+    assert_eq!(h.app().next_deadline(), Some(500), "the theme's delay");
     h.advance(300);
     assert!(h.frame() == plain, "not yet");
     h.advance(200);

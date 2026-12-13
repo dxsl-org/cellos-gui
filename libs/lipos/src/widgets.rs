@@ -36,6 +36,7 @@ mod message_list;
 mod message_list_bench;
 #[cfg(test)]
 mod message_list_tests;
+pub(crate) mod mnemonic;
 pub(crate) mod model_rows;
 pub(crate) mod plain_text;
 pub(crate) mod popup_anchor;

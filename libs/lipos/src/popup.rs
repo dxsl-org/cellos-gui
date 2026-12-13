@@ -82,16 +82,53 @@ pub fn place(anchor: Rect, size: Size, window: Size, placement: Placement) -> Po
 /// `anchor`: the body of a popup.
 pub(crate) struct Placed {
     child: Box<dyn Node>,
-    anchor: Rect,
+    anchor: Anchor,
     placement: Placement,
+}
+
+/// What a popup is placed next to.
+enum Anchor {
+    Fixed(Rect),
+    /// A widget's bounds, kept up to date by it: the popup is placed again
+    /// (and flips again) at each layout. `Placement::At` is then relative
+    /// to the anchor's top-left corner.
+    Following(Rc<Cell<Rect>>),
 }
 
 impl Placed {
     pub(crate) fn new(child: impl IntoNode, anchor: Rect, placement: Placement) -> Self {
         Self {
             child: child.into_node(),
-            anchor,
+            anchor: Anchor::Fixed(anchor),
             placement,
+        }
+    }
+
+    /// Placed next to `anchor` wherever it is at each layout.
+    pub(crate) fn following(
+        child: impl IntoNode,
+        anchor: Rc<Cell<Rect>>,
+        placement: Placement,
+    ) -> Self {
+        Self {
+            child: child.into_node(),
+            anchor: Anchor::Following(anchor),
+            placement,
+        }
+    }
+
+    /// The anchor rectangle and placement now.
+    fn target(&self) -> (Rect, Placement) {
+        match &self.anchor {
+            Anchor::Fixed(r) => (*r, self.placement),
+            Anchor::Following(cell) => {
+                let r = cell.get();
+                let placement = match self.placement {
+                    Placement::At(p) => Placement::At(Point::new(r.x + p.x, r.y + p.y)),
+                    other => other,
+                };
+                (r, placement)
+            }
         }
     }
 }
@@ -103,7 +140,8 @@ impl Node for Placed {
             .child
             .measure(Constraints::new(Point::ZERO, window), cx);
         let size = Size::new(size.w.min(window.w), size.h.min(window.h));
-        let at = place(self.anchor, size, window, self.placement);
+        let (anchor, placement) = self.target();
+        let at = place(anchor, size, window, placement);
         self.child.layout(Constraints::new(at, size), cx)
     }
 

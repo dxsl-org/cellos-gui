@@ -13,12 +13,39 @@ use crate::layout::{Constraints, Point, Rect, Size};
 use crate::node::Node;
 use crate::popup::Placement;
 use crate::render_ctx::RenderCtx;
+use crate::widgets::mnemonic::{self, Mnemonic};
 
 const TITLE_PAD: f32 = 10.0;
+
+/// Bind the shortcuts of `menu`'s items (and its submenus') in `shortcuts`.
+fn bind(
+    menu: &Menu,
+    shortcuts: &crate::shortcuts::Shortcuts,
+    ids: &mut Vec<crate::shortcuts::ShortcutId>,
+) {
+    for entry in &menu.entries {
+        match entry {
+            super::MenuEntry::Item(item) => {
+                let (Some(combo), Some(run)) = (
+                    crate::shortcuts::KeyCombo::parse(&item.shortcut),
+                    &item.on_activate,
+                ) else {
+                    continue;
+                };
+                let (enabled, run) = (Rc::clone(&item.enabled), Rc::clone(run));
+                ids.push(shortcuts.add_when(combo, move || *enabled.get(), move || run()));
+            }
+            super::MenuEntry::Submenu(sub) => bind(sub, shortcuts, ids),
+            super::MenuEntry::Separator => {}
+        }
+    }
+}
 
 /// What the bar and its open menus share.
 struct Bar {
     menus: Vec<Rc<Menu>>,
+    /// The menus' titles without their `&` markers, and their access keys.
+    labels: Vec<Mnemonic>,
     titles: RefCell<Vec<Rect>>,
     /// The menu on screen; its popup clears it when it goes.
     open: Slot,
@@ -47,10 +74,13 @@ impl Bar {
     }
 }
 
-/// A row of menu titles. A click on a title, or Down / Enter / Space while
-/// the bar has the focus (Left / Right pick the title), opens its menu; in an
-/// open menu Left / Right move to the neighbouring menu. The bar fills its
-/// width. Menus are drawn by Lipos, not the system (no macOS global menu).
+/// A row of menu titles. A click on a title, Alt with its access key
+/// (`&File`: Alt+F), or Down / Enter / Space while the bar has the focus
+/// (Left / Right pick the title), opens its menu; in an open menu Left /
+/// Right move to the neighbouring menu. While the bar is in the tree, its
+/// items' [`shortcut`](super::MenuItem::shortcut)s run them from anywhere in
+/// the window. The bar fills its width. Menus are drawn by Lipos, not the
+/// system (no macOS global menu).
 pub struct MenuBar {
     bar: Rc<Bar>,
     bounds: Rect,
@@ -60,9 +90,11 @@ pub struct MenuBar {
 impl MenuBar {
     /// A bar with `menus`, left to right.
     pub fn new(menus: impl IntoIterator<Item = Menu>) -> Self {
+        let menus: Vec<Rc<Menu>> = menus.into_iter().map(Rc::new).collect();
         Self {
             bar: Rc::new(Bar {
-                menus: menus.into_iter().map(Rc::new).collect(),
+                labels: menus.iter().map(|m| mnemonic::parse(&m.title)).collect(),
+                menus,
                 titles: RefCell::new(Vec::new()),
                 open: Rc::new(Cell::new(None)),
                 just_closed: Rc::new(Cell::new(None)),
@@ -80,8 +112,8 @@ impl Node for MenuBar {
         let mut x = origin.x + 4.0;
         let mut titles = self.bar.titles.borrow_mut();
         titles.clear();
-        for menu in &self.bar.menus {
-            let w = cx.font.measure(&menu.title) + TITLE_PAD * 2.0;
+        for label in &self.bar.labels {
+            let w = cx.font.measure(&label.text) + TITLE_PAD * 2.0;
             titles.push(Rect::new(x, origin.y + 2.0, w, h - 4.0));
             x += w;
         }
@@ -109,13 +141,16 @@ impl Node for MenuBar {
             theme.divider(),
         );
         let line_h = cx.line_height();
-        let lit = self.bar.open.get().or(self.focused.get());
-        for (i, (title, menu)) in self
+        // The focused title is lit only after keyboard use (focus-visible).
+        let focused = self.focused.get().filter(|_| cx.focus_visible());
+        let lit = self.bar.open.get().or(focused);
+        let underline = cx.mnemonics_visible();
+        for (i, (title, label)) in self
             .bar
             .titles
             .borrow()
             .iter()
-            .zip(&self.bar.menus)
+            .zip(&self.bar.labels)
             .enumerate()
         {
             if lit == Some(i) {
@@ -126,16 +161,54 @@ impl Node for MenuBar {
                 );
             }
             let ty = title.y + (title.h - line_h) * 0.5;
-            cx.draw_text(
-                Point::new(title.x + TITLE_PAD, ty),
-                &menu.title,
-                theme.text_primary(),
-            );
+            let at = Point::new(title.x + TITLE_PAD, ty);
+            cx.draw_text(at, &label.text, theme.text_primary());
+            let span = label
+                .underline(|s| cx.font.measure(s))
+                .filter(|_| underline);
+            if let Some(span) = span {
+                let (a, b) = mnemonic::underline_at(at, line_h, span);
+                cx.canvas.draw_line(a, b, theme.text_primary());
+            }
         }
     }
 
     fn is_focusable(&self) -> bool {
         !self.bar.menus.is_empty()
+    }
+
+    fn activate_mnemonic(&mut self, key: char, cx: &EventCx<'_>) -> bool {
+        let Some(i) = self.bar.labels.iter().position(|l| l.key == Some(key)) else {
+            return false;
+        };
+        if self.bar.open.get().is_some() {
+            cx.pop_overlay();
+        }
+        self.bar.show(i, cx);
+        cx.repaint(self.bounds);
+        true
+    }
+
+    /// Binds the items' shortcuts for as long as the bar is subscribed.
+    fn collect_dirty_handles(
+        &mut self,
+        region: crate::dirty::DirtyRegion,
+    ) -> Vec<crate::signal::SubscriptionHandle> {
+        let Some(shortcuts) = region.borrow().shortcuts() else {
+            return Vec::new();
+        };
+        let mut ids = Vec::new();
+        for menu in &self.bar.menus {
+            bind(menu, &shortcuts, &mut ids);
+        }
+        if ids.is_empty() {
+            return Vec::new();
+        }
+        alloc::vec![crate::signal::SubscriptionHandle::on_drop(move || {
+            for id in ids {
+                shortcuts.remove(id);
+            }
+        })]
     }
 
     fn event(&mut self, event: &Event, cx: &EventCx<'_>) -> bool {

@@ -145,14 +145,14 @@ impl<K: Clone + PartialEq + 'static> Node for StackNavigator<K> {
                 canvas,
                 font,
                 theme,
-                cull_margin,
+                frame,
             } = &mut *cx;
             canvas.paint_layer(page.bounds(), &style, &mut |canvas| {
                 page.paint(&mut RenderCtx {
                     canvas,
                     font,
                     theme: *theme,
-                    cull_margin: *cull_margin,
+                    frame: *frame,
                 });
             });
         }

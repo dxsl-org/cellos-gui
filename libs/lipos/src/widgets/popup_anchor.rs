@@ -4,6 +4,7 @@
 
 extern crate alloc;
 use alloc::{boxed::Box, rc::Rc, vec::Vec};
+use core::cell::{Cell, RefCell};
 
 use crate::dirty::DirtyRegion;
 use crate::event::{Event, EventCx};
@@ -18,10 +19,16 @@ type Build = Rc<dyn Fn() -> Box<dyn Node>>;
 
 /// Wraps `child`, unchanged, and opens popups next to it when their
 /// [`PopupHandle`]s ask. Each [`show`](PopupHandle::show) builds the popup's
-/// content anew, so it reads the signals it is built on at that moment.
+/// content anew, so it reads the signals it is built on at that moment. An
+/// open popup follows the child when it moves (scrolled, laid out again),
+/// flipping to the other side when it no longer fits.
 pub struct PopupAnchor {
     child: Box<dyn Node>,
     popups: Vec<(PopupHandle, Build)>,
+    /// The child's bounds, shared with the open popups.
+    anchor: Rc<Cell<Rect>>,
+    /// Where to ask for a layout when the child moves under an open popup.
+    region: RefCell<Option<DirtyRegion>>,
 }
 
 impl PopupAnchor {
@@ -30,6 +37,18 @@ impl PopupAnchor {
         Self {
             child: child.into_node(),
             popups: Vec::new(),
+            anchor: Rc::new(Cell::new(Rect::ZERO)),
+            region: RefCell::new(None),
+        }
+    }
+
+    /// Keep the anchor at the child's bounds; an open popup is placed again.
+    fn follow(&self) {
+        let now = self.child.bounds();
+        if self.anchor.replace(now) != now && self.popups.iter().any(|(h, _)| h.is_open()) {
+            if let Some(region) = &*self.region.borrow() {
+                region.borrow_mut().request_layout();
+            }
         }
     }
 
@@ -46,7 +65,7 @@ impl PopupAnchor {
 }
 
 /// Apply what `handle` asked, next to `anchor`.
-fn serve(handle: &PopupHandle, build: &Build, anchor: Rect, region: &DirtyRegion) {
+fn serve(handle: &PopupHandle, build: &Build, anchor: &Rc<Cell<Rect>>, region: &DirtyRegion) {
     let Some(request) = handle.take() else { return };
     let mut region = region.borrow_mut();
     if handle.is_open() {
@@ -55,9 +74,10 @@ fn serve(handle: &PopupHandle, build: &Build, anchor: Rect, region: &DirtyRegion
     if let Request::Show(at) = request {
         let placement = match at {
             None => Placement::Below,
-            Some(p) => Placement::At(Point::new(anchor.x + p.x, anchor.y + p.y)),
+            Some(p) => Placement::At(Point::new(p.x, p.y)),
         };
-        let mut entry = OverlayEntry::popup(Box::new(Placed::new(build(), anchor, placement)));
+        let placed = Placed::following(build(), Rc::clone(anchor), placement);
+        let mut entry = OverlayEntry::popup(Box::new(placed));
         entry.owner = Some(handle.owner());
         region.push_overlay(OverlayAction::Push(entry));
     }
@@ -65,7 +85,15 @@ fn serve(handle: &PopupHandle, build: &Build, anchor: Rect, region: &DirtyRegion
 
 impl Node for PopupAnchor {
     fn layout(&mut self, constraints: Constraints, cx: &mut LayoutCx<'_>) -> Size {
-        self.child.layout(constraints, cx)
+        let size = self.child.layout(constraints, cx);
+        self.follow();
+        size
+    }
+
+    fn translate(&mut self, d: Point) -> bool {
+        let moved = self.child.translate(d);
+        self.follow();
+        moved
     }
 
     fn measure(&mut self, constraints: Constraints, cx: &mut LayoutCx<'_>) -> Size {
@@ -85,18 +113,20 @@ impl Node for PopupAnchor {
     }
 
     fn collect_dirty_handles(&mut self, region: DirtyRegion) -> Vec<SubscriptionHandle> {
-        let anchor = self.child.bounds();
+        self.anchor.set(self.child.bounds());
+        *self.region.borrow_mut() = Some(region.clone());
         let mut handles = Vec::new();
         for (handle, build) in &self.popups {
             // A request made before this subscription (before the first layout)
             // is served now.
-            serve(handle, build, anchor, &region);
-            let (h, b, r) = (handle.clone(), build.clone(), region.clone());
-            handles.push(
-                handle
-                    .requests()
-                    .subscribe(move || serve(&h, &b, anchor, &r)),
+            serve(handle, build, &self.anchor, &region);
+            let (h, b, r, a) = (
+                handle.clone(),
+                build.clone(),
+                region.clone(),
+                Rc::clone(&self.anchor),
             );
+            handles.push(handle.requests().subscribe(move || serve(&h, &b, &a, &r)));
         }
         handles
     }

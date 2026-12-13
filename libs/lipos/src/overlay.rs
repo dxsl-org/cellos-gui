@@ -26,6 +26,8 @@ pub(crate) struct OverlayEntry {
     /// The [`PopupHandle`](crate::popup::PopupHandle) that opened it, told
     /// when the entry goes, whatever removes it.
     pub(crate) owner: Option<crate::popup::Owner>,
+    /// Milliseconds since it was pushed, for its enter transition.
+    pub(crate) age_ms: u32,
 }
 
 impl OverlayEntry {
@@ -36,6 +38,7 @@ impl OverlayEntry {
             dismiss_outside: false,
             takes_keys: false,
             owner: None,
+            age_ms: 0,
         }
     }
 
@@ -46,6 +49,7 @@ impl OverlayEntry {
             dismiss_outside: true,
             takes_keys: false,
             owner: None,
+            age_ms: 0,
         }
     }
 

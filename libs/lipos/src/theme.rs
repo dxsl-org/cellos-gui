@@ -140,6 +140,20 @@ pub trait Theme: 'static {
         StateLayer::DEFAULT
     }
 
+    /// How long the pointer rests on a widget before its
+    /// [`Tooltip`](crate::widgets::Tooltip) shows, in milliseconds (default
+    /// 500).
+    fn tooltip_delay_ms(&self) -> u32 {
+        500
+    }
+
+    /// How long an overlay (menu, popup, dialog) takes to fade and grow in,
+    /// and to fade out when it closes, in milliseconds (default 0: no
+    /// transition).
+    fn overlay_transition_ms(&self) -> u32 {
+        0
+    }
+
     /// The ring around the widget with the keyboard focus (default: a square
     /// 2 px ring in the accent colour).
     fn focus_ring(&self) -> FocusRing {

@@ -25,7 +25,7 @@ pub enum MouseButton {
 
 /// A key, as `KeyPress`/`KeyRelease` report it. Text input arrives
 /// separately as `Event::Char`.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[non_exhaustive]
 pub enum KeyCode {
     /// A key that types a character, as its unshifted lower-case character
@@ -214,6 +214,9 @@ pub enum Event {
     /// A file drag left the window or was cancelled.
     FileHoverCancel,
 
+    /// The modifier keys held changed (Alt held shows access-key
+    /// underlines). Adapters report it; the app handles it.
+    ModifiersChanged(Modifiers),
     // Lifecycle events (Direct, fired on focus change)
     /// The widget gained keyboard focus.
     Focus,
