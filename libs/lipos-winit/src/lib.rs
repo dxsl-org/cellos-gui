@@ -60,6 +60,8 @@ mod system_font;
 mod window;
 #[cfg(all(windows, feature = "win-chrome"))]
 mod windows_chrome;
+#[cfg(all(windows, feature = "win-chrome"))]
+mod windows_frame;
 
 pub use backend::Backend;
 pub use embedded::Embedded;

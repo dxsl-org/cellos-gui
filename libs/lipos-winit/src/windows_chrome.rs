@@ -6,6 +6,9 @@
 //! button reports `HTMAXBUTTON`, which shows the Windows 11 snap layouts
 //! flyout. Mouse messages over that button arrive non-client, so they are
 //! sent back as client messages for the app's button to hover and click.
+//! The shadow's strip of frame moves to the bottom edge
+//! ([`windows_frame`](crate::windows_frame)), where it does not keep that
+//! flyout closed.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -22,8 +25,8 @@ use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindow
 use windows::Win32::UI::WindowsAndMessaging::{
     GetClientRect, GetMessagePos, IsZoomed, SendMessageW, HTBOTTOM, HTBOTTOMLEFT, HTBOTTOMRIGHT,
     HTCAPTION, HTLEFT, HTMAXBUTTON, HTRIGHT, HTTOP, HTTOPLEFT, HTTOPRIGHT, WM_LBUTTONDOWN,
-    WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCDESTROY, WM_NCHITTEST, WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN,
-    WM_NCLBUTTONUP, WM_NCMOUSELEAVE, WM_NCMOUSEMOVE,
+    WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCCALCSIZE, WM_NCDESTROY, WM_NCHITTEST, WM_NCLBUTTONDBLCLK,
+    WM_NCLBUTTONDOWN, WM_NCLBUTTONUP, WM_NCMOUSELEAVE, WM_NCMOUSEMOVE,
 };
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
@@ -64,7 +67,9 @@ pub(crate) fn install(window: &winit::window::Window, regions: Regions) -> bool 
     // runs its message loop; `data` points at a leaked `Box<State>` that
     // `subclass` frees on `WM_NCDESTROY` (or we free right here on failure).
     let installed = unsafe { SetWindowSubclass(hwnd, Some(subclass), SUBCLASS_ID, data) }.as_bool();
-    if !installed {
+    if installed {
+        crate::windows_frame::refresh(hwnd);
+    } else {
         // SAFETY: the subclass was not installed, so nothing else owns `data`.
         drop(unsafe { Box::from_raw(data as *mut State) });
     }
@@ -183,6 +188,11 @@ unsafe extern "system" fn subclass(
     // before `WM_NCDESTROY`, and this thread is the only one using it.
     let state = unsafe { &*(data as *const State) };
     match msg {
+        // SAFETY: a `WM_NCCALCSIZE` with a non-zero `wparam` for this
+        // subclassed window carries its NCCALCSIZE_PARAMS.
+        WM_NCCALCSIZE if wparam.0 != 0 => {
+            return unsafe { crate::windows_frame::calc_size(hwnd, msg, wparam, lparam) };
+        }
         WM_NCHITTEST => {
             let p = client_point(hwnd, lparam);
             if let Some(code) = hit(hwnd, p, &state.regions.borrow()) {
