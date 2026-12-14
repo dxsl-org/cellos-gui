@@ -8,7 +8,7 @@ use alloc::{boxed::Box, collections::BTreeMap, vec::Vec};
 
 use super::provider::{Command, ScrollAlign};
 use super::{Fenwick, MessageList, OVERSCAN};
-use crate::layout::{Constraints, LayoutCx, Point, Rect, Size, UNBOUNDED};
+use crate::layout::{Constraints, LayoutCx, Point, Size, UNBOUNDED};
 use crate::node::Node;
 
 /// Passes that may re-place rows after heights changed under the anchor.
@@ -316,32 +316,6 @@ impl MessageList {
         let at_bottom = self.stick || self.scroll_y >= self.max_scroll() - 0.5;
         if *self.at_bottom.get() != at_bottom {
             self.at_bottom.set(at_bottom);
-        }
-    }
-
-    /// An in-place layout: apply the scroll, serve handle commands and row
-    /// changes, then repaint what moved — by moving the drawn pixels when
-    /// only the scroll position changed.
-    pub(super) fn scroll_in_place(&mut self, cx: &mut LayoutCx<'_>) {
-        let before = self.scroll_y;
-        let structure = {
-            let c = self.changes.borrow();
-            c.structure || c.all_stale || !c.stale.is_empty()
-        };
-        self.apply_step();
-        let resized = self.arrange(false, cx);
-        let Some((region, _)) = self.shared.borrow().region.clone() else {
-            return;
-        };
-        let b = self.bounds;
-        let mut region = region.borrow_mut();
-        let dy = before - self.scroll_y;
-        if structure || resized {
-            region.mark(b);
-        } else if dy != 0.0 {
-            let bar = self.bar_w();
-            region.scroll(Rect::new(b.x, b.y, (b.w - bar).max(0.0), b.h), dy);
-            region.mark(Rect::new(b.x + b.w - bar, b.y, bar, b.h));
         }
     }
 }

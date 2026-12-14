@@ -24,6 +24,7 @@ use crate::render_ctx::RenderCtx;
 use crate::signal::{Signal, SubscriptionHandle};
 
 mod arrange;
+mod blit;
 mod fenwick;
 mod motion;
 mod provider;

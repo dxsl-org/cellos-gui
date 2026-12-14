@@ -21,6 +21,7 @@ type Heights = Rc<RefCell<Vec<(u64, Rc<Cell<f32>>)>>>;
 /// A row of a fixed height that records its place.
 struct Row {
     live: Rc<Cell<u32>>,
+    paints: Rc<Cell<u32>>,
     key: u64,
     h: Rc<Cell<f32>>,
     bounds: Rect,
@@ -48,6 +49,7 @@ impl Node for Row {
         true
     }
     fn paint(&self, cx: &mut RenderCtx<'_>) {
+        self.paints.set(self.paints.get() + 1);
         let shade = (self.key * 37 % 200) as u8;
         cx.canvas.fill_rect(
             self.bounds,
@@ -67,6 +69,8 @@ struct Rows {
     places: Places,
     /// Rows alive now.
     live: Rc<Cell<u32>>,
+    /// Row paints so far.
+    paints: Rc<Cell<u32>>,
     /// A Markdown row for this key, if any.
     markdown: Option<(u64, MarkdownSource)>,
 }
@@ -79,6 +83,7 @@ impl Rows {
             rows: Rc::new(RefCell::new(rows)),
             places: Places::default(),
             live: Rc::default(),
+            paints: Rc::default(),
             markdown: None,
         }
     }
@@ -110,6 +115,7 @@ impl KeyedProvider for Rows {
                 self.live.set(self.live.get() + 1);
                 Box::new(Row {
                     live: self.live.clone(),
+                    paints: self.paints.clone(),
                     key,
                     h,
                     bounds: Rect::ZERO,
@@ -179,6 +185,46 @@ fn unchanged_key_not_rebuilt_on_scroll() {
         h.frame() == frame,
         "the blitted scroll differs from a full repaint"
     );
+}
+
+#[test]
+fn rows_measured_off_their_estimate_still_scroll_by_moving_pixels() {
+    // Rows are 50 px but estimated at 30: every row built in the overscan
+    // while scrolling measures differently, which moves no row in view.
+    let rows = Rows::new(1_000, 50.0);
+    let mut h = Harness::new(MessageList::new(rows.clone()), (300, 400));
+    h.frame();
+    // Up from the end (building rows above the view), then back down.
+    for (step, px) in (0..60).map(|s| (s, if s < 30 { 40.0 } else { -40.0 })) {
+        let before = rows.paints.get();
+        pixels(&mut h, px);
+        let frame = h.frame();
+        let painted = rows.paints.get() - before;
+        // The 40 px strip touches at most two 50 px rows; a full repaint
+        // paints the 9 rows in view.
+        assert!(painted <= 2, "step {step}: {painted} rows repainted");
+        h.app().mark_dirty();
+        assert!(
+            h.frame() == frame,
+            "step {step}: the moved frame differs from a full repaint"
+        );
+    }
+}
+
+#[test]
+fn scrolling_at_scale_2_with_fractional_rows_matches_a_full_repaint() {
+    let rows = Rows::new(1_000, 50.5);
+    let mut h = Harness::with_scale(MessageList::new(rows.clone()), (600, 800), 2.0);
+    h.frame();
+    for (step, px) in (0..40).map(|s| (s, if s < 20 { 40.0 } else { -40.0 })) {
+        pixels(&mut h, px);
+        let frame = h.frame();
+        h.app().mark_dirty();
+        assert!(
+            h.frame() == frame,
+            "step {step}: the moved frame differs from a full repaint"
+        );
+    }
 }
 
 #[test]
