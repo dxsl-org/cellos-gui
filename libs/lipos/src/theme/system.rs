@@ -171,6 +171,9 @@ impl SystemTheme {
 
     /// The guarded (accent, link) pair, or `None` to keep the palette's.
     fn accent(&self) -> Option<(Color, Color)> {
+        if self.design.is_some_and(|d| !d.follows_system_accent()) {
+            return None;
+        }
         let slots = &GUARDED[self.palette.as_u8() as usize];
         match slots[0].load(Ordering::Relaxed) {
             0 => None,

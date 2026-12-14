@@ -85,3 +85,26 @@ fn a_value_set_from_outside_shows_in_the_field() {
     assert_eq!(*value.get(), 25);
     assert_eq!(*seen.borrow(), [25], "only the user's changes are reported");
 }
+
+/// The field's and the whole spin box's widths, laid out in `max_w`.
+fn widths(spin: SpinBox, max_w: f32) -> (f32, f32) {
+    let mut spin = spin;
+    let mut font = crate::font_context::FontContext::default();
+    let mut cx = crate::layout::LayoutCx::new(&mut font);
+    let c = Constraints::new(Point::new(0.0, 0.0), Size::new(max_w, 100.0));
+    let whole = spin.layout(c, &mut cx).w;
+    let field = spin
+        .child(0)
+        .and_then(|row| row.child(0))
+        .expect("the field");
+    (field.bounds().w, whole)
+}
+
+#[test]
+fn the_field_keeps_its_room_and_takes_what_a_set_width_leaves() {
+    let (field, whole) = widths(SpinBox::new(Signal::new(7)), 400.0);
+    assert_eq!(field, FIELD_MIN, "by default the field is its narrowest");
+    assert!(whole < 400.0, "and the box hugs it: {whole}");
+    let (wide, _) = widths(SpinBox::new(Signal::new(7)).width(whole + 50.0), 400.0);
+    assert_eq!(wide, FIELD_MIN + 50.0, "a wider box widens the field");
+}

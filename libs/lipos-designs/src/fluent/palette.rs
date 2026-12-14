@@ -21,7 +21,8 @@ const METRICS: Metrics = Metrics::DEFAULT
     .with_slider(4.0, 10.0)
     .with_scrollbar(6.0, 24.0)
     .with_rows(32.0, 32.0, 4.0)
-    .with_field(32.0, 6.0);
+    .with_field(32.0, 6.0)
+    .with_field_pad_x(11.0);
 
 const STATE: StateLayer = StateLayer::DEFAULT.with_hover(10).with_pressed(20);
 

@@ -37,6 +37,12 @@ impl Design for Material {
             _ => &MATERIAL_LIGHT,
         }
     }
+
+    /// No: Material's colour roles come from one seed, and a system accent
+    /// in place of `primary` alone clashes with its tonal containers.
+    fn follows_system_accent(&self) -> bool {
+        false
+    }
 }
 
 /// How Material paints the controls: the scheme roles a [`Theme`] has no

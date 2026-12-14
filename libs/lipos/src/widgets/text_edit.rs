@@ -19,6 +19,8 @@ use crate::text::FontFamily;
 use crate::value::Value;
 use crate::FocusHandle;
 
+/// Space above and below the text, and left and right of it until the first
+/// layout reads the theme's `field_pad_x`.
 pub(super) const PADDING: f32 = 4.0;
 
 /// Called with the field's text.
@@ -68,6 +70,9 @@ pub struct TextEdit {
     pub(super) bounds: Cell<Rect>,
     /// The caret on screen at the last paint, for the input method.
     caret_area: Cell<Option<Rect>>,
+    /// Space left and right of the text: the theme's `field_pad_x`, taken at
+    /// layout so events and paint use the laid-out geometry.
+    pad_x: Cell<f32>,
 }
 
 impl TextEdit {
@@ -90,6 +95,7 @@ impl TextEdit {
             focus: None,
             bounds: Cell::new(Rect::ZERO),
             caret_area: Cell::new(None),
+            pad_x: Cell::new(PADDING),
         }
     }
 
@@ -173,7 +179,10 @@ impl TextEdit {
         let b = self.bounds.get();
         let view = self.view.borrow();
         let top = self.top(b, view.line_height());
-        Point::new(b.x + PADDING - view.scroll.x, b.y + top - view.scroll.y)
+        Point::new(
+            b.x + self.pad_x.get() - view.scroll.x,
+            b.y + top - view.scroll.y,
+        )
     }
 
     /// The space above the text: a single line sits in the middle of a field
@@ -194,6 +203,7 @@ impl TextEdit {
         font: &FontContext,
         constraints: Constraints,
         min_height: f32,
+        pad_x: f32,
     ) -> Size {
         let w = self.width.resolve(constraints.max.w, 200.0);
         let line = font.fonts().line_height(
@@ -201,7 +211,7 @@ impl TextEdit {
             self.look.style.size.unwrap_or(font.size_px()),
         );
         let lines = if self.look.multiline {
-            View::build(text, None, &self.look, font, inner(w))
+            View::build(text, None, &self.look, font, inner(w, pad_x))
                 .layout
                 .lines
                 .len()
@@ -222,9 +232,9 @@ impl TextEdit {
     }
 }
 
-/// The text area's width inside a field `w` wide.
-pub(super) fn inner(w: f32) -> f32 {
-    (w - PADDING * 2.0).max(0.0)
+/// The text area's width inside a field `w` wide with `pad_x` either side.
+pub(super) fn inner(w: f32, pad_x: f32) -> f32 {
+    (w - pad_x * 2.0).max(0.0)
 }
 
 /// After the text changed: snap the caret onto it, and ask for a layout when
@@ -267,13 +277,22 @@ impl Node for TextEdit {
     fn layout(&mut self, constraints: Constraints, cx: &mut crate::layout::LayoutCx<'_>) -> Size {
         let text = self.text.get().clone();
         self.editor.borrow_mut().clamp(&text);
+        let m = cx.theme.metrics();
+        self.pad_x.set(m.field_pad_x);
         let size = self.size(
             &text,
             cx.font,
             constraints,
-            cx.theme.metrics().control_min_height,
+            m.control_min_height,
+            m.field_pad_x,
         );
-        let view = View::build(&text, None, &self.look, cx.font, inner(size.w));
+        let view = View::build(
+            &text,
+            None,
+            &self.look,
+            cx.font,
+            inner(size.w, m.field_pad_x),
+        );
         *self.view.borrow_mut() = view;
         self.bounds
             .set(Rect::from_origin_size(constraints.origin, size));
@@ -281,8 +300,14 @@ impl Node for TextEdit {
     }
 
     fn measure(&mut self, constraints: Constraints, cx: &mut crate::layout::LayoutCx<'_>) -> Size {
-        let min_height = cx.theme.metrics().control_min_height;
-        self.size(&self.text.get(), cx.font, constraints, min_height)
+        let m = cx.theme.metrics();
+        self.size(
+            &self.text.get(),
+            cx.font,
+            constraints,
+            m.control_min_height,
+            m.field_pad_x,
+        )
     }
 
     fn accessibility(&self, node: &mut crate::access::AccessNode) {
@@ -350,7 +375,7 @@ impl Node for TextEdit {
             look: self.look.clone(),
             grows,
             lines: Rc::new(Cell::new(self.view.borrow().layout.lines.len())),
-            width: inner(bounds.w),
+            width: inner(bounds.w, self.pad_x.get()),
             path: region.borrow().subscribing_path(),
         });
         let mark = region.clone();
@@ -376,7 +401,7 @@ impl TextEdit {
                 let run = cx.font.shape(&hint);
                 let color = cx.theme.text_secondary();
                 let top = self.top(b, run.line_height);
-                cx.draw_run(Point::new(b.x + PADDING, b.y + top), &run, color);
+                cx.draw_run(Point::new(b.x + self.pad_x.get(), b.y + top), &run, color);
             }
             self.caret_area.set(None);
             return;
@@ -384,31 +409,45 @@ impl TextEdit {
         let editor = self.editor.borrow();
         let cursor = editor.cursor;
         let preedit = self.preedit.as_ref().map(|(p, _)| (p.as_str(), cursor));
-        let mut view = View::build(&text, preedit, &self.look, cx.font, inner(b.w));
+        let mut view = View::build(
+            &text,
+            preedit,
+            &self.look,
+            cx.font,
+            inner(b.w, self.pad_x.get()),
+        );
         let caret_at = match &self.preedit {
             // The caret sits in the composition, after its cursor.
             Some((p, c)) => {
-                View::build(&text, None, &self.look, cx.font, inner(b.w))
-                    .caret(cursor)
-                    .x
-                    + {
-                        let end = c.map_or(p.len(), |c| c.1.min(p.len()));
-                        let o = cx.font.options(&self.look.style);
-                        cx.font
-                            .fonts()
-                            .shape_spaced(&p[..end], o.font, o.px, o.letter_spacing)
-                            .width
-                    }
+                View::build(
+                    &text,
+                    None,
+                    &self.look,
+                    cx.font,
+                    inner(b.w, self.pad_x.get()),
+                )
+                .caret(cursor)
+                .x + {
+                    let end = c.map_or(p.len(), |c| c.1.min(p.len()));
+                    let o = cx.font.options(&self.look.style);
+                    cx.font
+                        .fonts()
+                        .shape_spaced(&p[..end], o.font, o.px, o.letter_spacing)
+                        .width
+                }
             }
             None => view.caret(cursor).x,
         };
         let mut caret = view.caret(cursor);
         caret.x = caret_at;
         view.scroll = self.view.borrow().scroll;
-        let room = (inner(b.w), (b.h - PADDING * 2.0).max(0.0));
+        let room = (inner(b.w, self.pad_x.get()), (b.h - PADDING * 2.0).max(0.0));
         view.reveal(caret, room, self.look.multiline);
         let top = self.top(b, view.line_height());
-        let origin = Point::new(b.x + PADDING - view.scroll.x, b.y + top - view.scroll.y);
+        let origin = Point::new(
+            b.x + self.pad_x.get() - view.scroll.x,
+            b.y + top - view.scroll.y,
+        );
         let lh = view.line_height();
         if focused && editor.has_selection() {
             let fill = cx.theme.accent().with_alpha(90);

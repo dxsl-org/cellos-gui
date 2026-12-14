@@ -14,4 +14,12 @@ pub trait Design: Sync {
     /// The design's theme for `palette`. A design without a paper variant
     /// returns its light theme for [`SystemPalette::Paper`].
     fn theme(&self, palette: SystemPalette) -> &'static dyn Theme;
+
+    /// Whether the system's accent colour replaces the design's (default
+    /// yes). A design whose colours all derive from one seed (Material) says
+    /// no: its accent alone in the user's colour would clash with the rest.
+    /// High contrast still applies either way.
+    fn follows_system_accent(&self) -> bool {
+        true
+    }
 }

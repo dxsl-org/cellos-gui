@@ -105,7 +105,8 @@ impl Node for Dropdown {
         let color = theme.look().dropdown(cx, b, self.hovered);
         let text = self.selected.get();
         let y = b.y + (b.h - cx.line_height()) * 0.5;
-        cx.draw_text(Point::new(b.x + 8.0, y), &text, color);
+        let pad = theme.metrics().field_pad_x.max(8.0);
+        cx.draw_text(Point::new(b.x + pad, y), &text, color);
     }
 
     fn event(&mut self, event: &Event, cx: &EventCx<'_>) -> bool {

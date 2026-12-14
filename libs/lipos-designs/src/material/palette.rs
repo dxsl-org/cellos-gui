@@ -29,7 +29,8 @@ const METRICS: Metrics = Metrics::DEFAULT
     .with_slider(4.0, 10.0)
     .with_scrollbar(6.0, 32.0)
     .with_rows(40.0, 48.0, 8.0)
-    .with_field(40.0, 8.0);
+    .with_field(40.0, 8.0)
+    .with_field_pad_x(16.0);
 
 /// State layers: 8 % hovered, 12 % pressed.
 const STATE: StateLayer = StateLayer::DEFAULT.with_hover(20).with_pressed(31);

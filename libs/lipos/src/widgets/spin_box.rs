@@ -71,8 +71,13 @@ pub struct SpinBox {
     value: Value<i32>,
     shared: Rc<Shared>,
     inner: Box<dyn Node>,
-    width: Length,
+    /// `None`: the field at [`FIELD_MIN`] beside the buttons, at their size.
+    width: Option<Length>,
 }
+
+/// The narrowest the field gets: room for a few digits inside the widest
+/// field padding a design uses.
+const FIELD_MIN: f32 = 72.0;
 
 impl SpinBox {
     /// A spin box bound to `value`.
@@ -88,6 +93,7 @@ impl SpinBox {
         });
         let (edited, submitted) = (shared.clone(), shared.clone());
         let field = TextEdit::new(shared.text.clone())
+            .width(Length::Fixed(FIELD_MIN))
             .on_edited(move |t| {
                 // Taken while typing only when it already fits.
                 if let Some(v) = edited.typed(t) {
@@ -106,14 +112,14 @@ impl SpinBox {
         };
         let inner = FlexBox::row()
             .gap(2.0)
-            .item(FlexItem::grow(field, 1.0))
+            .item(FlexItem::grow(field, 1.0).min_size(FIELD_MIN))
             .child(button("\u{2212}", -1))
             .child(button("+", 1));
         Self {
             value,
             shared,
             inner: inner.into_node(),
-            width: Length::Fixed(120.0),
+            width: None,
         }
     }
 
@@ -135,9 +141,11 @@ impl SpinBox {
         self
     }
 
-    /// Width (default 120 px).
+    /// Width; the field takes what the buttons leave, at least 72 px (a
+    /// narrower width squeezes the buttons). Default: the narrowest that
+    /// leaves the field its 72 px.
     pub fn width(mut self, width: impl Into<Length>) -> Self {
-        self.width = width.into();
+        self.width = Some(width.into());
         self
     }
 
@@ -151,7 +159,15 @@ impl SpinBox {
 impl Node for SpinBox {
     fn layout(&mut self, constraints: Constraints, cx: &mut crate::layout::LayoutCx<'_>) -> Size {
         let mut c = constraints;
-        let w = self.width.resolve(constraints.max.w, 120.0);
+        let mut natural = || {
+            let mut loose = constraints;
+            (loose.min.w, loose.max.w) = (0.0, f32::INFINITY);
+            self.inner.measure(loose, cx).w
+        };
+        let w = match self.width {
+            Some(width) => width.resolve(constraints.max.w, natural()),
+            None => natural(),
+        };
         c.max.w = w.min(constraints.max.w);
         c.min.w = c.min.w.min(c.max.w);
         self.inner.layout(c, cx)

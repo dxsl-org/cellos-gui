@@ -5,7 +5,7 @@ use lipos::prelude::*;
 use lipos::render::Color;
 use lipos::testing::Harness;
 use lipos::theme::{Design, SystemPalette, Theme};
-use lipos::widgets::Button;
+use lipos::widgets::{Button, TextEdit};
 
 use super::{MaterialLook, MATERIAL, MATERIAL_DARK, MATERIAL_LIGHT};
 use crate::skin::Themed;
@@ -119,4 +119,24 @@ fn button_is_a_tonal_pill() {
         // The pill's rounded corner shows the background.
         assert_eq!(pixel(&frame, 120, 1, 1), t.bg(), "{palette:?}: corner");
     }
+}
+
+#[test]
+fn text_fields_inset_their_text_16_px() {
+    let mut h = Harness::new(TextEdit::new(std::string::String::from("W")), (200, 60));
+    h.app().set_design(&MATERIAL);
+    let frame = h.frame();
+    let bg = MATERIAL_LIGHT.input_bg();
+    // The leftmost column with a glyph pixel, between the field's top and
+    // its active indicator line.
+    let column = (0..200usize)
+        .find(|&x| {
+            (8..32usize).any(|y| {
+                let o = (y * 200 + x) * 4;
+                let px = Color::rgb(frame[o + 2], frame[o + 1], frame[o]);
+                px != bg && px.g() < 100
+            })
+        })
+        .expect("the glyph");
+    assert!((16..20).contains(&column), "text starts at {column}");
 }

@@ -95,6 +95,9 @@ pub struct Metrics {
     pub field_height: f32,
     /// Space above and below the text of a drop-down's field and of its rows.
     pub field_pad_y: f32,
+    /// Space left and right of the text in a text field (a drop-down's field
+    /// keeps at least 8).
+    pub field_pad_x: f32,
 }
 
 impl Metrics {
@@ -116,6 +119,7 @@ impl Metrics {
         popup_pad: 4.0,
         field_height: 36.0,
         field_pad_y: 8.0,
+        field_pad_x: 4.0,
     };
 
     /// With other button padding.
@@ -176,6 +180,12 @@ impl Metrics {
     pub const fn with_field(mut self, height: f32, pad_y: f32) -> Self {
         self.field_height = height;
         self.field_pad_y = pad_y;
+        self
+    }
+
+    /// With another space left and right of a text field's text.
+    pub const fn with_field_pad_x(mut self, pad: f32) -> Self {
+        self.field_pad_x = pad;
         self
     }
 }
