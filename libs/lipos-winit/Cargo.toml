@@ -53,6 +53,15 @@ tokio = { version = "1", default-features = false, features = ["rt", "time"] }
 name = "composer"
 required-features = ["dialogs"]
 
+# Both draw with the OS's UI font and its fallback (`system_fonts`).
+[[example]]
+name = "smoke"
+required-features = ["system-appearance"]
+
+[[example]]
+name = "designs"
+required-features = ["system-appearance"]
+
 [features]
 default = ["system-appearance", "win-chrome", "dialogs", "accesskit"]
 # Follow the OS's accent colour, light or dark mode, contrast, reduced motion
