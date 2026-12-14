@@ -193,6 +193,14 @@ impl Window {
         self.centered
     }
 
+    pub(crate) fn title(&self) -> &str {
+        &self.title
+    }
+
+    pub(crate) fn is_maximized(&self) -> bool {
+        self.maximized
+    }
+
     pub(crate) fn attributes(&self) -> WindowAttributes {
         let logical = |(w, h): (u32, u32)| LogicalSize::new(w, h);
         let mut a = winit::window::Window::default_attributes()

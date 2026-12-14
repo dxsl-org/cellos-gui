@@ -17,6 +17,11 @@
 
 extern crate alloc;
 
+pub mod access;
+#[cfg(test)]
+mod access_tests;
+#[cfg(test)]
+mod access_widget_tests;
 pub mod animation;
 mod app_runner;
 mod app_theme;

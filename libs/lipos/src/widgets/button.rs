@@ -150,6 +150,12 @@ impl Node for Button {
         handles
     }
 
+    fn accessibility(&self, node: &mut crate::access::AccessNode) {
+        node.role = Some(crate::access::AccessRole::Button);
+        node.label = mnemonic::parse(&self.label.get()).text;
+        node.clickable = true;
+    }
+
     fn activate(&mut self) -> bool {
         (self.on_click)();
         true

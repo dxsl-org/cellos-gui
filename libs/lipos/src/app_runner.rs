@@ -13,6 +13,8 @@
 //!
 //! Consuming an event only stops its propagation; it implies no repaint.
 
+#[path = "app_access.rs"]
+mod app_access;
 #[cfg(feature = "std")]
 #[path = "app_channels.rs"]
 mod app_channels;
@@ -164,6 +166,8 @@ pub struct App {
     fading: Vec<app_motion::Fading>,
     /// Focus-ring and access-key visibility from recent input.
     cues: app_keys::InputCues,
+    /// The accessibility tree, once an adapter asked for it.
+    access: app_access::AccessState,
     /// Receivers of values from other threads, and what wakes the adapter.
     #[cfg(feature = "std")]
     inboxes: Vec<crate::channel::Inbox>,
@@ -229,6 +233,7 @@ impl App {
             shortcuts,
             fading: Vec::new(),
             cues: app_keys::InputCues::default(),
+            access: Default::default(),
             #[cfg(feature = "std")]
             inboxes: Vec::new(),
             #[cfg(feature = "std")]
@@ -380,6 +385,15 @@ impl App {
     /// `dt_ms`: milliseconds elapsed since the last call. Pass `0` to skip
     /// animation advancement (useful for initial render or event-only ticks).
     pub fn tick_with_dt(&mut self, events: &[Event], dt_ms: u32) -> bool {
+        let focus = self.access.tracks().then(|| self.focus.current.clone());
+        let rendered = self.tick_frame(events, dt_ms);
+        if rendered || focus.is_some_and(|f| f != self.focus.current) {
+            self.access.stale = true;
+        }
+        rendered
+    }
+
+    fn tick_frame(&mut self, events: &[Event], dt_ms: u32) -> bool {
         // Pointer positions arrive in physical pixels; widgets work in logical ones.
         let logical: Vec<Event>;
         let events = if self.scale == 1.0 {

@@ -180,6 +180,43 @@ impl Node for MessageList {
         size
     }
 
+    fn accessibility(&self, node: &mut crate::access::AccessNode) {
+        node.role = Some(crate::access::AccessRole::List);
+    }
+
+    /// Each row is a list item named by its key, so its id survives
+    /// scrolling through recycled slots.
+    fn child_access(&self, index: usize, node: &mut crate::access::AccessNode) -> Option<u64> {
+        use crate::access::AccessRole;
+        if matches!(
+            node.role,
+            None | Some(AccessRole::Group | AccessRole::Label)
+        ) {
+            node.role = Some(AccessRole::ListItem);
+        }
+        self.slots.get(index)?.as_ref().map(|(key, _)| *key)
+    }
+
+    fn access_order(&self) -> Option<&[usize]> {
+        Some(&self.order)
+    }
+
+    fn reveal(&mut self, area: Rect, cx: &EventCx<'_>) -> bool {
+        let b = self.bounds;
+        let px = if area.y < b.y {
+            self.stick = false;
+            b.y - area.y
+        } else if area.y + area.h > b.y + b.h {
+            // Never past the row's top.
+            -(area.y + area.h - (b.y + b.h)).min(area.y - b.y)
+        } else {
+            return true;
+        };
+        self.motion.jump(px);
+        cx.relayout_in_place();
+        true
+    }
+
     fn bounds(&self) -> Rect {
         self.bounds
     }

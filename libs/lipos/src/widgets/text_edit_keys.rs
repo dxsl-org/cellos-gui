@@ -41,6 +41,21 @@ impl TextEdit {
                 self.preedit = None;
                 self.edit(|e, t| e.insert(t, s, false))
             }
+            Event::Access(crate::access::AccessRequest {
+                action: crate::access::AccessAction::SetValue(value),
+                part: None,
+            }) => {
+                // As a paste would: a one-line field keeps one line.
+                let value = if self.look.multiline {
+                    value.clone()
+                } else {
+                    value.replace(['\n', '\r'], " ")
+                };
+                self.edit(|e, t| {
+                    e.select_all(t);
+                    e.insert(t, &value, false)
+                })
+            }
             Event::ImePreedit { text, cursor } if self.focused.get() => {
                 self.preedit = (!text.is_empty()).then(|| (text.clone(), *cursor));
                 Outcome::Moved

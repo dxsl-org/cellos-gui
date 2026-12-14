@@ -285,6 +285,17 @@ impl Node for TextEdit {
         self.size(&self.text.get(), cx.font, constraints, min_height)
     }
 
+    fn accessibility(&self, node: &mut crate::access::AccessNode) {
+        node.role = Some(crate::access::AccessRole::TextInput);
+        node.placeholder.clone_from(&self.placeholder.get());
+        node.protected = self.look.password;
+        // A password's text never leaves the field.
+        node.value = (!node.protected).then(|| self.text.get().clone());
+        node.multiline = self.look.multiline;
+        node.read_only = self.read_only;
+        node.editable = !self.read_only;
+    }
+
     fn bounds(&self) -> Rect {
         self.bounds.get()
     }

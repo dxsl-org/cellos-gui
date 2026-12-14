@@ -214,6 +214,11 @@ impl Node for Text {
         constraints.constrain(desired)
     }
 
+    fn accessibility(&self, node: &mut crate::access::AccessNode) {
+        node.role = Some(crate::access::AccessRole::Label);
+        node.label.clone_from(&self.text.get());
+    }
+
     fn bounds(&self) -> Rect {
         self.bounds
     }

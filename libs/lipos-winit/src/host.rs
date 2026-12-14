@@ -243,14 +243,27 @@ impl Runner {
                 }
                 Make::App(spec, make) => (spec, make),
             };
+            // Hidden until attached: the screen-reader adapter must exist
+            // before the window first shows. Maximizing shows it on
+            // Windows, so that waits too.
+            let attributes = spec.attributes().with_visible(false).with_maximized(false);
             let window = event_loop
-                .create_window(spec.attributes())
+                .create_window(attributes)
                 .map_err(|e| Error::Window(e.to_string()))?;
             let (id, proxy) = (window.id(), proxy.clone());
             let backend = spec.backend_choice();
-            let ui = Embedded::attach(Rc::new(window), make, Some(opener), backend, move || {
-                let _ = proxy.send_event(Wake(id));
-            })?;
+            #[allow(unused_mut)]
+            let mut ui =
+                Embedded::attach(Rc::new(window), make, Some(opener), backend, move || {
+                    let _ = proxy.send_event(Wake(id));
+                })?;
+            ui.app_mut().set_access_name(spec.title());
+            #[cfg(feature = "accesskit")]
+            ui.enable_accessibility(event_loop)?;
+            ui.window().set_visible(true);
+            if spec.is_maximized() {
+                ui.window().set_maximized(true);
+            }
             let centre = spec.is_centered();
             Ok(Some((
                 id,

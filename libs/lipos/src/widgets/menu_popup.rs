@@ -200,6 +200,27 @@ impl Node for MenuPopup {
         size
     }
 
+    fn accessibility(&self, node: &mut crate::access::AccessNode) {
+        node.role = Some(crate::access::AccessRole::Menu);
+        node.label = mnemonic::parse(&self.menu.title).text;
+        node.parts = self
+            .menu
+            .entries
+            .iter()
+            .zip(&self.rows)
+            .enumerate()
+            .map(|(i, (entry, row))| {
+                let mut part = super::describe(entry);
+                part.bounds = *row;
+                part.selected = Some(self.current.get() == Some(i));
+                if let MenuEntry::Submenu(_) = entry {
+                    part.expanded = Some(self.open.get() == Some(i));
+                }
+                part
+            })
+            .collect();
+    }
+
     fn bounds(&self) -> Rect {
         self.bounds
     }
@@ -260,6 +281,13 @@ impl Node for MenuPopup {
 
     fn event(&mut self, event: &Event, cx: &EventCx<'_>) -> bool {
         let row_at = |p: Point| self.rows.iter().position(|r| r.contains(p));
+        if let Event::Access(crate::access::AccessRequest {
+            action: crate::access::AccessAction::Click,
+            part: Some(i),
+        }) = event
+        {
+            return *i < self.menu.entries.len() && self.choose(*i, cx);
+        }
         match event {
             Event::MouseMove { pos } => {
                 let hit = row_at(*pos).filter(|&i| self.selectable(i));

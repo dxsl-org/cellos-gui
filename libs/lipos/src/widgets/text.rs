@@ -12,6 +12,7 @@ pub(crate) mod selection;
 mod span;
 
 pub(crate) use link::{link_press, LinkPress};
+pub(crate) use span::plain_text;
 
 pub use rich_text::RichText;
 pub use selection::SelectableText;

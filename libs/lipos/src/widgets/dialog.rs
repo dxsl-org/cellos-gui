@@ -178,6 +178,24 @@ impl Node for Dialog {
         Size::new(w, h)
     }
 
+    fn accessibility(&self, node: &mut crate::access::AccessNode) {
+        use crate::access::{AccessNode, AccessRole};
+        node.role = Some(AccessRole::Dialog);
+        node.label.clone_from(&self.title);
+        node.description.clone_from(&self.message);
+        node.modal = true;
+        node.parts = self
+            .buttons
+            .iter()
+            .map(|b| {
+                let mut part = AccessNode::new(AccessRole::Button, b.label.clone());
+                part.bounds = b.bounds.get();
+                part.clickable = true;
+                part
+            })
+            .collect();
+    }
+
     fn bounds(&self) -> Rect {
         self.bounds.get()
     }
@@ -255,6 +273,17 @@ impl Node for Dialog {
     /// are tracked to give visual feedback and trigger the action on release.
     fn event(&mut self, event: &Event, cx: &EventCx<'_>) -> bool {
         let before = self.button_states();
+        if let Event::Access(crate::access::AccessRequest {
+            action: crate::access::AccessAction::Click,
+            part: Some(i),
+        }) = event
+        {
+            if let Some(btn) = self.buttons.get(*i) {
+                (btn.action)();
+                cx.pop_overlay();
+            }
+            return true;
+        }
         match event {
             Event::MouseMove { pos } => {
                 for btn in &mut self.buttons {

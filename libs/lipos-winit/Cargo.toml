@@ -26,6 +26,8 @@ rfd = { version = "0.17", optional = true, default-features = false, features = 
 pollster = { version = "1", optional = true }
 wgpu = { version = "31", optional = true, default-features = false, features = ["std", "wgsl", "dx12", "metal", "vulkan"] }
 fontdb = { version = "0.24", optional = true, default-features = false, features = ["std", "fs"] }
+accesskit_winit = { version = "0.34", default-features = false, features = ["accesskit_unix", "async-io", "rwh_06"], optional = true }
+accesskit = { version = "0.25", optional = true }
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62.2", optional = true, features = ["UI_ViewManagement", "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
@@ -52,7 +54,7 @@ name = "composer"
 required-features = ["dialogs"]
 
 [features]
-default = ["system-appearance", "win-chrome", "dialogs"]
+default = ["system-appearance", "win-chrome", "dialogs", "accesskit"]
 # Follow the OS's accent colour, light or dark mode, contrast, reduced motion
 # and text size (the settings portal on Linux, UISettings on Windows, AppKit
 # on macOS), draw with the OS's UI font, and take characters the app's fonts
@@ -68,4 +70,7 @@ win-chrome = ["dep:windows"]
 # CPU and only the damaged rows are uploaded.
 gpu = ["dep:wgpu", "dep:pollster"]
 system-appearance = ["dep:windows", "dep:objc2", "dep:block2", "dep:objc2-foundation", "dep:objc2-app-kit", "dep:zbus", "dep:futures-core", "dep:fontdb"]
+# Screen readers (Narrator/NVDA, VoiceOver, Orca) through AccessKit: the
+# app's accessibility tree is built only once one listens.
+accesskit = ["dep:accesskit", "dep:accesskit_winit"]
 

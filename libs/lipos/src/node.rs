@@ -257,6 +257,33 @@ pub trait Node: 'static {
     fn unhandled_key(&mut self, _event: &Event, _cx: &EventCx<'_>) -> bool {
         false
     }
+
+    /// Describe this node for assistive technology (see [`crate::access`]).
+    /// Called only while an adapter is active, after a frame that changed
+    /// something. The default sets no role: the node is transparent and its
+    /// children belong to its parent.
+    fn accessibility(&self, _node: &mut crate::access::AccessNode) {}
+
+    /// Complete child `index`'s description after it described itself (a
+    /// list makes each row a list item), and give that child a key that
+    /// names it wherever it sits: its id then follows the key, not the slot.
+    fn child_access(&self, _index: usize, _node: &mut crate::access::AccessNode) -> Option<u64> {
+        None
+    }
+
+    /// Child slots in reading order, when that is not slot order (a list
+    /// reusing slots while it scrolls). Every slot listed must exist.
+    fn access_order(&self) -> Option<&[usize]> {
+        None
+    }
+
+    /// Scroll so `area` (in the coordinates of this node's bounds) shows,
+    /// for [`AccessAction::ScrollIntoView`](crate::access::AccessAction):
+    /// offered to the ancestors of the node to show, nearest first. Returns
+    /// `true` once this node scrolled or `area` already shows in it.
+    fn reveal(&mut self, _area: Rect, _cx: &EventCx<'_>) -> bool {
+        false
+    }
 }
 
 /// [`Node::translate`] every child of `node`; `false` as soon as one cannot.

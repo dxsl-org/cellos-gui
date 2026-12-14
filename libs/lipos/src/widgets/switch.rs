@@ -117,6 +117,13 @@ impl Node for Switch {
         self.focus.as_ref().is_some_and(crate::FocusHandle::take)
     }
 
+    fn accessibility(&self, node: &mut crate::access::AccessNode) {
+        node.role = Some(crate::access::AccessRole::Switch);
+        node.label.clone_from(&self.label.get());
+        node.checked = Some(*self.checked.get());
+        node.clickable = true;
+    }
+
     fn activate(&mut self) -> bool {
         self.flip()
     }

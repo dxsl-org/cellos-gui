@@ -185,6 +185,27 @@ impl Node for ScrollArea {
         true
     }
 
+    fn reveal(&mut self, area: Rect, cx: &EventCx<'_>) -> bool {
+        let b = self.bounds_cache.get();
+        let y = self.scroll_y.get();
+        let new_y = if area.y < b.y {
+            y - (b.y - area.y)
+        } else if area.y + area.h > b.y + b.h {
+            // Never past the area's top.
+            y + (area.y + area.h - (b.y + b.h)).min(area.y - b.y)
+        } else {
+            return true;
+        }
+        .clamp(0.0, self.max_scroll());
+        if new_y != y {
+            self.scroll_y.set(new_y);
+            self.scrolled.set(true);
+            cx.relayout_in_place();
+            cx.repaint(b);
+        }
+        true
+    }
+
     fn bounds(&self) -> Rect {
         self.bounds_cache.get()
     }

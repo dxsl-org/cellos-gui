@@ -28,7 +28,7 @@ pub(super) struct FocusState {
     pub(super) layer: Layer,
     /// Focusable nodes of `layer` and their bounds, in tab order.
     list: Vec<(NodePath, Rect)>,
-    current: Option<NodePath>,
+    pub(super) current: Option<NodePath>,
     /// Root focus to restore once no modal holds the focus.
     saved: Option<NodePath>,
 }

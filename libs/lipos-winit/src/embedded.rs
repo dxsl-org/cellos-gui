@@ -92,6 +92,12 @@ pub struct Embedded {
     on_geometry: Option<Box<OnGeometry>>,
     /// Follows the system appearance until dropped with the window.
     _appearance: Attachment,
+    /// What wakes this window's loop from another thread.
+    #[cfg(feature = "accesskit")]
+    wake: Arc<dyn Fn() + Send + Sync>,
+    /// The screen-reader adapter, once enabled.
+    #[cfg(feature = "accesskit")]
+    access: Option<crate::access::Access>,
 }
 
 impl Embedded {
@@ -142,12 +148,15 @@ impl Embedded {
         app.set_scale(window.scale_factor() as f32);
         app.set_window_state(geometry::state(&window));
         app.set_platform(Box::new(WinitPlatform::new(window.clone(), opener)));
+        // Readers name the window by its title; X11 and Wayland report none
+        // (`App::set_access_name` sets one).
+        app.set_access_name(window.title());
         let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(wake);
         app.set_waker({
             let wake = wake.clone();
             move || wake()
         });
-        let appearance = system_appearance::attach(wake, dark(window.theme()));
+        let appearance = system_appearance::attach(wake.clone(), dark(window.theme()));
         let mut embedded = Self {
             app,
             presenter,
@@ -165,10 +174,40 @@ impl Embedded {
             scale: window.scale_factor(),
             on_geometry: None,
             _appearance: appearance,
+            #[cfg(feature = "accesskit")]
+            wake,
+            #[cfg(feature = "accesskit")]
+            access: None,
             window,
         };
         embedded.redraw();
         Ok(embedded)
+    }
+
+    /// Let screen readers read and drive the app (feature `accesskit`).
+    /// Call it before the window is first shown: create the window with
+    /// `WindowAttributes::with_visible(false)` (and not maximized: that
+    /// shows it on Windows), attach, call this, then show it. The window's
+    /// name for readers is its title; on X11 and Wayland set one with
+    /// `app_mut().set_access_name`. [`Host`](crate::Host) windows have all
+    /// this already. A second call does nothing.
+    /// Errors: the window is already visible.
+    #[cfg(feature = "accesskit")]
+    pub fn enable_accessibility(
+        &mut self,
+        event_loop: &winit::event_loop::ActiveEventLoop,
+    ) -> Result<(), Error> {
+        if self.access.is_some() {
+            return Ok(());
+        }
+        if self.window.is_visible() == Some(true) {
+            return Err(Error::Window(String::from(
+                "accessibility must be enabled before the window is shown",
+            )));
+        }
+        let access = crate::access::Access::new(event_loop, &self.window, self.wake.clone());
+        self.access = Some(access);
+        Ok(())
     }
 
     /// How many frames were sent to the screen (a frame that changed
@@ -211,6 +250,10 @@ impl Embedded {
     /// Errors: the frame could not be presented.
     pub fn handle_event(&mut self, event: &WindowEvent) -> Result<(), Error> {
         crate::ime_gate::log(event);
+        #[cfg(feature = "accesskit")]
+        if let Some(access) = &mut self.access {
+            access.process_event(&self.window, event);
+        }
         match event {
             WindowEvent::Resized(size) => {
                 if self.resize(size.width, size.height)? {
@@ -292,6 +335,10 @@ impl Embedded {
     /// The app got a value from another thread: schedule a tick to run its
     /// receiver.
     pub fn wake(&mut self) {
+        #[cfg(feature = "accesskit")]
+        if let Some(access) = &mut self.access {
+            access.serve(&mut self.app);
+        }
         self.redraw();
     }
 
@@ -348,6 +395,10 @@ impl Embedded {
         let rendered = self
             .app
             .tick_with_dt(&events, u32::try_from(dt).unwrap_or(u32::MAX));
+        #[cfg(feature = "accesskit")]
+        if let Some(access) = &mut self.access {
+            access.after_frame(&mut self.app);
+        }
         // A redraw nobody asked for: the window system lost the contents.
         let shown = if !rendered && !asked {
             self.presenter.present_all()?

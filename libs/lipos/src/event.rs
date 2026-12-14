@@ -222,6 +222,11 @@ pub enum Event {
     Focus,
     /// The widget lost keyboard focus.
     Blur,
+    /// Assistive technology asked this node (or one of its parts) for
+    /// something ([`App::access_action`](crate::App::access_action)); sent
+    /// to that node only. Not consuming a `Click` on the node itself
+    /// falls back to [`Node::activate`](crate::node::Node::activate).
+    Access(crate::access::AccessRequest),
 }
 
 /// Pixels a line of scroll counts as when a widget wants lines from a

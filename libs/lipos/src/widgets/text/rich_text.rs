@@ -157,6 +157,11 @@ impl Node for RichText {
         size
     }
 
+    fn accessibility(&self, node: &mut crate::access::AccessNode) {
+        node.role = Some(crate::access::AccessRole::Label);
+        node.label = super::plain_text(&self.spans.get());
+    }
+
     fn bounds(&self) -> Rect {
         self.bounds
     }

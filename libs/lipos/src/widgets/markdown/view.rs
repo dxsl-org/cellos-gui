@@ -248,6 +248,11 @@ impl Node for Markdown {
         size
     }
 
+    fn accessibility(&self, node: &mut crate::access::AccessNode) {
+        node.role = Some(crate::access::AccessRole::Group);
+        node.parts = super::access::blocks(&self.doc.borrow(), self.bounds);
+    }
+
     fn bounds(&self) -> Rect {
         self.bounds
     }

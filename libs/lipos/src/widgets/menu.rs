@@ -3,6 +3,7 @@
 //! shortcuts, check marks and submenus, separated into groups.
 
 extern crate alloc;
+use crate::widgets::mnemonic;
 use alloc::{rc::Rc, string::String, vec::Vec};
 
 use crate::value::Value;
@@ -129,3 +130,25 @@ impl MenuItem {
 #[cfg(test)]
 #[path = "menu_tests.rs"]
 mod tests;
+
+/// How a menu entry reads: its title without the access-key marker, its
+/// shortcut as the description; bounds and selection are the popup's.
+pub(crate) fn describe(entry: &MenuEntry) -> crate::access::AccessNode {
+    use crate::access::{AccessNode, AccessRole};
+    match entry {
+        MenuEntry::Item(item) => {
+            let mut node = AccessNode::new(AccessRole::MenuItem, mnemonic::parse(&item.title).text);
+            node.description.clone_from(&item.shortcut);
+            node.disabled = !*item.enabled.get();
+            node.checked = item.checked.as_ref().map(|c| *c.get());
+            node.clickable = !node.disabled;
+            node
+        }
+        MenuEntry::Submenu(menu) => {
+            let mut node = AccessNode::new(AccessRole::MenuItem, mnemonic::parse(&menu.title).text);
+            node.clickable = true;
+            node
+        }
+        MenuEntry::Separator => AccessNode::new(AccessRole::Separator, ""),
+    }
+}

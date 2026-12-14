@@ -136,3 +136,8 @@ impl TextSpan {
         }
     }
 }
+
+/// The text of `spans` run together, as a reader hears it.
+pub(crate) fn plain_text(spans: &[TextSpan]) -> String {
+    spans.iter().map(|s| s.text.as_str()).collect()
+}

@@ -125,6 +125,13 @@ impl Node for Checkbox {
         self.focus.as_ref().is_some_and(crate::FocusHandle::take)
     }
 
+    fn accessibility(&self, node: &mut crate::access::AccessNode) {
+        node.role = Some(crate::access::AccessRole::CheckBox);
+        node.label.clone_from(&self.label.get());
+        node.checked = Some(*self.checked.get());
+        node.clickable = true;
+    }
+
     fn activate(&mut self) -> bool {
         let new_val = !*self.checked.get();
         self.checked.set(new_val);
