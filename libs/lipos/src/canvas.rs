@@ -171,6 +171,12 @@ pub trait Canvas {
     /// Surface height in pixels.
     fn height(&self) -> u32;
 
+    /// Device pixels per surface pixel: 1 unless the canvas scales what it
+    /// draws. A shape `n / scale` wide lands on `n` whole device pixels.
+    fn scale(&self) -> f32 {
+        1.0
+    }
+
     /// Fill `rect` with `color`.
     fn fill_rect(&mut self, rect: Rect, color: Color);
 

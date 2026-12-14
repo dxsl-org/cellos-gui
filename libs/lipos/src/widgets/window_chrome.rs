@@ -19,6 +19,9 @@ use crate::render_ctx::RenderCtx;
 use crate::signal::SubscriptionHandle;
 
 mod buttons;
+mod glyphs;
+#[cfg(test)]
+mod glyphs_tests;
 pub use buttons::TitleBarButtons;
 
 /// Toggle between maximized and restored.

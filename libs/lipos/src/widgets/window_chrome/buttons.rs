@@ -5,6 +5,7 @@
 extern crate alloc;
 use alloc::{boxed::Box, vec::Vec};
 
+use super::glyphs::{self, Glyph};
 use super::toggle_maximized;
 use crate::canvas::Color;
 use crate::dirty::{ChromePart, DirtyRegion};
@@ -15,10 +16,9 @@ use crate::platform::WindowState;
 use crate::render_ctx::RenderCtx;
 use crate::signal::{Signal, SubscriptionHandle};
 
-/// One button's size (the Windows caption button size).
+/// One button's size: Windows 11's caption buttons, 46 wide, as tall as a
+/// compact Fluent title bar (WinUI 3 `TitleBarCompactHeight`).
 const BUTTON: Size = Size::new(46.0, 32.0);
-/// Half the side of a glyph.
-const GLYPH: f32 = 5.0;
 /// The close button's hover fill.
 const CLOSE_RED: Color = Color::rgb(196, 43, 28);
 
@@ -28,12 +28,21 @@ pub struct TitleBarButtons {
     /// The app's window state, found when the buttons join a tree.
     state: Option<Signal<WindowState>>,
     on_close: Box<dyn Fn()>,
+    height: f32,
     bounds: Rect,
     hovered: Option<usize>,
     pressed: Option<usize>,
 }
 
 impl TitleBarButtons {
+    /// The buttons' own height: a Fluent title bar's (WinUI 3 `TitleBar`,
+    /// compact). Its title text is 12 px, 16 px in from the left edge.
+    pub const HEIGHT: f32 = BUTTON.h;
+    /// A tall Fluent title bar's height (WinUI 3 `TitleBarExpandedHeight`,
+    /// for a bar holding tabs or a search box): give the buttons it with
+    /// [`height`](Self::height).
+    pub const HEIGHT_TALL: f32 = 48.0;
+
     /// The buttons, showing the window's state
     /// ([`App::window_state`](crate::App::window_state)); close does nothing
     /// until [`on_close`](Self::on_close) says what.
@@ -41,10 +50,18 @@ impl TitleBarButtons {
         Self {
             state: None,
             on_close: Box::new(|| {}),
+            height: BUTTON.h,
             bounds: Rect::ZERO,
             hovered: None,
             pressed: None,
         }
+    }
+
+    /// The buttons' height in pixels, the title bar's ([`HEIGHT`](Self::HEIGHT)
+    /// unless set).
+    pub fn height(mut self, height: f32) -> Self {
+        self.height = height.max(0.0);
+        self
     }
 
     /// What the close button does (close the window: a `CloseHandle`).
@@ -75,7 +92,7 @@ impl Default for TitleBarButtons {
 
 impl Node for TitleBarButtons {
     fn layout(&mut self, c: Constraints, _cx: &mut LayoutCx<'_>) -> Size {
-        let size = c.constrain(Size::new(BUTTON.w * 3.0, BUTTON.h));
+        let size = c.constrain(Size::new(BUTTON.w * 3.0, self.height));
         self.bounds = Rect::from_origin_size(c.origin, size);
         size
     }
@@ -110,31 +127,13 @@ impl Node for TitleBarButtons {
                     ink = Color::rgb(255, 255, 255);
                 }
             }
-            let (mx, my) = (libm::roundf(r.x + r.w / 2.0), libm::roundf(r.y + r.h / 2.0));
-            let line = |cx: &mut RenderCtx<'_>, a: (f32, f32), b: (f32, f32)| {
-                cx.canvas
-                    .draw_line(Point::new(a.0, a.1), Point::new(b.0, b.1), ink);
+            let glyph = match i {
+                0 => Glyph::Minimize,
+                1 if maximized => Glyph::Restore,
+                1 => Glyph::Maximize,
+                _ => Glyph::Close,
             };
-            let square = |cx: &mut RenderCtx<'_>, x: f32, y: f32, s: f32| {
-                line(cx, (x, y), (x + s, y));
-                line(cx, (x + s, y), (x + s, y + s));
-                line(cx, (x + s, y + s), (x, y + s));
-                line(cx, (x, y + s), (x, y));
-            };
-            match i {
-                0 => line(cx, (mx - GLYPH, my), (mx + GLYPH, my)),
-                1 if maximized => {
-                    // Restore: a square with another behind it.
-                    square(cx, mx - GLYPH, my - GLYPH + 2.0, GLYPH * 2.0 - 2.0);
-                    line(cx, (mx - GLYPH + 2.0, my - GLYPH), (mx + GLYPH, my - GLYPH));
-                    line(cx, (mx + GLYPH, my - GLYPH), (mx + GLYPH, my + GLYPH - 2.0));
-                }
-                1 => square(cx, mx - GLYPH, my - GLYPH, GLYPH * 2.0),
-                _ => {
-                    line(cx, (mx - GLYPH, my - GLYPH), (mx + GLYPH, my + GLYPH));
-                    line(cx, (mx - GLYPH, my + GLYPH), (mx + GLYPH, my - GLYPH));
-                }
-            }
+            glyphs::draw(cx.canvas, glyph, r, ink);
         }
     }
 

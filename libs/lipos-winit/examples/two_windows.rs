@@ -9,7 +9,7 @@
 //! second one, which closes itself, then the first closes.
 
 use lipos::prelude::*;
-use lipos::widgets::{DragRegion, FlexItem, ResizeBorder, TitleBarButtons};
+use lipos::widgets::{AlignItems, DragRegion, FlexItem, ResizeBorder, TitleBarButtons};
 use lipos_winit::{Host, Window, WindowHandle, WindowOpener};
 
 fn main() -> Result<(), lipos_winit::Error> {
@@ -58,11 +58,17 @@ fn main_ui(opener: WindowOpener, smoke: bool, close: Callback<()>) -> impl IntoN
     };
     let on_close = close.clone();
     let title_close = close.clone();
+    // A Fluent title bar (WinUI 3): as tall as the buttons, 12-px title text
+    // 16 px in from the left edge.
+    let caption = FlexBox::row()
+        .height(TitleBarButtons::HEIGHT)
+        .align_items(AlignItems::Center)
+        .child(FlexBox::row().width(16.0))
+        .child(Text::new("Main").font_size(12.0));
     let title_bar = FlexBox::row()
-        .item(FlexItem::grow(
-            DragRegion::new(lipos::column![Text::new("Main")].padding(8.0)),
-            1.0,
-        ))
+        .height(TitleBarButtons::HEIGHT)
+        .align_items(AlignItems::Stretch)
+        .item(FlexItem::grow(DragRegion::new(caption), 1.0))
         .child(TitleBarButtons::new().on_close(move || title_close.call(())));
     let body = lipos::column![
         Text::new(opened.map(|n| format!("Windows opened: {n}"))),

@@ -111,6 +111,10 @@ impl Canvas for ScaledCanvas<'_> {
         (self.inner.height() as f32 / self.scale) as u32
     }
 
+    fn scale(&self) -> f32 {
+        self.scale * self.inner.scale()
+    }
+
     fn fill_rect(&mut self, rect: Rect, color: Color) {
         let r = self.rect(rect);
         self.inner.fill_rect(r, color);
