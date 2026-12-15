@@ -85,7 +85,7 @@ impl Look for LiposLook {
         } else {
             cx.canvas.fill_round_rect(b, r, &Paint::from(self.raised));
             cx.canvas
-                .stroke_round_rect(b, r, 1.0, &Paint::from(self.border_hovered));
+                .stroke_round_rect(b, r, 1.0, &Paint::from(self.mark_border));
         }
     }
 
@@ -105,7 +105,7 @@ impl Look for LiposLook {
             cx.canvas
                 .fill_round_rect(b, round, &Paint::from(self.raised));
             cx.canvas
-                .stroke_round_rect(b, round, 1.0, &Paint::from(self.border_hovered));
+                .stroke_round_rect(b, round, 1.0, &Paint::from(self.mark_border));
         }
     }
 

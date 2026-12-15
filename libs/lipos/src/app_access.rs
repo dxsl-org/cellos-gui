@@ -118,7 +118,11 @@ impl App {
                 let event = Event::Access(AccessRequest { action, part });
                 let done = self.with_node(layer, &path, |node, cx| {
                     node.event(&event, cx)
-                        || (click && node.activate().then(|| cx.repaint(node.bounds())).is_some())
+                        || (click
+                            && node
+                                .activate(cx)
+                                .then(|| cx.repaint(node.bounds()))
+                                .is_some())
                 });
                 done.unwrap_or(false)
             }

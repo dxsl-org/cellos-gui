@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Button v2 — clickable widget with a `Box<dyn Fn()>` callback.
+//! Button: a clickable label whose action runs on a click, Enter, its access
+//! key or an assistive technology's click.
 
 extern crate alloc;
 use alloc::{boxed::Box, string::String};
@@ -12,14 +13,18 @@ use crate::text::{FontWeight, TextStyle};
 use crate::value::Value;
 use crate::widgets::mnemonic;
 
+/// What a button does: given the event context and the button's bounds.
+type Action = Box<dyn Fn(&EventCx<'_>, Rect)>;
+
 /// Clickable button.
 ///
-/// `on_clicked` is called synchronously inside `event()` when a confirmed
-/// left-click occurs (press + release on the button bounds).
+/// Its action runs synchronously, while the input is handled: on a completed
+/// left click or tap (press and release on the button), Enter while it has
+/// the focus, its access key, or an assistive technology's click.
 pub struct Button {
     focus: Option<crate::FocusHandle>,
     pub(crate) label: Value<String>,
-    pub(crate) on_click: Box<dyn Fn()>,
+    action: Action,
     style: TextStyle,
     hovered: bool,
     pressed: bool,
@@ -33,7 +38,7 @@ impl Button {
         Self {
             focus: None,
             label: label.into(),
-            on_click: Box::new(|| {}),
+            action: Box::new(|_, _| {}),
             style: TextStyle::default(),
             hovered: false,
             pressed: false,
@@ -43,7 +48,20 @@ impl Button {
 
     /// What a completed click does, replacing any earlier action.
     pub fn on_clicked(mut self, f: impl Fn() + 'static) -> Self {
-        self.on_click = Box::new(f);
+        self.action = Box::new(move |_, _| f());
+        self
+    }
+
+    /// [`on_clicked`](Self::on_clicked) with the event context and the
+    /// button's bounds: for an action that opens a modal
+    /// ([`EventCx::push_modal`]), a popup beside the button
+    /// ([`EventCx::push_popup_at`]), a toast, or uses the clipboard
+    /// ([`EventCx::platform`]). The bounds are where the button is laid
+    /// out: window coordinates, except inside a
+    /// [`Transform`](crate::widgets::Transform), which moves only the
+    /// drawing. Replaces any earlier action.
+    pub fn on_clicked_cx(mut self, f: impl Fn(&EventCx<'_>, Rect) + 'static) -> Self {
+        self.action = Box::new(f);
         self
     }
 
@@ -156,14 +174,14 @@ impl Node for Button {
         node.clickable = true;
     }
 
-    fn activate(&mut self) -> bool {
-        (self.on_click)();
+    fn activate(&mut self, cx: &EventCx<'_>) -> bool {
+        (self.action)(cx, self.bounds);
         true
     }
 
     /// `&Save` as a label: Alt+S clicks it.
-    fn activate_mnemonic(&mut self, key: char, _cx: &EventCx<'_>) -> bool {
-        mnemonic::parse(&self.label.get()).key == Some(key) && self.activate()
+    fn activate_mnemonic(&mut self, key: char, cx: &EventCx<'_>) -> bool {
+        mnemonic::parse(&self.label.get()).key == Some(key) && self.activate(cx)
     }
 
     fn event(&mut self, event: &Event, cx: &EventCx<'_>) -> bool {
@@ -188,7 +206,7 @@ impl Node for Button {
                 let was_pressed = self.pressed;
                 self.pressed = false;
                 if was_pressed && self.bounds.contains(*pos) {
-                    (self.on_click)();
+                    (self.action)(cx, self.bounds);
                     true
                 } else {
                     false
@@ -202,7 +220,7 @@ impl Node for Button {
                 let was_pressed = self.pressed;
                 self.pressed = false;
                 if was_pressed && self.bounds.contains(*pos) {
-                    (self.on_click)();
+                    (self.action)(cx, self.bounds);
                     true
                 } else {
                     false
@@ -218,95 +236,5 @@ impl Node for Button {
 }
 
 #[cfg(test)]
-mod tests {
-    extern crate alloc;
-
-    use super::Button;
-    use alloc::rc::Rc;
-    use core::cell::Cell;
-
-    use crate::event::{Event, MouseButton};
-    use crate::layout::{Constraints, Point, Size};
-    use crate::node::send;
-    use crate::node::Node;
-    use crate::theme::{Theme, DARK_THEME, LIGHT_THEME};
-    use crate::widgets::style::test_support::{fills, paint_node, strokes, text_color};
-
-    #[test]
-    fn a_label_signal_repaints_the_button() {
-        let label = crate::signal::Signal::new(alloc::string::String::from("Wait"));
-        let mut h = crate::testing::Harness::new(Button::new(&label), (120, 40));
-        h.frame();
-        label.set(alloc::string::String::from("Go on"));
-        let shown = h.frame();
-        h.app().mark_dirty();
-        assert!(h.frame() == shown, "the old label stayed");
-    }
-
-    #[test]
-    fn paints_with_theme_button_tokens() {
-        for theme in [&LIGHT_THEME as &dyn Theme, &DARK_THEME] {
-            let mut button = Button::new("Apply");
-            let buf = paint_node(&mut button, theme);
-            let painted = fills(&buf);
-            assert_eq!(painted, [(button.bounds(), theme.button_normal())]);
-            assert_eq!(strokes(&buf), [theme.border()]);
-            assert_eq!(text_color(&buf, "Apply"), Some(theme.text_primary()));
-
-            send(
-                &mut button,
-                &Event::MousePress {
-                    pos: Point::new(1.0, 1.0),
-                    button: MouseButton::Left,
-                },
-            );
-            let buf = paint_node(&mut button, theme);
-            assert_eq!(fills(&buf)[0].1, theme.button_pressed());
-        }
-    }
-
-    #[test]
-    fn callback_requires_a_completed_left_click_inside_bounds() {
-        let calls = Rc::new(Cell::new(0u32));
-        let callback_calls = Rc::clone(&calls);
-        let mut button = Button::new("Apply").on_clicked(move || {
-            callback_calls.set(callback_calls.get() + 1);
-        });
-        button.layout(
-            Constraints::root(Size::new(100.0, 40.0)),
-            &mut crate::layout::LayoutCx::new(&mut crate::font_context::FontContext::default()),
-        );
-
-        assert!(send(
-            &mut button,
-            &Event::MousePress {
-                pos: Point::new(1.0, 1.0),
-                button: MouseButton::Left,
-            }
-        ));
-        assert!(!send(
-            &mut button,
-            &Event::MouseRelease {
-                pos: Point::new(99.0, 39.0),
-                button: MouseButton::Left,
-            }
-        ));
-        assert_eq!(calls.get(), 0);
-
-        assert!(send(
-            &mut button,
-            &Event::MousePress {
-                pos: Point::new(1.0, 1.0),
-                button: MouseButton::Left,
-            }
-        ));
-        assert!(send(
-            &mut button,
-            &Event::MouseRelease {
-                pos: Point::new(1.0, 1.0),
-                button: MouseButton::Left,
-            }
-        ));
-        assert_eq!(calls.get(), 1);
-    }
-}
+#[path = "button_tests.rs"]
+mod tests;

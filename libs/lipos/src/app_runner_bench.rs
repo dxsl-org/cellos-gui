@@ -65,8 +65,8 @@ impl<N: Node> Node for Spy<N> {
     fn is_focusable(&self) -> bool {
         self.inner.is_focusable()
     }
-    fn activate(&mut self) -> bool {
-        self.inner.activate()
+    fn activate(&mut self, cx: &EventCx<'_>) -> bool {
+        self.inner.activate(cx)
     }
     fn child_count(&self) -> usize {
         self.inner.child_count()

@@ -1,22 +1,29 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-extern crate alloc;
-use alloc::{boxed::Box, vec::Vec};
+//! [`Router`]: the pages of a [`StackNavigator`](super::StackNavigator) by
+//! key, and its history.
 
+extern crate alloc;
+use alloc::{boxed::Box, rc::Rc, vec::Vec};
+
+use super::Navigator;
 use crate::node::Node;
 
-/// Generic router mapping page keys to builder functions.
-///
-/// `K` must be `Clone + PartialEq + 'static` (e.g., `&'static str` or a custom enum).
-/// Pages are built lazily — each `push` / `pop` / `replace` invokes the builder fresh.
-/// Lazy page constructor registered per route key.
-type PageBuilder = Box<dyn Fn() -> Box<dyn Node>>;
+/// Builds one page; given the navigator, for the page's own buttons.
+pub(super) type PageBuilder<K> = Rc<dyn Fn(&Navigator<K>) -> Box<dyn Node>>;
 
+/// Page keys mapped to the functions that build their pages, and the
+/// history of keys shown.
+///
+/// `K` is any `Clone + PartialEq` key (`&'static str`, an enum). A page is
+/// built anew each time it is shown: on a push, a pop back to it or a
+/// replace.
 pub struct Router<K: Clone + PartialEq + 'static> {
-    routes: Vec<(K, PageBuilder)>,
+    routes: Vec<(K, PageBuilder<K>)>,
     history: Vec<K>,
 }
 
 impl<K: Clone + PartialEq + 'static> Router<K> {
+    /// A router whose history starts at `initial` (register its page too).
     pub fn new(initial: K) -> Self {
         Self {
             routes: Vec::new(),
@@ -24,63 +31,49 @@ impl<K: Clone + PartialEq + 'static> Router<K> {
         }
     }
 
-    /// Register a page builder for a key.
-    pub fn register(&mut self, key: K, builder: impl Fn() -> Box<dyn Node> + 'static) {
-        self.routes.push((key, Box::new(builder)));
+    /// Build `key`'s page with `builder`; it gets the navigator, to clone
+    /// into the page's buttons (`nav.push(..)`, `nav.pop()`).
+    pub fn register(&mut self, key: K, builder: impl Fn(&Navigator<K>) -> Box<dyn Node> + 'static) {
+        self.routes.push((key, Rc::new(builder)));
     }
 
-    /// Push a new page key onto the history stack.
-    ///
-    /// Returns the built widget, or `None` if the key is not registered.
-    pub fn push(&mut self, key: K) -> Option<Box<dyn Node>> {
-        let widget = self.build(&key)?;
-        self.history.push(key);
-        Some(widget)
-    }
-
-    /// Pop the current page.
-    ///
-    /// Returns `(new_current_key, widget)`, or `None` if already at root or the
-    /// target key has no registered builder.
-    ///
-    /// # Invariant
-    /// History is only mutated when the build succeeds, so a missing-builder
-    /// failure leaves history unchanged (no silent corruption).
-    pub fn pop(&mut self) -> Option<(K, Box<dyn Node>)> {
-        if self.history.len() <= 1 {
-            return None;
-        }
-        // Peek at the destination key before touching history.
-        let key = self.history[self.history.len() - 2].clone();
-        let widget = self.build(&key)?;
-        // Build succeeded — now commit the history change.
-        self.history.pop();
-        Some((key, widget))
-    }
-
-    /// Replace the current page without touching history.
-    ///
-    /// Returns the built widget, or `None` if the key is not registered.
-    pub fn replace(&mut self, key: K) -> Option<Box<dyn Node>> {
-        let widget = self.build(&key)?;
-        if let Some(last) = self.history.last_mut() {
-            *last = key;
-        }
-        Some(widget)
-    }
-
+    /// Whether there is a page to go back to.
     pub fn can_pop(&self) -> bool {
         self.history.len() > 1
     }
 
+    /// The key of the page shown.
     pub fn current_key(&self) -> &K {
         self.history.last().unwrap()
     }
 
-    fn build(&self, key: &K) -> Option<Box<dyn Node>> {
+    /// The key a pop goes back to.
+    pub(super) fn previous_key(&self) -> Option<&K> {
+        self.history.len().checked_sub(2).map(|i| &self.history[i])
+    }
+
+    /// `key`'s builder, cloned out: a page builds with the router free, so
+    /// it may ask the navigator what it likes.
+    pub(super) fn builder(&self, key: &K) -> Option<PageBuilder<K>> {
         self.routes
             .iter()
             .find(|(k, _)| k == key)
-            .map(|(_, builder)| builder())
+            .map(|(_, builder)| Rc::clone(builder))
+    }
+
+    pub(super) fn push_key(&mut self, key: K) {
+        self.history.push(key);
+    }
+
+    pub(super) fn pop_key(&mut self) {
+        if self.can_pop() {
+            self.history.pop();
+        }
+    }
+
+    pub(super) fn replace_key(&mut self, key: K) {
+        if let Some(last) = self.history.last_mut() {
+            *last = key;
+        }
     }
 }

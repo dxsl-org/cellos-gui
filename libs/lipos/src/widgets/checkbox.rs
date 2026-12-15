@@ -132,7 +132,7 @@ impl Node for Checkbox {
         node.clickable = true;
     }
 
-    fn activate(&mut self) -> bool {
+    fn activate(&mut self, _cx: &EventCx<'_>) -> bool {
         let new_val = !*self.checked.get();
         self.checked.set(new_val);
         if let Some(cb) = &self.on_toggle {

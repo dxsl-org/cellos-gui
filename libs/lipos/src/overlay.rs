@@ -12,7 +12,7 @@ use alloc::{boxed::Box, vec::Vec};
 use core::cell::RefCell;
 
 use crate::node::Node;
-use crate::widgets::toast::ToastConfig;
+use crate::widgets::toast::{ToastConfig, ToastId};
 
 /// One overlay on the layer stack.
 pub(crate) struct OverlayEntry {
@@ -68,7 +68,8 @@ pub(crate) enum OverlayAction {
     Pop,
     /// Close the overlay a popup handle opened (by [`Owner::id`](crate::popup::Owner::id)).
     Close(usize),
-    ShowToast(ToastConfig),
+    ShowToast(ToastId, ToastConfig),
+    DismissToast(ToastId),
 }
 
 /// Actions queued during one event pass.

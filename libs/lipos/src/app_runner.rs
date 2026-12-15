@@ -30,6 +30,8 @@ mod app_keys;
 mod app_motion;
 #[path = "app_scale.rs"]
 mod app_scale;
+#[path = "app_toast.rs"]
+mod app_toast;
 #[path = "app_window.rs"]
 mod app_window;
 
@@ -290,21 +292,6 @@ impl App {
         self.pop_top();
     }
 
-    /// Show a transient toast notification.
-    ///
-    /// Toasts are rendered above all content and auto-dismiss after
-    /// `config.duration_ms` milliseconds (`0` = never auto-dismiss).
-    pub fn show_toast(&mut self, config: crate::widgets::toast::ToastConfig) {
-        let widget = crate::widgets::toast::Toast::new(&config);
-        self.toast_entries
-            .push_back(crate::widgets::toast::ToastEntry {
-                config,
-                elapsed_ms: 0,
-                widget,
-            });
-        self.layout_dirty = true;
-    }
-
     /// Override bundled Inter with a scalable custom TTF used for layout and paint.
     ///
     /// `font_bytes`: raw TTF/OTF data (use `include_bytes!` for embedded fonts).
@@ -534,19 +521,7 @@ impl App {
         // ── Drain action queue (widgets may have queued actions this frame) ────
         self.drain_action_queue();
 
-        // ── Advance toast timers ──────────────────────────────────────────────
-        if dt_ms > 0 && !self.toast_entries.is_empty() {
-            let prev_len = self.toast_entries.len();
-            for entry in &mut self.toast_entries {
-                entry.elapsed_ms = entry.elapsed_ms.saturating_add(dt_ms);
-            }
-            self.toast_entries.retain(|entry| {
-                entry.config.duration_ms == 0 || entry.elapsed_ms < entry.config.duration_ms
-            });
-            if self.toast_entries.len() != prev_len {
-                self.layout_dirty = true;
-            }
-        }
+        self.advance_toasts(dt_ms);
 
         // After the events: a dark-mode switch or design picker flipped this
         // frame repaints in this frame, not at the next event.
@@ -795,16 +770,8 @@ impl App {
                         self.retire(entry);
                     }
                 }
-                OverlayAction::ShowToast(config) => {
-                    let widget = crate::widgets::toast::Toast::new(&config);
-                    self.toast_entries
-                        .push_back(crate::widgets::toast::ToastEntry {
-                            config,
-                            elapsed_ms: 0,
-                            widget,
-                        });
-                    self.layout_dirty = true;
-                }
+                OverlayAction::ShowToast(id, config) => self.add_toast(id, config),
+                OverlayAction::DismissToast(id) => self.dismiss_toast(id),
             }
         }
     }

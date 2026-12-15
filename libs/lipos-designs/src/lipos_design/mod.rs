@@ -42,8 +42,11 @@ pub struct LiposLook {
     pub raised: Color,
     /// Raised fill under the pointer (and the selected tab pill).
     pub raised_hovered: Color,
-    /// Border under the pointer, and of empty indicators.
+    /// Border under the pointer.
     pub border_hovered: Color,
+    /// Border of an empty check box or radio: at least 3:1 against the
+    /// window and the box's fill, so it reads as a control (WCAG 1.4.11).
+    pub mark_border: Color,
     /// Inner top highlight of raised controls (transparent: none).
     pub highlight: Color,
     /// Hovered popup row fill.

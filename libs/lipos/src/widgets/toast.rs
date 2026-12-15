@@ -3,7 +3,8 @@
 //!
 //! Toasts are positioned at the bottom-center of the screen. Auto-dismiss is
 //! driven by `ToastEntry::elapsed_ms`, which is incremented by `App::tick_with_dt`.
-//! Set `duration_ms = 0` for a manual-dismiss-only toast.
+//! Set `duration_ms = 0` for a toast that stays until the [`ToastId`]
+//! `show_toast` returned is dismissed.
 
 extern crate alloc;
 use crate::canvas::{Paint, Radii};
@@ -54,11 +55,28 @@ pub struct ToastConfig {
     pub duration_ms: u32,
 }
 
+// ─── ToastId ─────────────────────────────────────────────────────────────────
+
+/// Names one shown toast, to dismiss it early (`App::dismiss_toast`,
+/// `EventCx::dismiss_toast`). Ids are unique in the process, so one never
+/// names a later toast after its own is gone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ToastId(u64);
+
+impl ToastId {
+    pub(crate) fn next() -> Self {
+        use core::sync::atomic::{AtomicU64, Ordering};
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        Self(NEXT.fetch_add(1, Ordering::Relaxed))
+    }
+}
+
 // ─── ToastEntry ──────────────────────────────────────────────────────────────
 
 /// Live toast tracked by `App` — wraps the config with timer state and a
 /// pre-built widget so `paint()` does not need to allocate each frame.
 pub(crate) struct ToastEntry {
+    pub(crate) id: ToastId,
     pub(crate) config: ToastConfig,
     pub(crate) elapsed_ms: u32,
     /// Pre-built widget. Laid out every frame by `App` in Path A.

@@ -191,7 +191,7 @@ impl App {
                 key: KeyCode::Enter,
                 ..
             } => {
-                let activated = self.with_focused(|node, _| node.activate());
+                let activated = self.with_focused(|node, cx| node.activate(cx));
                 let drawn = self
                     .focused_path()
                     .and_then(|(layer, path)| tree::bounds_in_root(layer, path));

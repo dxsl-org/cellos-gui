@@ -244,10 +244,12 @@ pub trait Node: 'static {
         }
     }
 
-    /// Activate the focused widget: Enter that its `event` did not consume.
+    /// Activate the focused widget: Enter that its `event` did not consume,
+    /// or an assistive technology's click. `cx` is the event context, for an
+    /// action that opens a modal, a popup or a toast.
     ///
     /// Returns `true` if something happened (its bounds are repainted).
-    fn activate(&mut self) -> bool {
+    fn activate(&mut self, _cx: &EventCx<'_>) -> bool {
         false
     }
 

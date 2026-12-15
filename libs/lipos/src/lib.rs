@@ -46,9 +46,6 @@ pub mod layout;
 mod layout_cx;
 pub mod math;
 pub mod model;
-/// Page navigation (router, stack, tabs). Unstable: not part of the API until
-/// it is driven by a `Signal` route.
-#[doc(hidden)]
 pub mod navigation;
 pub mod node;
 mod overlay;

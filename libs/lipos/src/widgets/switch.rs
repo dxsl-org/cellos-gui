@@ -124,7 +124,7 @@ impl Node for Switch {
         node.clickable = true;
     }
 
-    fn activate(&mut self) -> bool {
+    fn activate(&mut self, _cx: &EventCx<'_>) -> bool {
         self.flip()
     }
 

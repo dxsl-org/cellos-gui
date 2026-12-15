@@ -482,11 +482,23 @@ impl<'a> EventCx<'a> {
         self.actions.borrow_mut().push(OverlayAction::Pop);
     }
 
-    /// Show a toast after this event pass.
-    pub fn show_toast(&self, config: ToastConfig) {
+    /// Show a toast after this event pass. The returned id dismisses it
+    /// early ([`dismiss_toast`](Self::dismiss_toast)); a toast with
+    /// `duration_ms: 0` stays until then.
+    pub fn show_toast(&self, config: ToastConfig) -> crate::widgets::ToastId {
+        let id = crate::widgets::ToastId::next();
         self.actions
             .borrow_mut()
-            .push(OverlayAction::ShowToast(config));
+            .push(OverlayAction::ShowToast(id, config));
+        id
+    }
+
+    /// Remove the toast `id` names after this event pass (nothing if it
+    /// is gone).
+    pub fn dismiss_toast(&self, id: crate::widgets::ToastId) {
+        self.actions
+            .borrow_mut()
+            .push(OverlayAction::DismissToast(id));
     }
 
     fn push(&self, entry: OverlayEntry) {

@@ -46,3 +46,12 @@ fn text_is_legible() {
         }
     }
 }
+
+#[test]
+fn empty_check_boxes_and_radios_stand_out() {
+    for t in [&LIPOS_LIGHT, &LIPOS_DARK] {
+        for behind in [t.bg(), t.surface(), t.look.raised] {
+            assert!(contrast(t.look.mark_border, behind) >= 3.0);
+        }
+    }
+}
