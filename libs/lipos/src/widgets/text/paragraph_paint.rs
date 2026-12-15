@@ -16,10 +16,10 @@ impl Paragraph {
         Rect::new(r.x, line.y, r.run.width, line.height)
     }
 
-    /// Top of `r`'s own line box, its baseline on the line's baseline.
+    /// Top of `r`'s own line box, its baseline `r.rise` above the line's.
     fn run_top(&self, r: &PlacedRun) -> f32 {
         let line = &self.lines[r.line as usize];
-        line.y + line.ascent - r.run.ascent
+        line.y + line.ascent - r.run.ascent - r.rise
     }
 
     /// Paints with the top-left at `origin`; `fallback` colours spans without

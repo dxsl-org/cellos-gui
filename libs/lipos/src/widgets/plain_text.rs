@@ -11,8 +11,8 @@ use crate::node::Node;
 use crate::render_ctx::RenderCtx;
 use crate::signal::{SubscriptionHandle, WeakSignal};
 use crate::text::{
-    FontFamily, FontWeight, HorizontalAlignment, LayoutOptions, TextLayout, TextOverflow,
-    TextStyle, TextWrap, VerticalAlignment,
+    FontFamily, FontWeight, HorizontalAlignment, LayoutOptions, TextDirection, TextLayout,
+    TextOverflow, TextStyle, TextWrap, VerticalAlignment,
 };
 use crate::value::Value;
 
@@ -24,7 +24,8 @@ use core::cell::Cell;
 #[derive(Default)]
 struct Shape {
     style: TextStyle,
-    halign: HorizontalAlignment,
+    /// `None`: each line at its start, the left or (right to left) right.
+    halign: Option<HorizontalAlignment>,
     valign: VerticalAlignment,
     wrap: TextWrap,
     overflow: TextOverflow,
@@ -163,9 +164,16 @@ impl Text {
         self.shape(|s| s.style.letter_spacing = px)
     }
 
-    /// Where lines sit across the box.
+    /// Paragraph direction (default: from each paragraph's first strong
+    /// character, so Hebrew and Arabic read right to left).
+    pub fn direction(self, direction: TextDirection) -> Self {
+        self.shape(|s| s.style.direction = direction)
+    }
+
+    /// Where lines sit across the box (default: where they start, the left,
+    /// or the right for a right-to-left paragraph).
     pub fn horizontal_alignment(self, align: HorizontalAlignment) -> Self {
-        self.shape(|s| s.halign = align)
+        self.shape(|s| s.halign = Some(align))
     }
 
     /// Where the lines sit down the box.
@@ -244,17 +252,18 @@ impl Node for Text {
             VerticalAlignment::Center => 0.5,
             VerticalAlignment::Bottom => 1.0,
         };
-        let across = match self.shape.halign {
-            HorizontalAlignment::Left => 0.0,
-            HorizontalAlignment::Center => 0.5,
-            HorizontalAlignment::Right => 1.0,
+        let across = |rtl: bool| match self.shape.halign {
+            Some(HorizontalAlignment::Left) => 0.0,
+            Some(HorizontalAlignment::Center) => 0.5,
+            Some(HorizontalAlignment::Right) => 1.0,
+            None => f32::from(u8::from(rtl)),
         };
         let mut y = b.y + free(b.h, layout.height, down);
         // Text wider than the laid-out bounds stays inside them: a repaint of
         // just these bounds must be able to erase everything this drew.
         cx.canvas.push_clip(b, Radii::ZERO);
         for line in &layout.lines {
-            let x = b.x + free(b.w, line.run.width, across);
+            let x = b.x + free(b.w, line.run.width, across(line.run.is_rtl()));
             cx.draw_run(Point::new(x, y), &line.run, color);
             y += layout.line_height;
         }

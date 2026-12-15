@@ -117,6 +117,7 @@ impl FontContext {
     pub fn options(&self, style: &TextStyle) -> LayoutOptions {
         LayoutOptions {
             letter_spacing: style.letter_spacing,
+            direction: style.direction,
             ..LayoutOptions::new(
                 style.font(&self.fonts),
                 self.scaled(style.size.unwrap_or(self.size_px)),
@@ -155,8 +156,10 @@ impl FontContext {
     }
 
     /// Fill `positions` with each cluster boundary of `text` (UTF-8 byte
-    /// offset) and its pen position. Storage is reused across layouts;
-    /// combining sequences (Vietnamese marks) are not split.
+    /// offset) and its caret x, in logical order (see
+    /// [`TextRun::boundaries`]: in mixed-direction text x does not only
+    /// grow). Storage is reused across layouts; combining sequences
+    /// (Vietnamese marks) are not split.
     pub fn cursor_positions(&self, text: &str, positions: &mut alloc::vec::Vec<(usize, f32)>) {
         self.shape(text).boundaries(text.len(), positions);
     }
@@ -164,12 +167,7 @@ impl FontContext {
     /// The cursor byte offset nearest to `x` among `positions`
     /// (from [`cursor_positions`](Self::cursor_positions)).
     pub fn hit_position(positions: &[(usize, f32)], x: f32) -> usize {
-        for pair in positions.windows(2) {
-            if x < (pair[0].1 + pair[1].1) * 0.5 {
-                return pair[0].0;
-            }
-        }
-        positions.last().map_or(0, |p| p.0)
+        lipos_text::run::nearest_stop(positions, x)
     }
 }
 

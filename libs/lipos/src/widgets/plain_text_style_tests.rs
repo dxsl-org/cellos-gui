@@ -69,6 +69,26 @@ fn alignment_places_the_text_in_its_box() {
 }
 
 #[test]
+fn a_right_to_left_paragraph_starts_at_the_right_unless_aligned() {
+    // The bundled font draws Hebrew as missing-glyph boxes: still ink.
+    let label = |text: &str| {
+        Text::new(alloc::string::String::from(text))
+            .width(200.0)
+            .color(Color::BLACK)
+    };
+    let (l0, _) = inked_columns(&render(label("abc"), (240, 40)), 240);
+    let (_, r1) = inked_columns(&render(label("שלום abc"), (240, 40)), 240);
+    let forced = label("abc").direction(TextDirection::RightToLeft);
+    let (_, f1) = inked_columns(&render(forced, (240, 40)), 240);
+    let left = label("שלום").horizontal_alignment(HorizontalAlignment::Left);
+    let (a0, _) = inked_columns(&render(left, (240, 40)), 240);
+    assert!(l0 < 4, "left to right: {l0}");
+    assert!(r1 > 190 && r1 < 200, "right to left: {r1}");
+    assert!(f1 > 190 && f1 < 200, "forced: {f1}");
+    assert!(a0 < 4, "explicit left: {a0}");
+}
+
+#[test]
 fn wrapping_grows_the_box_down_and_elision_keeps_one_line() {
     let note = "one two three four five six seven";
     let mut wrapped = Text::new(note).wrap(TextWrap::WordWrap);

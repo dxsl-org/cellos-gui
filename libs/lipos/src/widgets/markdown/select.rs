@@ -173,13 +173,32 @@ impl SelectableText for Markdown {
         let doc = self.doc.borrow();
         let segs = segments(&doc);
         let touched = |s: &&Segment<'_>| s.start <= range.end && s.start + s.len >= range.start;
-        let first = segs.iter().find(touched)?.piece;
-        let last = segs.iter().rev().find(touched)?.piece;
-        let block_of = |piece: usize| doc.starts.iter().rposition(|&s| s <= piece);
-        let (a, b) = (block_of(first)?, block_of(last)?);
         let source = self.source.doc().borrow();
         let blocks = source.blocks();
-        let span = blocks.get(a)?.source.start..blocks.get(b)?.source.end;
+        // A note's pieces come from its definition, wherever it is written.
+        let body_end = doc.pieces.len() - doc.footnotes.pieces();
+        let source_of = |piece: usize| {
+            let block = if piece < body_end {
+                blocks.get(doc.starts.partition_point(|&s| s <= piece).checked_sub(1)?)?
+            } else {
+                let (top, path) = doc.footnotes.note_at(piece - body_end)?;
+                let top = blocks.get(top)?;
+                path.iter().try_fold(top, |b, &c| b.children.get(c))?
+            };
+            Some(block.source.clone())
+        };
+        // The notes come after the text but not in the source: cover all.
+        let span = segs
+            .iter()
+            .filter(touched)
+            .map(|s| source_of(s.piece))
+            .try_fold(None, |span: Option<Range<usize>>, r| {
+                let r = r?;
+                Some(Some(match span {
+                    Some(s) => s.start.min(r.start)..s.end.max(r.end),
+                    None => r,
+                }))
+            })??;
         source.source().get(span).map(String::from)
     }
 

@@ -4,7 +4,8 @@
 //! table alignment and the flattened text of every leaf must agree on the
 //! corpus in `tests/data/markdown`. Known divergences are listed with their
 //! reason; a listed example that starts agreeing fails the test too, so the
-//! list stays true.
+//! list stays true. Footnotes are compared on their own corpus, with
+//! pulldown-cmark's GFM footnotes on.
 
 use lipos::markdown::{parse, Block, BlockKind, ColumnAlign};
 use pulldown_cmark::{Alignment, Event, Options, Parser, Tag, TagEnd};
@@ -41,6 +42,10 @@ const KNOWN: &[(&str, &str)] = &[
         "- ```\n  in an item\n\n- next\n",
         "an unclosed code block drops its trailing blank lines, so its source range reproduces it",
     ),
+    (
+        "[^]: empty\n\n[^] and [^ ]",
+        "a blank footnote label is no label, as a blank link label is none",
+    ),
 ];
 
 /// pulldown-cmark leaves out the `\n` of a code or HTML block's last line at
@@ -55,8 +60,24 @@ fn ours(md: &str) -> Vec<N> {
     parse(md).iter().map(our_block).collect()
 }
 
+/// A label as both parsers match it.
+fn normalize(label: &str) -> String {
+    label
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+}
+
+/// The text of `spans`, a footnote reference as `^label`.
 fn flat(spans: &[lipos::widgets::TextSpan]) -> String {
-    spans.iter().map(|s| s.text.as_str()).collect()
+    spans
+        .iter()
+        .map(|s| match s.link.as_deref().filter(|_| s.superscript) {
+            Some(link) => format!("^{}", link.trim_start_matches("#fn-")),
+            None => s.text.clone(),
+        })
+        .collect()
 }
 
 fn align(a: &[ColumnAlign]) -> String {
@@ -137,15 +158,18 @@ fn our_block(b: &Block) -> N {
             ..N::new(format!("table {}", align(a)))
         },
         BlockKind::Rule => N::new("hr"),
+        BlockKind::FootnoteDefinition { label } => N::new(format!("fn {label}")),
         other => panic!("unexpected block {other:?}"),
     };
     n.children.extend(b.children.iter().map(our_block));
     n
 }
 
-fn theirs(md: &str) -> Vec<N> {
+/// pulldown-cmark's blocks, with GFM tables, strikethrough, task lists and
+/// `extra` on.
+fn theirs(md: &str, extra: Options) -> Vec<N> {
     let options =
-        Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
+        Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS | extra;
     let mut stack = vec![N::new("doc")];
     // Per open node: an item's inline text goes to an implicit paragraph
     // (pulldown-cmark leaves paragraphs out of tight items); a list records
@@ -196,6 +220,7 @@ fn theirs(md: &str) -> Vec<N> {
                     }
                     Tag::TableHead | Tag::TableRow => String::from("row"),
                     Tag::TableCell => String::from("cell"),
+                    Tag::FootnoteDefinition(label) => format!("fn {}", normalize(label)),
                     // Inline tags only style text.
                     _ => continue,
                 };
@@ -220,6 +245,7 @@ fn theirs(md: &str) -> Vec<N> {
                         | TagEnd::TableHead
                         | TagEnd::TableRow
                         | TagEnd::TableCell
+                        | TagEnd::FootnoteDefinition
                 );
                 if !block {
                     continue;
@@ -245,6 +271,9 @@ fn theirs(md: &str) -> Vec<N> {
                     *p = false;
                 }
                 stack.last_mut().expect("doc").children.push(N::new("hr"));
+            }
+            Event::FootnoteReference(label) => {
+                inline(&mut stack, &mut open_p, &format!("^{}", normalize(&label)))
             }
             Event::SoftBreak => inline(&mut stack, &mut open_p, " "),
             Event::HardBreak => inline(&mut stack, &mut open_p, "\n"),
@@ -290,13 +319,41 @@ fn corpus() -> Vec<String> {
     examples
 }
 
+/// Footnote examples: definitions before and after their references, in
+/// containers, with several blocks, and references that stay text.
+const FOOTNOTES: &[&str] = &[
+    "Cited[^1] twice[^1].\n\n[^1]: The note.",
+    "[^1]: Defined first.\n\nThen cited[^1].",
+    "Undefined[^x] stays text.",
+    "[^a]: One\n    continued.\n\n    Two *em*.\n\n        code\n\nAfter[^a].",
+    "Para\n[^a]: interrupts it.\n\nref[^a]",
+    "[^lazy]: first\ncontinued lazily\n\nref[^lazy]",
+    "[^Speed Note]: fast\n\nref[^speed   note] and[^SPEED NOTE]",
+    "> quote[^q]\n>\n> [^q]: in a quote",
+    "- item[^i]\n\n[^i]: note\n\n    - a list in it",
+    "[^1](https://x.org) link wins\n\n[^1]: n",
+    "![^1] bang\n\n[^1]: n",
+    "| a | b |\n|---|---|\n| c[^t] | d |\n\n[^t]: in a table",
+    "x[^a][^b] *y[^a]*\n\n[^a]: 1\n[^b]: 2",
+    "[^dup]: one\n[^dup]: two\n\nr[^dup]",
+    "[^a]: one\n[^b]: two\n\n[^b][^a]",
+    "`[^a]` and \\[^a] are not\n\n[^a]: n",
+    "[^]: empty\n\n[^] and [^ ]",
+];
+
 #[test]
-fn blocks_and_text_match_pulldown_cmark() {
+fn footnotes_match_pulldown_cmark() {
+    let failures = differences(FOOTNOTES.iter().copied(), Options::ENABLE_FOOTNOTES);
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// The examples where the parsers differ and are not listed in `KNOWN`, and
+/// those listed that agree.
+fn differences<'a>(examples: impl Iterator<Item = &'a str>, extra: Options) -> Vec<String> {
     let mut failures = Vec::new();
-    let examples = corpus();
-    for md in &examples {
-        let known = KNOWN.iter().find(|(text, _)| text == md);
-        let (a, b) = (ours(md), theirs(md));
+    for md in examples {
+        let known = KNOWN.iter().find(|(text, _)| *text == md);
+        let (a, b) = (ours(md), theirs(md, extra));
         match (a == b, known) {
             (true, Some(_)) => failures.push(format!("listed as divergent but agrees:\n{md}\n")),
             (false, None) => failures.push(format!(
@@ -307,6 +364,13 @@ fn blocks_and_text_match_pulldown_cmark() {
             _ => {}
         }
     }
+    failures
+}
+
+#[test]
+fn blocks_and_text_match_pulldown_cmark() {
+    let examples = corpus();
+    let failures = differences(examples.iter().map(String::as_str), Options::empty());
     assert!(
         examples.len() > 300,
         "corpus has {} examples",

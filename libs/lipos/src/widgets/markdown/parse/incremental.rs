@@ -7,6 +7,7 @@ use alloc::{string::String, vec::Vec};
 use core::ops::Range;
 
 use super::block::{Checkpoint, Parser};
+use super::footnote::{self, Labels};
 use super::Block;
 
 /// A Markdown source and its blocks, kept equal to [`parse`](super::parse) of
@@ -18,11 +19,17 @@ use super::Block;
 /// re-parses from the last checkpoint before the first changed byte, and
 /// after an edit inside the text stops as soon as it reaches a checkpoint of
 /// the old parse in the unchanged tail, reusing the blocks after it. A
-/// streamed append re-parses only the open last block.
+/// streamed append re-parses only the open last block. When a footnote label
+/// gains its first definition or loses its last, the blocks mentioning it
+/// are built again too.
 #[derive(Default)]
 pub struct IncrementalDoc {
     source: String,
     blocks: Vec<Block>,
+    /// Per block, the footnote labels it mentions.
+    mentions: Vec<Vec<String>>,
+    /// Every footnote label the blocks define.
+    labels: Labels,
     /// Ascending by offset.
     checkpoints: Vec<Checkpoint>,
     /// First byte changed since the last parse; `None` when up to date.
@@ -33,9 +40,14 @@ pub struct IncrementalDoc {
     parsed_len: usize,
     changed: Range<usize>,
     replaced: usize,
+    /// Blocks outside `changed` built again for their footnote references.
+    refreshed: Vec<usize>,
     generation: u64,
     #[cfg(test)]
     reparsed: usize,
+    /// Blocks built again for their footnote references, over all updates.
+    #[cfg(test)]
+    refreshes: usize,
 }
 
 impl IncrementalDoc {
@@ -137,7 +149,6 @@ impl IncrementalDoc {
         if let Some(c) = mid_checkpoints.first_mut().filter(|c| c.offset == from) {
             c.fresh = start.fresh;
         }
-        let mid = parser.into_blocks();
 
         // Old blocks and checkpoints after the stop, moved.
         let (old_rest, rest_checkpoints) = match stopped {
@@ -157,6 +168,26 @@ impl IncrementalDoc {
             }
             None => (self.blocks.len(), Vec::new()),
         };
+        let mut gone = Vec::new();
+        for block in &self.blocks[first..old_rest] {
+            footnote::defined_in(block, &mut gone);
+        }
+        // Every definition in source order: the blocks kept, then the new.
+        let order = || {
+            let mut order = Vec::new();
+            self.blocks[..first]
+                .iter()
+                .for_each(|b| footnote::defined_in(b, &mut order));
+            order.extend(parser.defined().map(String::from));
+            self.blocks[old_rest..]
+                .iter()
+                .for_each(|b| footnote::defined_in(b, &mut order));
+            order
+        };
+        let flipped = self
+            .labels
+            .recount(parser.defined(), gone.iter().map(String::as_str), order);
+        let (mid, mid_mentions) = parser.into_blocks(&self.labels);
         self.replaced = old_rest - first;
         let mut tail: Vec<Block> = self.blocks.drain(old_rest..).collect();
         if delta != 0 {
@@ -166,9 +197,26 @@ impl IncrementalDoc {
         }
         self.blocks.truncate(first);
         self.blocks.extend(mid);
+        self.mentions.splice(first..old_rest, mid_mentions);
         self.changed = first..self.blocks.len();
         let rest_base = self.blocks.len();
         self.blocks.extend(tail);
+        self.refreshed = if flipped.is_empty() {
+            Vec::new()
+        } else {
+            footnote::refresh(
+                &self.source,
+                &mut self.blocks,
+                &self.mentions,
+                self.changed.clone(),
+                &self.labels,
+                flipped,
+            )
+        };
+        #[cfg(test)]
+        {
+            self.refreshes += self.refreshed.len();
+        }
 
         self.checkpoints.truncate(at.saturating_sub(1));
         let rebase = |base: usize| {
@@ -204,9 +252,18 @@ impl IncrementalDoc {
 
     /// The blocks the last update re-parsed (indices into
     /// [`blocks`](Self::blocks)); those before are unchanged, those after are
-    /// unchanged but for their source ranges.
+    /// unchanged but for their source ranges, except the
+    /// [`refreshed`](Self::refreshed) ones.
     pub fn changed(&self) -> Range<usize> {
         self.changed.clone()
+    }
+
+    /// The blocks outside [`changed`](Self::changed) the last update built
+    /// again (ascending indices into [`blocks`](Self::blocks)): their
+    /// footnote references changed because a label started or stopped
+    /// counting (its first definition came or its last went).
+    pub fn refreshed(&self) -> &[usize] {
+        &self.refreshed
     }
 
     /// How many blocks of the previous parse the [`changed`](Self::changed)
@@ -224,6 +281,18 @@ impl IncrementalDoc {
     #[cfg(test)]
     pub(crate) fn reparsed(&self) -> usize {
         self.reparsed
+    }
+
+    /// Blocks built again for their footnote references, over all updates.
+    #[cfg(test)]
+    pub(crate) fn refreshes(&self) -> usize {
+        self.refreshes
+    }
+
+    /// Walks over every footnote definition, over all updates.
+    #[cfg(test)]
+    pub(crate) fn label_scans(&self) -> usize {
+        self.labels.scans
     }
 }
 

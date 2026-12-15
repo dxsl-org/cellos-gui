@@ -7,10 +7,11 @@
 extern crate alloc;
 use alloc::string::String;
 
+pub use lipos_text::bidi::TextDirection;
 pub use lipos_text::fallback::{font_covers, FallbackSource, FontData};
 pub use lipos_text::fonts::{FontId, Fonts};
 pub use lipos_text::layout::{LayoutOptions, Line, TextLayout, ELLIPSIS};
-pub use lipos_text::run::{ShapedGlyph, TextRun};
+pub use lipos_text::run::{BidiRun, ShapedGlyph, TextRun};
 
 /// How heavy a face is drawn. Each maps to the nearest face available.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -61,6 +62,9 @@ pub struct TextStyle {
     pub family: FontFamily,
     /// Pixels added after every glyph.
     pub letter_spacing: f32,
+    /// Paragraph direction (default: from each paragraph's first strong
+    /// character, so Hebrew and Arabic read right to left).
+    pub direction: TextDirection,
 }
 
 impl TextStyle {

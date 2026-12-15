@@ -15,7 +15,7 @@ use crate::layout::{Constraints, Length, Point, Rect, Size};
 use crate::node::Node;
 use crate::render_ctx::RenderCtx;
 use crate::signal::{SubscriptionHandle, WeakSignal};
-use crate::text::FontFamily;
+use crate::text::{FontFamily, TextDirection};
 use crate::value::Value;
 use crate::FocusHandle;
 
@@ -39,6 +39,15 @@ type TextHandler = Box<dyn Fn(&str)>;
 /// paste, `Ctrl+Z` undoes and `Ctrl+Shift+Z` or `Ctrl+Y` redoes. `Ctrl` is
 /// also the logo (Command) key. `Enter` submits a single line; in a multiline
 /// field it starts a line and `Ctrl+Enter` submits.
+///
+/// Hebrew, Arabic and other right-to-left text is stored in typing (logical)
+/// order and shown right to left; a paragraph that starts with it (or a
+/// field set to [`TextDirection::RightToLeft`]) sits at the right. When the
+/// text has right-to-left parts, `Left`/`Right` move the caret visually, to
+/// the nearest caret position on screen in that direction, and on to the
+/// next or previous line past a line's visual end; word moves (`Ctrl`),
+/// `Home`/`End` and a `Shift`-less arrow that collapses a selection stay
+/// logical.
 ///
 /// ```
 /// use lipos::prelude::*;
@@ -69,10 +78,10 @@ pub struct TextEdit {
     pub(super) focus: Option<FocusHandle>,
     pub(super) bounds: Cell<Rect>,
     /// The caret on screen at the last paint, for the input method.
-    caret_area: Cell<Option<Rect>>,
+    pub(super) caret_area: Cell<Option<Rect>>,
     /// Space left and right of the text: the theme's `field_pad_x`, taken at
     /// layout so events and paint use the laid-out geometry.
-    pad_x: Cell<f32>,
+    pub(super) pad_x: Cell<f32>,
 }
 
 impl TextEdit {
@@ -155,6 +164,13 @@ impl TextEdit {
         self.look(|l| l.style.family = family)
     }
 
+    /// Paragraph direction (default: from each paragraph's first strong
+    /// character). A right-to-left field starts its lines, its placeholder
+    /// and an empty field's caret at the right.
+    pub fn direction(self, direction: TextDirection) -> Self {
+        self.look(|l| l.style.direction = direction)
+    }
+
     /// Width of the field (default: fill).
     pub fn width(mut self, width: impl Into<Length>) -> Self {
         self.width = width.into();
@@ -188,7 +204,7 @@ impl TextEdit {
     /// The space above the text: a single line sits in the middle of a field
     /// taller than it needs (a theme's minimum control height), otherwise
     /// [`PADDING`].
-    fn top(&self, b: Rect, line_height: f32) -> f32 {
+    pub(super) fn top(&self, b: Rect, line_height: f32) -> f32 {
         if self.look.multiline {
             PADDING
         } else {
@@ -389,110 +405,10 @@ impl Node for TextEdit {
     }
 }
 
-impl TextEdit {
-    /// Placeholder or text, selection, composition and caret.
-    fn paint_text(&self, cx: &mut RenderCtx<'_>) {
-        let b = self.bounds.get();
-        let text = self.text.get().clone();
-        let focused = self.focused.get();
-        if text.is_empty() && !focused && self.preedit.is_none() {
-            let hint = self.placeholder.get();
-            if !hint.is_empty() {
-                let run = cx.font.shape(&hint);
-                let color = cx.theme.text_secondary();
-                let top = self.top(b, run.line_height);
-                cx.draw_run(Point::new(b.x + self.pad_x.get(), b.y + top), &run, color);
-            }
-            self.caret_area.set(None);
-            return;
-        }
-        let editor = self.editor.borrow();
-        let cursor = editor.cursor;
-        let preedit = self.preedit.as_ref().map(|(p, _)| (p.as_str(), cursor));
-        let mut view = View::build(
-            &text,
-            preedit,
-            &self.look,
-            cx.font,
-            inner(b.w, self.pad_x.get()),
-        );
-        let caret_at = match &self.preedit {
-            // The caret sits in the composition, after its cursor.
-            Some((p, c)) => {
-                View::build(
-                    &text,
-                    None,
-                    &self.look,
-                    cx.font,
-                    inner(b.w, self.pad_x.get()),
-                )
-                .caret(cursor)
-                .x + {
-                    let end = c.map_or(p.len(), |c| c.1.min(p.len()));
-                    let o = cx.font.options(&self.look.style);
-                    cx.font
-                        .fonts()
-                        .shape_spaced(&p[..end], o.font, o.px, o.letter_spacing)
-                        .width
-                }
-            }
-            None => view.caret(cursor).x,
-        };
-        let mut caret = view.caret(cursor);
-        caret.x = caret_at;
-        view.scroll = self.view.borrow().scroll;
-        let room = (inner(b.w, self.pad_x.get()), (b.h - PADDING * 2.0).max(0.0));
-        view.reveal(caret, room, self.look.multiline);
-        let top = self.top(b, view.line_height());
-        let origin = Point::new(
-            b.x + self.pad_x.get() - view.scroll.x,
-            b.y + top - view.scroll.y,
-        );
-        let lh = view.line_height();
-        if focused && editor.has_selection() {
-            let fill = cx.theme.accent().with_alpha(90);
-            for (row, x0, x1) in view.spans(editor.selection()) {
-                let r = Rect::new(origin.x + x0, origin.y + row as f32 * lh, x1 - x0, lh);
-                cx.canvas.fill_rect(r, fill);
-            }
-        }
-        let color = cx.theme.text_primary();
-        for (row, line) in view.layout.lines.iter().enumerate() {
-            let at = Point::new(origin.x, origin.y + row as f32 * lh);
-            cx.draw_run(at, &line.run, color);
-        }
-        if let Some(range) = &view.preedit {
-            // Underline the composition.
-            for (row, line) in view.layout.lines.iter().enumerate() {
-                let x: Vec<f32> = line
-                    .run
-                    .glyphs
-                    .iter()
-                    .filter(|g| range.contains(&(line.range.start + g.cluster as usize)))
-                    .map(|g| g.x)
-                    .collect();
-                if let (Some(&x0), Some(_)) = (x.first(), x.last()) {
-                    let y = origin.y + (row as f32 + 1.0) * lh - 1.0;
-                    let x1 = origin.x + caret_at.max(x0 + 1.0);
-                    cx.canvas
-                        .draw_line(Point::new(origin.x + x0, y), Point::new(x1, y), color);
-                }
-            }
-        }
-        let screen = caret.offset(origin.x, origin.y);
-        if focused {
-            cx.canvas.draw_line(
-                Point::new(screen.x, screen.y + 1.0),
-                Point::new(screen.x, screen.y + screen.h - 2.0),
-                color,
-            );
-        }
-        self.caret_area.set(focused.then_some(screen));
-        drop(editor);
-        *self.view.borrow_mut() = view;
-    }
-}
-
 #[cfg(test)]
 #[path = "text_edit_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "text_edit_bidi_tests.rs"]
+mod bidi_tests;

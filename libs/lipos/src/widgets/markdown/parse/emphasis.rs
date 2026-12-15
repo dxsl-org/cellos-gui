@@ -175,6 +175,7 @@ impl Spans {
         let span = self.styled(String::new(), false);
         if let Some(last) = self.out.last_mut() {
             let same = !last.code
+                && !last.superscript
                 && last.image.is_none()
                 && (last.bold, last.italic, last.strike) == (span.bold, span.italic, span.strike)
                 && last.link == span.link;
@@ -216,6 +217,7 @@ pub(super) fn render(pieces: Vec<Piece>, arena: &str) -> Vec<TextSpan> {
                 Piece::Text(t) | Piece::Code(t) => alt.push_str(&arena[t]),
                 Piece::Delim(d) => alt.extend(core::iter::repeat_n(d.ch as char, d.count)),
                 Piece::Bracket { image } => alt.push_str(if image { "![" } else { "[" }),
+                Piece::Footnote { text, .. } => alt.push_str(&text),
                 Piece::LinkStart { .. } => *depth += 1,
                 Piece::LinkEnd => {
                     *depth -= 1;
@@ -247,6 +249,12 @@ pub(super) fn render(pieces: Vec<Piece>, arena: &str) -> Vec<TextSpan> {
                 spans.restyle([0; 3], d.opens);
             }
             Piece::Bracket { image } => spans.text(if image { "![" } else { "[" }),
+            Piece::Footnote { label, text } => {
+                let mut span = spans.styled(text, false);
+                span.superscript = true;
+                span.link = Some(alloc::format!("#fn-{label}"));
+                spans.out.push(span);
+            }
             Piece::LinkStart { url, image: true } => {
                 image = Some((url, String::new(), 1));
                 open.push(true);

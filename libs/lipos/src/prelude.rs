@@ -16,7 +16,7 @@ pub use crate::popup::{Placement, PopupHandle};
 pub use crate::render::{Bitmap, Color, Paint, Texture};
 pub use crate::signal::{Computed, Signal};
 pub use crate::text::{
-    FontFamily, FontWeight, HorizontalAlignment, TextOverflow, TextStyle, TextWrap,
+    FontFamily, FontWeight, HorizontalAlignment, TextDirection, TextOverflow, TextStyle, TextWrap,
     VerticalAlignment,
 };
 pub use crate::theme::{

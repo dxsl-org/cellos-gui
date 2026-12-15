@@ -2,13 +2,19 @@
 //! The block tree flattened into the pieces the widget lays out one by one:
 //! headings, paragraphs, list items (bullet, number or task box), quotes,
 //! code, tables, block images and rules. Blocks nested in a quote or item keep
-//! their own look; HTML shows as code.
+//! their own look; HTML shows as code. Footnote definitions show in the
+//! footnote section at the end (`notes`), not where they are written.
 
 extern crate alloc;
 use alloc::{string::String, vec::Vec};
 
 use super::parse::{Block, BlockKind, ColumnAlign};
 use crate::widgets::text::TextSpan;
+
+mod notes;
+mod section;
+
+pub(crate) use notes::{BlockEdit, Footnotes};
 
 /// Deepest list indent drawn; deeper items draw at this level.
 pub(crate) const MAX_LIST_INDENT: u8 = 16;
@@ -63,24 +69,34 @@ pub(crate) enum Piece {
         alt: String,
     },
     Rule,
+    /// The divider that starts the footnote section.
+    Footnotes,
 }
 
 /// Where a block sits.
 #[derive(Clone, Copy)]
-struct Context {
+struct Context<'a> {
     quote: u8,
     /// List nesting, 0 outside lists.
     lists: u8,
     /// Digits of the innermost list's last number; 0 for a bullet list.
     digits: u8,
+    notes: &'a Footnotes,
 }
 
-/// Append the pieces of top-level `blocks`, recording where each starts.
-pub(crate) fn flatten(blocks: &[Block], pieces: &mut Vec<Piece>, starts: &mut Vec<usize>) {
+/// Append the pieces of top-level `blocks`, recording where each starts;
+/// footnote references show their number in `notes`.
+pub(crate) fn flatten(
+    blocks: &[Block],
+    notes: &Footnotes,
+    pieces: &mut Vec<Piece>,
+    starts: &mut Vec<usize>,
+) {
     let top = Context {
         quote: 0,
         lists: 0,
         digits: 0,
+        notes,
     };
     for block in blocks {
         starts.push(pieces.len());
@@ -90,11 +106,12 @@ pub(crate) fn flatten(blocks: &[Block], pieces: &mut Vec<Piece>, starts: &mut Ve
 
 /// `lead`: an item's marker, put on its first block.
 fn push_block(block: &Block, cx: Context, lead: Option<Marker>, out: &mut Vec<Piece>) {
+    let show = |spans: &[TextSpan]| cx.notes.show(spans);
     match &block.kind {
-        BlockKind::Paragraph(spans) => out.push(text_piece(spans.clone(), cx, lead)),
+        BlockKind::Paragraph(spans) => out.push(text_piece(show(spans), cx, lead)),
         BlockKind::Heading { level, spans } => out.push(Piece::Heading {
             level: *level,
-            spans: spans.clone(),
+            spans: show(spans),
         }),
         BlockKind::Code { lang, text } => out.push(Piece::Code {
             lang: lang.clone(),
@@ -107,8 +124,12 @@ fn push_block(block: &Block, cx: Context, lead: Option<Marker>, out: &mut Vec<Pi
         BlockKind::Rule => out.push(Piece::Rule),
         BlockKind::Table { align, rows } => out.push(Piece::Table {
             align: align.clone(),
-            rows: rows.clone(),
+            rows: rows
+                .iter()
+                .map(|row| row.iter().map(|cell| show(cell)).collect())
+                .collect(),
         }),
+        BlockKind::FootnoteDefinition { .. } => {}
         BlockKind::Quote => {
             let inner = Context {
                 quote: cx.quote.saturating_add(1).min(MAX_QUOTE_DEPTH),

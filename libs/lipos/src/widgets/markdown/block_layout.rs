@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Block layout for `Markdown`, with reuse of unchanged blocks.
-//!
-//! Each block is laid out relative to its own top-left, so a block keeps its
-//! layout when blocks before it change height or the document scrolls. After
-//! an edit only the blocks between the unchanged head and tail are laid out
-//! again; the rest are moved.
+//! Block layout for `Markdown`: each block is laid out relative to its own
+//! top-left, so a block keeps its layout when blocks before it change
+//! height or the document scrolls (reuse: `relayout.rs`).
 
 extern crate alloc;
 use alloc::vec::Vec;
@@ -84,13 +81,14 @@ impl LaidBlock {
 }
 
 /// Space (above, below) a block, as in the v1 renderer.
-fn margins(piece: &Piece) -> (f32, f32) {
+pub(super) fn margins(piece: &Piece) -> (f32, f32) {
     match piece {
         Piece::Heading { .. } => (6.0, 4.0),
         Piece::Paragraph { .. } | Piece::Quote { .. } | Piece::Image { .. } => (0.0, 8.0),
         Piece::Code { .. } | Piece::Table { .. } => (0.0, 10.0),
         Piece::ListItem { .. } => (0.0, 4.0),
         Piece::Rule => (0.0, 0.0),
+        Piece::Footnotes => (12.0, 0.0),
     }
 }
 
@@ -109,7 +107,7 @@ pub(crate) fn code_px(base_px: f32) -> f32 {
     font_px((base_px * 0.9).max(11.0), base_px)
 }
 
-fn lay_block(
+pub(super) fn lay_block(
     piece: &Piece,
     max_w: f32,
     px: f32,
@@ -201,7 +199,7 @@ fn lay_block(
                 },
             )
         }
-        Piece::Rule => (Size::new(0.0, 12.0), Body::Rule),
+        Piece::Rule | Piece::Footnotes => (Size::new(0.0, 12.0), Body::Rule),
     };
     LaidBlock {
         y: 0.0,
@@ -210,79 +208,6 @@ fn lay_block(
         scroll_x: 0.0,
         stale: false,
     }
-}
-
-/// Lay out `new`, reusing `old_laid` for the pieces the old document and
-/// `new` share at their head and tail. The old document is `new[..head]`,
-/// then `old_mid`, then the last `tail` pieces of `new`. `reuse` is false
-/// when the width or font changed. Returns the pieces' layout, the
-/// document size and the first piece laid out again; `wraps` counts pieces
-/// laid out.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn relayout(
-    (head, old_mid, tail): (usize, &[Piece], usize),
-    old_laid: Vec<LaidBlock>,
-    new: &[Piece],
-    reuse: bool,
-    max_w: f32,
-    base_px: f32,
-    fonts: &Fonts,
-    hooks: &mut dyn Hooks,
-    wraps: &mut u32,
-) -> (Vec<LaidBlock>, Size, Option<usize>) {
-    let old_len = head + old_mid.len() + tail;
-    let reuse = reuse && old_laid.len() == old_len;
-    let (head, tail) = if reuse {
-        let new_mid = &new[head..new.len() - tail];
-        let same = old_mid
-            .iter()
-            .zip(new_mid)
-            .take_while(|(a, b)| a == b)
-            .count();
-        let room = old_mid.len().min(new_mid.len()) - same;
-        let same_end = old_mid[same..]
-            .iter()
-            .rev()
-            .zip(new_mid[same..].iter().rev())
-            .take(room)
-            .take_while(|(a, b)| a == b)
-            .count();
-        (head + same, tail + same_end)
-    } else {
-        (0, 0)
-    };
-    let mut kept: Vec<Option<LaidBlock>> = old_laid.into_iter().map(Some).collect();
-    let shift = old_len as isize - new.len() as isize;
-    let (mut y, mut widest) = (0.0f32, 0.0f32);
-    let mut laid = Vec::with_capacity(new.len());
-    let mut first = None;
-    for (i, block) in new.iter().enumerate() {
-        let reused = if i < head {
-            kept[i].take()
-        } else if i >= new.len() - tail {
-            kept[(i as isize + shift) as usize].take()
-        } else {
-            None
-        };
-        let mut item = reused.filter(|b| !b.stale).unwrap_or_else(|| {
-            *wraps += 1;
-            first.get_or_insert(i);
-            let mut item = lay_block(block, max_w, base_px, fonts, hooks);
-            // A block laid out again in place (the open block of a stream)
-            // keeps its sideways scroll.
-            let in_old_mid = i >= head && i < old_len - tail;
-            if let Some(Some(old)) = kept.get(i).filter(|_| in_old_mid) {
-                item.scroll_x = old.scroll_x.min(item.max_scroll());
-            }
-            item
-        });
-        let (above, below) = margins(block);
-        item.y = y + above;
-        y = item.y + item.size.h + below;
-        widest = widest.max(item.size.w);
-        laid.push(item);
-    }
-    (laid, Size::new(widest.min(max_w), y), first)
 }
 
 /// The link under `pos`, for a document laid out with its top-left at `origin`.

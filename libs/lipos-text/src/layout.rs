@@ -5,10 +5,15 @@
 //! Text in lines: `\n` breaks, word wrapping and elision, as shaped runs.
 //! Layout and paint use the same [`TextLayout`], so what is measured is what
 //! is drawn.
+//!
+//! Each `\n`-separated paragraph takes one direction (see [`crate::bidi`]);
+//! lines break in logical order, by the advance of the text before each
+//! break, and every line is then reordered for display on its own.
 
 use alloc::{string::String, vec::Vec};
 use core::ops::Range;
 
+use crate::bidi::{needs_bidi, ParagraphLevels, TextDirection};
 use crate::fonts::{FontId, Fonts};
 use crate::run::TextRun;
 
@@ -44,6 +49,9 @@ pub struct LayoutOptions {
     pub wrap: bool,
     /// End a line wider than `max_width` with [`ELLIPSIS`], cut to fit.
     pub elide: bool,
+    /// Each paragraph's direction ([`TextDirection::Auto`]: from its first
+    /// strong character).
+    pub direction: TextDirection,
 }
 
 impl LayoutOptions {
@@ -57,6 +65,7 @@ impl LayoutOptions {
             max_width: f32::INFINITY,
             wrap: false,
             elide: false,
+            direction: TextDirection::Auto,
         }
     }
 }
@@ -67,8 +76,19 @@ pub struct Line {
     /// The bytes of the source text it shows (an elided line shows fewer,
     /// then the ellipsis).
     pub range: Range<usize>,
-    /// The line, shaped.
+    /// The line, shaped; its `level` is its paragraph's direction (a
+    /// right-to-left line starts at the right).
     pub run: TextRun,
+}
+
+/// A paragraph being wrapped: the whole text, where the paragraph starts in
+/// it, its levels when it has right-to-left text, and scratch for a line's
+/// level runs.
+struct Wrapped<'a> {
+    text: &'a str,
+    offset: usize,
+    levels: Option<&'a ParagraphLevels<'a>>,
+    runs: Vec<(Range<usize>, u8)>,
 }
 
 /// Text broken into lines.
@@ -104,11 +124,18 @@ impl Fonts {
     }
 
     fn shape_line(&self, text: &str, o: &LayoutOptions) -> TextRun {
-        self.shape_spaced(text, o.font, o.px, o.letter_spacing)
+        let run = self.shape_directed(text, o.font, o.px, o.letter_spacing, o.direction);
+        TextRun::clone(&run)
     }
 
     fn paragraph(&self, text: &str, range: Range<usize>, o: &LayoutOptions, lines: &mut Vec<Line>) {
         let para = &text[range.clone()];
+        let base = o.direction.base_level(para);
+        // Every line of the paragraph keeps the paragraph's direction.
+        let o = &LayoutOptions {
+            direction: TextDirection::of_level(base),
+            ..*o
+        };
         let run = self.shape_line(para, o);
         if run.width <= o.max_width || !(o.wrap || o.elide) {
             lines.push(Line { range, run });
@@ -119,7 +146,15 @@ impl Fonts {
             return;
         }
         let mut bounds = Vec::new();
-        run.boundaries(para.len(), &mut bounds);
+        run.advances(para.len(), &mut bounds);
+        // Lines read their levels from the whole paragraph.
+        let levels = (base == 1 || needs_bidi(para)).then(|| ParagraphLevels::new(para, base));
+        let mut wrapped = Wrapped {
+            text,
+            offset: range.start,
+            levels: levels.as_ref(),
+            runs: Vec::new(),
+        };
         let mut opportunities = break_opportunities(para).peekable();
         // (byte, x) of cluster boundaries.
         let mut line_start = 0usize;
@@ -143,7 +178,7 @@ impl Fonts {
                         }
                     }
                 };
-                self.push_line(text, range.start, line_start..end, o, lines);
+                self.push_line(&mut wrapped, line_start..end, o, lines);
                 line_start = end;
                 line_x = next_x;
                 last_break = None;
@@ -155,20 +190,27 @@ impl Fonts {
             }
             i += 1;
         }
-        self.push_line(text, range.start, line_start..para.len(), o, lines);
+        self.push_line(&mut wrapped, line_start..para.len(), o, lines);
     }
 
+    /// The line showing bytes `r` of the paragraph `w` wraps.
     fn push_line(
         &self,
-        text: &str,
-        base: usize,
+        w: &mut Wrapped<'_>,
         r: Range<usize>,
         o: &LayoutOptions,
         lines: &mut Vec<Line>,
     ) {
-        let range = base + r.start..base + r.end;
-        let shown = text[range.clone()].trim_end_matches(HANGING);
-        let run = self.shape_line(shown, o);
+        let range = w.offset + r.start..w.offset + r.end;
+        let shown = w.text[range.clone()].trim_end_matches(HANGING);
+        let run = match w.levels {
+            Some(levels) => {
+                levels.line_runs(r.start..r.start + shown.len(), &mut w.runs);
+                let style = (o.font, o.px, o.letter_spacing);
+                TextRun::clone(&self.shape_runs(shown, style, levels.base(), &w.runs))
+            }
+            None => self.shape_line(shown, o),
+        };
         lines.push(Line { range, run });
     }
 
@@ -177,7 +219,7 @@ impl Fonts {
         let para = &text[range.clone()];
         let room = o.max_width - self.shape_line(ELLIPSIS, o).width;
         let mut bounds = Vec::new();
-        run.boundaries(para.len(), &mut bounds);
+        run.advances(para.len(), &mut bounds);
         let keep = bounds
             .iter()
             .rev()

@@ -47,6 +47,17 @@ impl Parser {
                 }
                 Cont::Match(false)
             }
+            // Blank lines stay in a definition, even before its first block.
+            Kind::Footnote { .. } => {
+                if ln.blank {
+                    ln.advance_to_nonspace();
+                } else if ln.indent >= 4 {
+                    ln.advance(4, true);
+                } else {
+                    return Cont::Fail;
+                }
+                Cont::Match(false)
+            }
             Kind::Fenced {
                 ch, len, indent, ..
             } => {
@@ -122,7 +133,10 @@ impl Parser {
         loop {
             let tip = &self.nodes[*self.stack.last().unwrap_or(&0)].kind;
             let fits = match tip {
-                Kind::Document | Kind::Quote | Kind::Item { .. } => {
+                // A definition holds even one starting on its first line:
+                // closing a block opened on the line would leave no line
+                // start where the blocks before are final.
+                Kind::Document | Kind::Quote | Kind::Item { .. } | Kind::Footnote { .. } => {
                     !matches!(kind, Kind::Item { .. })
                 }
                 Kind::List { .. } => matches!(kind, Kind::Item { .. }),

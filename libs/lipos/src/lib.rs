@@ -72,7 +72,8 @@ pub mod widgets;
 /// as text is appended.
 pub mod markdown {
     pub use crate::widgets::markdown::parse::{
-        parse, Block, BlockKind, ColumnAlign, IncrementalDoc, MAX_NESTING, MAX_TABLE_COLUMNS,
+        parse, Block, BlockKind, ColumnAlign, IncrementalDoc, MAX_FOOTNOTES, MAX_NESTING,
+        MAX_TABLE_COLUMNS,
     };
     pub use crate::widgets::{CodeStyle, MarkdownSource};
 }
@@ -140,7 +141,7 @@ pub mod __lipos {
     pub use crate::popup::PopupHandle;
     pub use crate::render::{Color, Paint};
     pub use crate::text::{
-        FontWeight, HorizontalAlignment, TextOverflow, TextWrap, VerticalAlignment,
+        FontWeight, HorizontalAlignment, TextDirection, TextOverflow, TextWrap, VerticalAlignment,
     };
     pub use crate::widgets::KeyEvent;
     pub use crate::widgets::{AlignContent, AlignItems, FlexItem, FlexWrap, Justify, TextSpan};

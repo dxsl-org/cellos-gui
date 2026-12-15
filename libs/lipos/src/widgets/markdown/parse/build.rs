@@ -6,18 +6,30 @@ extern crate alloc;
 use alloc::{string::String, vec::Vec};
 
 use super::block::{Kind, Node};
+use super::footnote::{Labels, Refs};
+use super::inline::parse_inlines_with;
 use super::link::unescape;
 use super::table::row_cells;
-use super::{parse_inlines, Block, BlockKind};
+use super::{Block, BlockKind};
 
-pub(super) fn build(mut nodes: Vec<Node>) -> Vec<Block> {
+/// The top-level blocks, footnote references resolved against `labels`,
+/// and the labels each one mentions.
+pub(super) fn build(mut nodes: Vec<Node>, labels: &Labels) -> (Vec<Block>, Vec<Vec<String>>) {
     let top = core::mem::take(&mut nodes[0].children);
-    top.into_iter()
-        .map(|id| build_node(&mut nodes, id))
-        .collect()
+    let mut mentions = Vec::with_capacity(top.len());
+    let blocks = top
+        .into_iter()
+        .map(|id| {
+            let mut refs = Refs::new(labels);
+            let block = build_node(&mut nodes, id, &mut refs);
+            mentions.push(refs.take_mentions());
+            block
+        })
+        .collect();
+    (blocks, mentions)
 }
 
-fn build_node(nodes: &mut [Node], id: usize) -> Block {
+fn build_node(nodes: &mut [Node], id: usize, refs: &mut Refs) -> Block {
     let children = core::mem::take(&mut nodes[id].children);
     let text = core::mem::take(&mut nodes[id].text);
     let kind = core::mem::replace(&mut nodes[id].kind, Kind::Document);
@@ -31,10 +43,11 @@ fn build_node(nodes: &mut [Node], id: usize) -> Block {
             tight: tight(nodes, &children),
         },
         Kind::Item { task, .. } => BlockKind::Item { task },
-        Kind::Paragraph { .. } => BlockKind::Paragraph(parse_inlines(trim_end(&text))),
+        Kind::Footnote { label } => BlockKind::FootnoteDefinition { label },
+        Kind::Paragraph { .. } => BlockKind::Paragraph(parse_inlines_with(trim_end(&text), refs)),
         Kind::Heading { level } => BlockKind::Heading {
             level,
-            spans: parse_inlines(trim_end(text.trim_start_matches([' ', '\t']))),
+            spans: parse_inlines_with(trim_end(text.trim_start_matches([' ', '\t'])), refs),
         },
         Kind::Fenced { info, closed, .. } => {
             let info = unescape(&info);
@@ -54,12 +67,18 @@ fn build_node(nodes: &mut [Node], id: usize) -> Block {
         },
         Kind::Html { .. } => BlockKind::Html(strip_trailing_blank_lines(text)),
         Kind::Table { align, rows } => BlockKind::Table {
-            rows: rows.iter().map(|r| row_cells(r, align.len())).collect(),
+            rows: rows
+                .iter()
+                .map(|r| row_cells(r, align.len(), refs))
+                .collect(),
             align,
         },
         Kind::Rule => BlockKind::Rule,
     };
-    let children = children.into_iter().map(|c| build_node(nodes, c)).collect();
+    let children = children
+        .into_iter()
+        .map(|c| build_node(nodes, c, refs))
+        .collect();
     Block {
         kind,
         source,

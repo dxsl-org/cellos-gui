@@ -134,3 +134,45 @@ fn wrapping_follows_unicode_line_breaks() {
     assert!(layout.lines.iter().all(|l| l.run.width <= width));
     assert_eq!(shown(text, &layout).concat(), text);
 }
+
+#[test]
+fn mixed_direction_text_wraps_by_logical_width_and_keeps_every_byte() {
+    let fonts = Fonts::new();
+    let text = "abc שלום def עולם ghi אחד jkl";
+    let width = fonts.measure("abc שלום", FontId::UI, 16.0) + 1.0;
+    let o = LayoutOptions {
+        wrap: true,
+        ..options(width)
+    };
+    let layout = fonts.layout(text, &o);
+    assert!(layout.lines.len() >= 3, "{}", layout.lines.len());
+    assert!(layout.lines.iter().all(|l| l.run.width <= width));
+    assert!(
+        layout.lines.iter().all(|l| !l.run.is_rtl()),
+        "an LTR paragraph"
+    );
+    let joined: String = layout
+        .lines
+        .iter()
+        .map(|l| &text[l.range.clone()])
+        .collect();
+    assert_eq!(joined, text);
+}
+
+#[test]
+fn a_right_to_left_line_elides_at_its_end_on_the_left() {
+    let fonts = Fonts::new();
+    let text = "שלום עולם גדול ויפה";
+    let o = LayoutOptions {
+        elide: true,
+        ..options(fonts.measure("שלום עולם", FontId::UI, 16.0) + 2.0)
+    };
+    let layout = fonts.layout(text, &o);
+    let line = &layout.lines[0];
+    assert!(line.run.is_rtl() && line.run.width <= o.max_width);
+    assert_eq!(line.range.start, 0);
+    // The ellipsis follows the kept text: on screen, at its left.
+    let kept = text[line.range.clone()].trim_end().len() as u32;
+    assert_eq!(line.run.glyphs[0].cluster, kept);
+    assert_eq!(line.run.glyphs.last().unwrap().cluster, 0);
+}

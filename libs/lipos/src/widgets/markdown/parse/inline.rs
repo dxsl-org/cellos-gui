@@ -10,7 +10,10 @@ extern crate alloc;
 use alloc::{collections::BTreeMap, string::String, vec::Vec};
 use core::ops::Range;
 
+mod note;
+
 use super::emphasis::{render, Delims};
+use super::footnote::Refs;
 use super::link;
 use crate::widgets::text::TextSpan;
 
@@ -29,6 +32,12 @@ pub(super) enum Piece {
         image: bool,
     },
     LinkEnd,
+    /// A reference to a defined footnote: its normalized label and the
+    /// label as written.
+    Footnote {
+        label: String,
+        text: String,
+    },
 }
 
 pub(super) struct Delim {
@@ -45,13 +54,16 @@ pub(super) struct Delim {
 
 struct Bracket {
     piece: usize,
+    /// Source offset of the `[`.
+    src: usize,
     image: bool,
     /// Last delimiter before the bracket.
     bottom: Option<usize>,
 }
 
-struct Scanner<'a> {
+struct Scanner<'a, 'r> {
     text: &'a str,
+    refs: &'a mut Refs<'r>,
     pos: usize,
     /// All text the pieces show; `arena[pending..]` has no piece yet.
     arena: String,
@@ -80,10 +92,18 @@ fn special(prev: u8, b: u8) -> bool {
 const TICK_SCAN: usize = 256;
 
 /// Inline markup of one leaf's text into styled spans; adjacent text of one
-/// style shares a span, and no span is empty except an image's.
+/// style shares a span, and no span is empty except an image's. No footnote
+/// is defined.
+#[cfg(test)]
 pub(crate) fn parse_inlines(text: &str) -> Vec<TextSpan> {
+    parse_inlines_with(text, &mut Refs::new(&super::footnote::Labels::default()))
+}
+
+/// [`parse_inlines`], footnote references resolved by `refs`.
+pub(super) fn parse_inlines_with(text: &str, refs: &mut Refs) -> Vec<TextSpan> {
     let mut s = Scanner {
         text,
+        refs,
         pos: 0,
         arena: String::with_capacity(text.len()),
         pending: 0,
@@ -99,7 +119,7 @@ pub(crate) fn parse_inlines(text: &str) -> Vec<TextSpan> {
     render(s.pieces, &s.arena)
 }
 
-impl Scanner<'_> {
+impl Scanner<'_, '_> {
     fn run(&mut self) {
         let bytes = self.text.as_bytes();
         while let Some(&b) = bytes.get(self.pos) {
@@ -280,6 +300,7 @@ impl Scanner<'_> {
         let bottom = self.delims.tail();
         self.brackets.push(Bracket {
             piece,
+            src: self.pos + usize::from(image),
             image,
             bottom,
         });
@@ -301,7 +322,10 @@ impl Scanner<'_> {
         let opener = self.brackets.pop().expect("checked above");
         self.link_floor = self.link_floor.min(self.brackets.len());
         let Some((url, end)) = link else {
-            self.arena.push(']');
+            match self.refs.resolve(&self.text[opener.src..self.pos]) {
+                Some(label) => self.footnote(opener, label),
+                None => self.arena.push(']'),
+            }
             return;
         };
         self.flush();

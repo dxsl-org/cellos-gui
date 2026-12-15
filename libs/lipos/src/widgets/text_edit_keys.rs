@@ -147,6 +147,20 @@ impl TextEdit {
         };
         let mut editor = self.editor.borrow_mut();
         match key {
+            KeyCode::Left | KeyCode::Right
+                if !cmd && (shift || !editor.has_selection()) && self.view.borrow().is_bidi() =>
+            {
+                editor.clamp(&text);
+                let view = self.view.borrow();
+                let right = key == KeyCode::Right;
+                let at = editor.cursor;
+                let target = view.visual_step(at, right).or_else(|| {
+                    let (row, _) = view.locate(at);
+                    view.step_off_line(row, right)
+                });
+                editor.move_to(&text, target.unwrap_or(at), shift);
+                Outcome::Moved
+            }
             KeyCode::Left => motion(
                 &mut editor,
                 if cmd { Motion::WordLeft } else { Motion::Left },

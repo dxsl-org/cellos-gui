@@ -8,6 +8,10 @@
 //! substitutions, GPOS kerning and mark positioning). Clusters are composed
 //! (NFC) before shaping, so decomposed and composed input give the same
 //! glyphs; glyph clusters stay byte offsets of the source text.
+//!
+//! A right-to-left run is shaped right to left (HarfRust mirrors brackets
+//! and orders the glyphs visually) and its font runs are placed in reverse,
+//! so its glyphs come out left to right on screen like any other run.
 
 use alloc::vec::Vec;
 
@@ -25,27 +29,35 @@ use crate::typography::normalized_chars;
 const MAX_RUN_BYTES: usize = 4096;
 
 impl Fonts {
-    /// Shapes one line of `text` into `out` (cleared first); returns the pen
-    /// advance. `spacing` pixels follow every cluster.
+    /// Shapes `text`, all in one direction (`rtl`: right to left), into
+    /// `out` (cleared first) in visual order; returns the pen advance.
+    /// `spacing` pixels follow every cluster.
     pub(crate) fn shape_into(
         &self,
         text: &str,
         font: FontId,
         px: f32,
         spacing: f32,
+        rtl: bool,
         out: &mut Vec<ShapedGlyph>,
     ) -> f32 {
         out.clear();
         let mut pen = 0.0;
         let mut buffer = Buffer::new();
         let mut run: Option<(FontId, usize)> = None;
+        // Right to left: where each font run starts (glyph index, pen).
+        let mut segments: Vec<(usize, f32)> = Vec::new();
+        let style = (px, spacing, rtl);
         for (start, cluster) in text.grapheme_indices(true) {
             let current = run.map(|(f, _)| f);
             let cluster_font = self.cluster_font(cluster, font, current);
             if let Some((run_font, run_start)) = run {
                 if run_font != cluster_font || start - run_start >= MAX_RUN_BYTES {
                     let source = (run_start, &text[run_start..start]);
-                    self.shape_run(run_font, &mut buffer, source, px, spacing, &mut pen, out);
+                    if rtl {
+                        segments.push((out.len(), pen));
+                    }
+                    self.shape_run(run_font, &mut buffer, source, style, &mut pen, out);
                     run = None;
                 }
             }
@@ -56,7 +68,13 @@ impl Fonts {
         }
         if let Some((run_font, run_start)) = run {
             let source = (run_start, &text[run_start..]);
-            self.shape_run(run_font, &mut buffer, source, px, spacing, &mut pen, out);
+            if rtl {
+                segments.push((out.len(), pen));
+            }
+            self.shape_run(run_font, &mut buffer, source, style, &mut pen, out);
+        }
+        if segments.len() > 1 {
+            reverse_segments(out, &segments, pen);
         }
         pen
     }
@@ -91,28 +109,32 @@ impl Fonts {
     }
 
     /// Shapes `buffer` (the characters of `source`: its byte offset and text)
-    /// in `font`, appending glyphs at `pen` and advancing it; leaves the
-    /// buffer empty for the next run.
-    #[allow(clippy::too_many_arguments)]
+    /// in `font` at `px` with `spacing` (right to left with `rtl`),
+    /// appending glyphs at `pen` and advancing it; leaves the buffer empty
+    /// for the next run.
     fn shape_run(
         &self,
         font: FontId,
         buffer: &mut Buffer,
         (offset, source): (usize, &str),
-        px: f32,
-        spacing: f32,
+        (px, spacing, rtl): (f32, f32, bool),
         pen: &mut f32,
         out: &mut Vec<ShapedGlyph>,
     ) {
+        let direction = if rtl {
+            Direction::RightToLeft
+        } else {
+            Direction::LeftToRight
+        };
         self.with_face(font, |index, face, atlas| {
-            buffer.set_direction(Direction::LeftToRight);
+            buffer.set_direction(direction);
             buffer.guess_segment_properties();
             let shaped = face.and_then(|face| {
                 let script = buffer.script();
                 let mut plans = self.plans.borrow_mut();
-                let plan = plans.entry((index, script)).or_insert_with(|| {
-                    ShapePlan::new(face, Direction::LeftToRight, script, None, &[])
-                });
+                let plan = plans
+                    .entry((index, script, rtl))
+                    .or_insert_with(|| ShapePlan::new(face, direction, script, None, &[]));
                 let options = ShapeOptions::new().plan(Some(plan));
                 harfrust::shape(&ShaperFont::new(face), buffer, options).ok()?;
                 Some(face.units_per_em())
@@ -120,13 +142,18 @@ impl Fonts {
             let Some(units_per_em) = shaped else {
                 // A font the shaper rejects (ab_glyph read it): one glyph per
                 // character, so the text still measures and draws.
-                for (start, cluster) in source.grapheme_indices(true) {
+                let mut place = |(start, cluster): (usize, &str)| {
                     for c in normalized_chars(cluster) {
                         let glyph = atlas.glyph_id(c);
                         out.push(glyph_at(glyph, font, *pen, 0.0, (offset + start) as u32));
                         *pen += atlas.glyph_advance(glyph, px);
                     }
                     *pen += spacing;
+                };
+                if rtl {
+                    source.grapheme_indices(true).rev().for_each(&mut place);
+                } else {
+                    source.grapheme_indices(true).for_each(&mut place);
                 }
                 buffer.clear();
                 return;
@@ -157,6 +184,22 @@ impl Fonts {
             buffer.clear();
         })
     }
+}
+
+/// Puts font runs shaped one after another (`segments`: each one's first
+/// glyph and pen, `width` in all) in reverse order, right to left text's
+/// visual order.
+fn reverse_segments(out: &mut Vec<ShapedGlyph>, segments: &[(usize, f32)], width: f32) {
+    let mut placed = Vec::with_capacity(out.len());
+    for (k, &(first, start_x)) in segments.iter().enumerate().rev() {
+        let (end, end_x) = segments.get(k + 1).copied().unwrap_or((out.len(), width));
+        let shift = width - end_x - start_x;
+        placed.extend(out[first..end].iter().map(|g| ShapedGlyph {
+            x: g.x + shift,
+            ..*g
+        }));
+    }
+    *out = placed;
 }
 
 fn glyph_at(glyph: u16, font: FontId, x: f32, y: f32, cluster: u32) -> ShapedGlyph {

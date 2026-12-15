@@ -12,6 +12,7 @@
 extern crate alloc;
 use alloc::{string::String, vec, vec::Vec};
 
+use super::footnote::Labels;
 use super::line::{self, Line};
 use super::starts::{list_item, task_marker};
 use super::tree::Cont;
@@ -29,6 +30,11 @@ pub(super) enum Kind {
     Item {
         content: usize,
         task: Option<bool>,
+    },
+    /// A footnote definition; continuation lines are indented 4 columns.
+    Footnote {
+        /// Normalized.
+        label: String,
     },
     /// Where its last line starts (source offset, text offset), and the end
     /// before that line: a table header may take the last line away.
@@ -147,8 +153,18 @@ impl Parser {
         });
     }
 
-    pub fn into_blocks(self) -> Vec<Block> {
-        super::build::build(self.nodes)
+    /// The blocks, references resolved against `labels`, and the labels
+    /// each top-level block mentions.
+    pub fn into_blocks(self, labels: &Labels) -> (Vec<Block>, Vec<Vec<String>>) {
+        super::build::build(self.nodes, labels)
+    }
+
+    /// The (normalized) labels of the footnotes defined in the parsed text.
+    pub fn defined(&self) -> impl Iterator<Item = &str> {
+        self.nodes.iter().filter_map(|n| match &n.kind {
+            Kind::Footnote { label } => Some(label.as_str()),
+            _ => None,
+        })
     }
 
     fn line(&mut self, mut ln: Line, complete: bool) {
@@ -205,7 +221,7 @@ impl Parser {
             let Some(first) = ln.peek(0).filter(|_| !force_paragraph) else {
                 break;
             };
-            if !b"#`~*+_=<>-|:0123456789".contains(&first) {
+            if !b"#`~*+_=<>-|:0123456789[".contains(&first) {
                 break;
             }
             if first == b'>' && depth < MAX_NESTING {
@@ -218,6 +234,11 @@ impl Parser {
                 container = self.add(Kind::Quote, start, &ln, complete);
                 marked = Some(container);
                 depth += 1;
+                continue;
+            }
+            let unmatched = (&mut closed, matched);
+            if let Some(id) = self.open_footnote(&mut ln, start, depth, unmatched, complete) {
+                (container, marked, depth) = (id, Some(id), depth + 1);
                 continue;
             }
             if let Some((level, content)) = line::atx_heading(ln.rest()) {

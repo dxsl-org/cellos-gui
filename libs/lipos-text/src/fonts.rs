@@ -63,6 +63,10 @@ const BUNDLED: [&[u8]; 6] = [
     JETBRAINS_MONO_BOLD,
 ];
 
+/// What a shaping plan is for: entry index, script and direction (`true`:
+/// right to left).
+pub(crate) type PlanKey = (usize, Option<Script>, bool);
+
 struct Entry {
     name: String,
     /// Bundled bytes, parsed on first use.
@@ -101,9 +105,9 @@ pub struct Fonts {
     default: usize,
     /// Shaped runs; cleared whenever the fonts that resolve text change.
     pub(crate) runs: RefCell<RunCache>,
-    /// Shaping plans by entry index and script (a plan holds the font's
-    /// compiled feature lookups and does not borrow it).
-    pub(crate) plans: RefCell<BTreeMap<(usize, Option<Script>), ShapePlan>>,
+    /// Shaping plans; a plan holds the font's compiled feature lookups and
+    /// does not borrow it.
+    pub(crate) plans: RefCell<BTreeMap<PlanKey, ShapePlan>>,
     /// Asked for characters no font here draws (see `fallback.rs`).
     pub(crate) source: Option<Box<dyn FallbackSource>>,
     /// Faces the source gave, tried after `fallback`, in the order found.

@@ -82,9 +82,13 @@ impl Measure for SourceMeasure {
     }
 }
 
-/// Markdown document (CommonMark + GitHub tables, task lists, strikethrough
-/// and autolinks): code blocks and tables wider than the widget scroll
-/// sideways; images and code colours come from the app's hooks.
+/// Markdown document (CommonMark + GitHub tables, task lists, strikethrough,
+/// autolinks and footnotes): code blocks and tables wider than the widget
+/// scroll sideways; images and code colours come from the app's hooks.
+///
+/// Footnotes render as on GitHub: a reference is a superscript number (by
+/// order of first reference), and the notes are listed at the end under a
+/// divider, each ending in a back link `↩`.
 pub struct Markdown {
     /// The app's text when built with [`Markdown::new`], copied into `source`
     /// when it changes.
@@ -140,6 +144,9 @@ impl Markdown {
     /// Called with the URL of a link when it is clicked (left release over the
     /// link it was pressed on). The handler may change the source. The URL is
     /// as written, any scheme included (`javascript:` too): the app decides.
+    /// A footnote reference reports `#fn-<n>` and its back link
+    /// `#fnref-<n>` (`n`: the number shown); the widget does not scroll to
+    /// them itself.
     pub fn on_link(mut self, f: impl Fn(&str) + 'static) -> Self {
         self.on_link = Some(Box::new(f));
         self

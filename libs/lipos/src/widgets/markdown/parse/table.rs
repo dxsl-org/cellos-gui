@@ -4,7 +4,8 @@
 extern crate alloc;
 use alloc::{string::String, vec::Vec};
 
-use super::{inline::parse_inlines, ColumnAlign, MAX_TABLE_COLUMNS};
+use super::footnote::Refs;
+use super::{inline::parse_inlines_with, ColumnAlign, MAX_TABLE_COLUMNS};
 use crate::widgets::text::TextSpan;
 
 /// The column alignments of a delimiter row (`| :-- | :-: | --: |`); `None`
@@ -87,10 +88,10 @@ pub(super) fn cell_count(row: &str) -> usize {
 }
 
 /// A row's cells parsed into spans, padded or cut to `columns` cells.
-pub(super) fn row_cells(row: &str, columns: usize) -> Vec<Vec<TextSpan>> {
+pub(super) fn row_cells(row: &str, columns: usize, refs: &mut Refs) -> Vec<Vec<TextSpan>> {
     let mut cells: Vec<Vec<TextSpan>> = split_row(row)
         .take(columns)
-        .map(|cell| parse_inlines(&unescape_pipes(cell.trim_matches([' ', '\t']))))
+        .map(|cell| parse_inlines_with(&unescape_pipes(cell.trim_matches([' ', '\t'])), refs))
         .collect();
     cells.resize_with(columns, Vec::new);
     cells

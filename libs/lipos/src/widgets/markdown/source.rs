@@ -73,13 +73,15 @@ impl MarkdownSource {
         Ref::map(self.doc.borrow(), IncrementalDoc::blocks)
     }
 
-    /// Index of the first top-level block the latest parse changed; the
-    /// blocks before it are as they were. A reader that saw every parse
-    /// re-renders from here.
+    /// Index of the first top-level block the latest parse changed (a block
+    /// citing a footnote whose definition came or went counts); the blocks
+    /// before it are as they were. A reader that saw every parse re-renders
+    /// from here.
     pub fn first_changed_block(&self) -> usize {
         let mut doc = self.doc.borrow_mut();
         doc.update();
-        doc.changed().start
+        let first = doc.refreshed().first().copied();
+        first.map_or(doc.changed().start, |i| i.min(doc.changed().start))
     }
 
     pub(crate) fn doc(&self) -> &Rc<RefCell<IncrementalDoc>> {

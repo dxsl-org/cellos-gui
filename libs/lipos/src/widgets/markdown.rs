@@ -8,6 +8,7 @@ mod doc;
 mod flatten;
 mod paint;
 pub(crate) mod parse;
+mod relayout;
 mod select;
 mod source;
 mod table;
@@ -17,6 +18,12 @@ pub use code::CodeStyle;
 pub use source::MarkdownSource;
 pub use view::Markdown;
 
+#[cfg(test)]
+mod footnote_stream_tests;
+#[cfg(test)]
+mod footnote_tests;
+#[cfg(test)]
+mod footnote_view_tests;
 #[cfg(test)]
 mod gfm_tests;
 #[cfg(test)]

@@ -5,7 +5,9 @@
 extern crate alloc;
 use alloc::{format, string::String, vec::Vec};
 
-use super::parse::{parse, parse_inlines, Block, BlockKind, ColumnAlign, IncrementalDoc};
+use super::parse::{
+    parse, parse_alone, parse_inlines, Block, BlockKind, ColumnAlign, IncrementalDoc,
+};
 use super::{Markdown, MarkdownSource};
 use crate::font_context::FontContext;
 use crate::layout::{Constraints, LayoutCx, Point, Size};
@@ -28,6 +30,9 @@ fn corpus() -> Vec<String> {
         .collect();
     docs.extend(CHATS.iter().map(|c| String::from(*c)));
     docs.push(CHATS.join(""));
+    // Footnotes: definitions change how earlier references parse.
+    docs.push(String::from(super::footnote_tests::NOTES));
+    docs.push(format!("{}\n\n{}", super::footnote_tests::NOTES, CHATS[0]));
     docs
 }
 
@@ -114,6 +119,10 @@ fn edits_anywhere_equal_one_shot() {
         "<div>\n",
         "]",
         "[x](y)",
+        "[^safe]",
+        "[^list]: ",
+        "[^new]",
+        "\n[^new]: note\n",
     ];
     let docs = corpus();
     for seed in 0..300u64 {
@@ -214,26 +223,16 @@ fn check_ranges(src: &str, blocks: &[Block], within: core::ops::Range<usize>) {
     }
 }
 
-fn shifted(blocks: &[Block], by: usize) -> Vec<Block> {
-    blocks
-        .iter()
-        .map(|b| Block {
-            kind: b.kind.clone(),
-            source: b.source.start - by..b.source.end - by,
-            children: shifted(&b.children, by),
-        })
-        .collect()
-}
-
 #[test]
 fn block_ranges_slice_source() {
     for src in corpus() {
         let blocks = parse(&src);
         check_ranges(&src, &blocks, 0..src.len());
+        // References resolve against definitions anywhere in the document.
         for block in &blocks {
-            let alone = parse(&src[block.source.clone()]);
-            let block = shifted(core::slice::from_ref(block), block.source.start);
-            assert_eq!(alone, block, "{:?}", &src[block[0].source.clone()]);
+            let alone = parse_alone(&src, block.source.clone());
+            let at = &src[block.source.clone()];
+            assert_eq!(alone, core::slice::from_ref(block), "{at:?}");
         }
     }
     let src = "> quote\n> more\n\n- a\n- b\n\n```\ncode\n```\n";

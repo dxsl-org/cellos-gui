@@ -36,6 +36,9 @@ pub struct TextSpan {
     /// An inline image: its source as written (the widget never fetches
     /// it); `text` is the alt text, drawn in its place.
     pub image: Option<String>,
+    /// Superscript: drawn at three quarters of its size, raised a third of
+    /// its size above the baseline (a footnote reference).
+    pub superscript: bool,
 }
 
 impl TextSpan {
@@ -52,6 +55,7 @@ impl TextSpan {
             link: None,
             strike: false,
             image: None,
+            superscript: false,
         }
     }
 
@@ -118,6 +122,12 @@ impl TextSpan {
     /// Size in pixels, clamped to the font's supported range at layout.
     pub fn size(mut self, size_px: f32) -> Self {
         self.size_px = Some(size_px);
+        self
+    }
+
+    /// Superscript: smaller and raised above the baseline.
+    pub fn superscript(mut self) -> Self {
+        self.superscript = true;
         self
     }
 }

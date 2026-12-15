@@ -97,6 +97,10 @@ pub(crate) fn scaled_run(run: &TextRun, scale: f32) -> TextRun {
         g.x *= scale;
         g.y *= scale;
     }
+    for r in &mut out.bidi_runs {
+        r.x *= scale;
+        r.width *= scale;
+    }
     out
 }
 

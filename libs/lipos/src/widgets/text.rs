@@ -5,6 +5,7 @@ extern crate alloc;
 
 mod link;
 pub(crate) mod paragraph;
+mod paragraph_bidi;
 mod paragraph_paint;
 mod paragraph_select;
 mod rich_text;
