@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! [`Backdrop`]: the window material a theme asks for (Mica, Acrylic,
-//! vibrancy). No adapter shows the live material yet (it needs a
-//! presentation surface with alpha), so the window is filled with the solid
-//! colour each system uses when the material is off.
+//! vibrancy). Lipos fills the window with the solid colour each system uses
+//! when the material is off; an adapter that can show the live material
+//! (lipos-winit on Windows 11) lets the system draw it wherever a frame
+//! still has exactly that colour ([`App::window_backdrop`](crate::App::window_backdrop)).
 
 use super::appearance::luminance;
 use super::Theme;

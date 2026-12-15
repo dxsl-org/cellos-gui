@@ -132,7 +132,7 @@ pub struct App {
     cull_margin: f32,
     /// App-chosen design tokens; `None` follows the system theme.
     /// Widgets read colors/spacing from `cx.theme`.
-    theme: Option<Box<dyn Theme>>,
+    pub(crate) theme: Option<Box<dyn Theme>>,
     /// System theme serial seen at the last layout; a change repaints.
     theme_serial: u32,
     /// The palette the app follows instead of the system's (`follow_palette`).

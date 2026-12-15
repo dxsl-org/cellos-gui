@@ -8,7 +8,10 @@
 //! `BufferTarget`. Only a buffer that holds exactly the previous frame
 //! (`Buffer::age() == 1`) gets just the damaged rows; any other age (0 =
 //! undefined, 2+ = an older frame, e.g. Wayland double buffering) gets the
-//! whole frame. Pixels go out as softbuffer's `0RGB` words.
+//! whole frame. Pixels go out as softbuffer's `0RGB` words, or, while a
+//! window backdrop shows through ([`Present::set_backdrop_key`]), as
+//! premultiplied `ARGB`: transparent where the frame has the key colour,
+//! opaque elsewhere.
 
 use std::num::NonZeroU32;
 use std::rc::Rc;
@@ -42,12 +45,21 @@ pub trait Present {
     fn fits(&self, _width: u32, _height: u32) -> bool {
         true
     }
+
+    /// Make pixels of the `key` colour (blue, green, red) transparent for a
+    /// system backdrop to show through, or every pixel opaque for `None`.
+    /// The next frame must go out whole ([`present_all`](Self::present_all)).
+    /// `false`: this presenter cannot (the GPU one: its surface is opaque).
+    fn set_backdrop_key(&mut self, key: Option<[u8; 3]>) -> bool {
+        key.is_none()
+    }
 }
 
 pub struct SoftPresenter {
     surface: softbuffer::Surface<Rc<Window>, Rc<Window>>,
     back: SharedTarget<BufferTarget>,
     size: (u32, u32),
+    key: Option<[u8; 3]>,
 }
 
 impl SoftPresenter {
@@ -61,6 +73,7 @@ impl SoftPresenter {
             surface,
             back,
             size: (0, 0),
+            key: None,
         })
     }
 
@@ -92,7 +105,7 @@ impl SoftPresenter {
         let back = self.back.borrow();
         let mut shown = Vec::with_capacity(rects.len());
         for &rect in rects {
-            copy_rect(back.pixels(), &mut buffer, width, rect);
+            copy_rect(back.pixels(), &mut buffer, width, rect, self.key);
             shown.push(softbuffer::Rect {
                 x: rect.x.max(0) as u32,
                 y: rect.y.max(0) as u32,
@@ -124,6 +137,11 @@ impl Present for SoftPresenter {
         self.copy_out(None).map_err(|e| e.to_string())?;
         Ok(true)
     }
+
+    fn set_backdrop_key(&mut self, key: Option<[u8; 3]>) -> bool {
+        self.key = key;
+        true
+    }
 }
 
 /// [`Present::resize`] for any presenter: `size` becomes the window's (at
@@ -143,9 +161,11 @@ pub fn resize_back(
     true
 }
 
-/// Copy `rect` (clipped to the frame) from packed BGRA8888 `src` into `0RGB`
-/// words in `dst`; both are `width` pixels wide.
-pub fn copy_rect(src: &[u8], dst: &mut [u32], width: u32, rect: PixelRect) {
+/// Copy `rect` (clipped to the frame) from packed BGRA8888 `src` into `dst`;
+/// both are `width` pixels wide. Without a `key` the words are `0RGB`; with
+/// one, a pixel of exactly the key colour becomes transparent black and
+/// every other pixel opaque `ARGB` (premultiplied, as DWM composes it).
+pub fn copy_rect(src: &[u8], dst: &mut [u32], width: u32, rect: PixelRect, key: Option<[u8; 3]>) {
     let width = width as usize;
     let height = dst.len() / width.max(1);
     let span = |start: i32, len: u32, end: usize| {
@@ -160,11 +180,18 @@ pub fn copy_rect(src: &[u8], dst: &mut [u32], width: u32, rect: PixelRect) {
     for y in y0..y1 {
         let row = y * width;
         let from = &src[(row + x0) * 4..(row + x1) * 4];
-        for (out, px) in dst[row + x0..row + x1]
+        let out = dst[row + x0..row + x1]
             .iter_mut()
-            .zip(from.as_chunks::<4>().0)
-        {
-            *out = u32::from_le_bytes([px[0], px[1], px[2], 0]);
+            .zip(from.as_chunks::<4>().0);
+        match key {
+            None => out.for_each(|(o, px)| *o = u32::from_le_bytes([px[0], px[1], px[2], 0])),
+            Some(key) => out.for_each(|(o, px)| {
+                *o = if px[..3] == key {
+                    0
+                } else {
+                    u32::from_le_bytes([px[0], px[1], px[2], 255])
+                }
+            }),
         }
     }
 }
@@ -191,8 +218,26 @@ mod tests {
                 w: 5,
                 h: 9,
             },
+            None,
         );
         assert_eq!(dst, [0xDEAD_BEEF, 0x0006_0504, 0xDEAD_BEEF, 0x000C_0B0A]);
+    }
+
+    #[test]
+    fn a_backdrop_key_makes_its_colour_transparent_and_the_rest_opaque() {
+        // B,G,R,A: the key colour, then one that differs only in red.
+        let src = [0xF3, 0xF3, 0xF3, 255, 0xF3, 0xF3, 0xF4, 255];
+        let mut dst = [7u32; 2];
+        let all = PixelRect {
+            x: 0,
+            y: 0,
+            w: 2,
+            h: 1,
+        };
+        copy_rect(&src, &mut dst, 2, all, Some([0xF3, 0xF3, 0xF3]));
+        assert_eq!(dst, [0, 0xFFF4_F3F3]);
+        copy_rect(&src, &mut dst, 2, all, None);
+        assert_eq!(dst, [0x00F3_F3F3, 0x00F4_F3F3]);
     }
 
     #[test]
@@ -209,6 +254,7 @@ mod tests {
                 w: 0,
                 h: 3,
             },
+            None,
         );
         assert_eq!(dst, [0; 4]);
         copy_rect(
@@ -221,6 +267,7 @@ mod tests {
                 w: 2,
                 h: 2,
             },
+            None,
         );
         assert_eq!(dst, [0; 4]);
         // Partly off the left edge: only the visible column is copied.
@@ -234,6 +281,7 @@ mod tests {
                 w: 2,
                 h: 1,
             },
+            None,
         );
         assert_eq!(dst, [0x0009_0909, 0, 0, 0]);
     }

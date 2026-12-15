@@ -90,6 +90,8 @@ pub struct Embedded {
     /// The scale the presenter's buffer was sized for.
     scale: f64,
     on_geometry: Option<Box<OnGeometry>>,
+    /// The system material behind the window, kept on the theme's.
+    backdrop: crate::backdrop::WindowBackdrop,
     /// Follows the system appearance until dropped with the window.
     _appearance: Attachment,
     /// What wakes this window's loop from another thread.
@@ -173,6 +175,7 @@ impl Embedded {
             close: false,
             scale: window.scale_factor(),
             on_geometry: None,
+            backdrop: Default::default(),
             _appearance: appearance,
             #[cfg(feature = "accesskit")]
             wake,
@@ -399,8 +402,11 @@ impl Embedded {
         if let Some(access) = &mut self.access {
             access.after_frame(&mut self.app);
         }
+        let backdrop = self.app.window_backdrop();
+        let system = crate::backdrop::system(&self.window);
+        let rekeyed = self.backdrop.sync(&system, backdrop, &mut *self.presenter);
         // A redraw nobody asked for: the window system lost the contents.
-        let shown = if !rendered && !asked {
+        let shown = if rekeyed || (!rendered && !asked) {
             self.presenter.present_all()?
         } else {
             self.presenter.present()?
@@ -412,13 +418,19 @@ impl Embedded {
     /// Size the presenter for the window; see [`crate::backend::resize`].
     fn resize(&mut self, width: u32, height: u32) -> Result<bool, Error> {
         let sources = (&self.window, &self.back);
-        crate::backend::resize(
+        let before = self.backend;
+        let resized = crate::backend::resize(
             &mut self.presenter,
             &mut self.backend,
             sources,
             width,
             height,
-        )
+        );
+        if self.backend != before {
+            // A new presenter knows no backdrop key.
+            self.backdrop.reset();
+        }
+        resized
     }
 }
 

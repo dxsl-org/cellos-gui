@@ -26,6 +26,7 @@
 mod access;
 #[cfg(feature = "accesskit")]
 mod access_convert;
+mod backdrop;
 mod backend;
 #[cfg(feature = "dialogs")]
 pub mod dialog;
@@ -37,6 +38,8 @@ mod host;
 mod host_windows;
 mod ime_gate;
 mod input;
+#[cfg(feature = "dialogs")]
+mod message_dialog;
 mod platform;
 #[cfg(all(feature = "system-appearance", target_os = "linux"))]
 mod portal;
@@ -58,6 +61,8 @@ mod system_fallback;
 #[cfg(feature = "system-appearance")]
 mod system_font;
 mod window;
+#[cfg(all(windows, feature = "backdrop"))]
+mod windows_backdrop;
 #[cfg(all(windows, feature = "win-chrome"))]
 mod windows_chrome;
 #[cfg(all(windows, feature = "win-chrome"))]

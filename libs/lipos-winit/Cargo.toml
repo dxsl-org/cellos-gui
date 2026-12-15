@@ -30,7 +30,7 @@ accesskit_winit = { version = "0.34", default-features = false, features = ["acc
 accesskit = { version = "0.25", optional = true }
 
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62.2", optional = true, features = ["UI_ViewManagement", "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+windows = { version = "0.62.2", optional = true, features = ["UI_ViewManagement", "Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = { version = "0.6", optional = true }
@@ -63,7 +63,7 @@ name = "designs"
 required-features = ["system-appearance"]
 
 [features]
-default = ["system-appearance", "win-chrome", "dialogs", "accesskit"]
+default = ["system-appearance", "win-chrome", "backdrop", "dialogs", "accesskit"]
 # Follow the OS's accent colour, light or dark mode, contrast, reduced motion
 # and text size (the settings portal on Linux, UISettings on Windows, AppKit
 # on macOS), draw with the OS's UI font, and take characters the app's fonts
@@ -74,6 +74,9 @@ dialogs = ["dep:rfd", "dep:pollster"]
 # Windows: the system treats a self-drawn frame (DragRegion, ResizeBorder,
 # TitleBarButtons) as its own — snapping, the snap layouts flyout, edges.
 win-chrome = ["dep:windows"]
+# Windows 11: show the theme's window material (Mica, Acrylic) live behind
+# the window where Lipos fills it with the material's solid colour.
+backdrop = ["dep:windows"]
 # Present through the GPU (wgpu: DX12, Metal, Vulkan) when a window asks
 # for `Backend::Gpu` or `LIPOS_BACKEND=gpu` is set; Lipos still draws on the
 # CPU and only the damaged rows are uploaded.

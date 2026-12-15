@@ -7,8 +7,9 @@ use alloc::rc::Rc;
 use core::cell::Cell;
 
 use crate::app_runner::App;
+use crate::canvas::Color;
 use crate::signal::SubscriptionHandle;
-use crate::theme::{Design, SystemPalette, SystemTheme};
+use crate::theme::{Backdrop, Design, SystemPalette, SystemTheme, Theme};
 use crate::value::Value;
 
 /// The palette and design an app follows, and whether either changed since
@@ -73,6 +74,23 @@ impl App {
     /// The design the app draws in, if it set one.
     pub fn design(&self) -> Option<&'static dyn Design> {
         self.palette.design()
+    }
+
+    /// The material the current theme asks for behind the window, and the
+    /// opaque colour Lipos fills the window with under every widget. An
+    /// adapter that can show the material lets the system draw it wherever
+    /// a frame still has exactly that colour; elsewhere the colour is the
+    /// system's own fallback for the material.
+    pub fn window_backdrop(&self) -> (Backdrop, Color) {
+        let system;
+        let theme: &dyn Theme = match &self.theme {
+            Some(theme) => &**theme,
+            None => {
+                system = self.palette.theme();
+                &system
+            }
+        };
+        (theme.window_backdrop(), crate::theme::window_fill(theme))
     }
 }
 

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Native file dialogs that never block the event loop: each runs on a
-//! thread of its own and sends its answer through a [`Sender`] from
-//! [`App::channel`](lipos::App::channel) (`None`/empty when cancelled).
+//! Native file dialogs and message boxes that never block the event loop:
+//! each runs on a thread of its own and sends its answer through a
+//! [`Sender`] from [`App::channel`](lipos::App::channel) (`None`/empty when
+//! a file dialog is cancelled; see [`MessageDialog`] for message boxes).
 //!
 //! ```no_run
 //! # use lipos::prelude::*;
@@ -20,6 +21,8 @@ use std::path::PathBuf;
 use lipos::Sender;
 use rfd::{AsyncFileDialog, FileHandle};
 
+pub use crate::message_dialog::{MessageAnswer, MessageButtons, MessageDialog, MessageLevel};
+
 /// A file dialog's options; one of the `open_*`/`pick_*`/`save_*` calls
 /// shows it.
 pub struct FileDialog {
@@ -35,7 +38,11 @@ impl Default for FileDialog {
 /// Run `show` on a thread of its own and send what it returns, or
 /// `fallback` if it panicked (a system dialog that refused its options):
 /// the app always gets an answer.
-fn spawn<T: Send + 'static>(to: Sender<T>, fallback: T, show: impl FnOnce() -> T + Send + 'static) {
+pub(crate) fn spawn<T: Send + 'static>(
+    to: Sender<T>,
+    fallback: T,
+    show: impl FnOnce() -> T + Send + 'static,
+) {
     std::thread::spawn(move || {
         let answer = catch_unwind(AssertUnwindSafe(show)).unwrap_or(fallback);
         to.send(answer);
