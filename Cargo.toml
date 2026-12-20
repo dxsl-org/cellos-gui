@@ -21,6 +21,7 @@ exclude = [
     "tools/lipos-compiler",
     "tools/lipos-build",
     "tools/lipos-eject-tests",
+    "libs/lipos-wgpu",
     "libs/lipos-winit",
 ]
 members = [

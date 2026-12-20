@@ -1,0 +1,28 @@
+# Desktop GPU renderer for Lipos (`wgpu`: DX12, Metal, Vulkan).
+# std-only, so it is its own workspace (excluded from the no_std gui workspace).
+# Test: cargo test --manifest-path gui/libs/lipos-wgpu/Cargo.toml --target x86_64-unknown-linux-gnu
+[workspace]
+
+[package]
+name = "lipos-wgpu"
+version = "0.3.0"
+edition = "2021"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+description = "wgpu GPU Canvas and Renderer backend for Lipos"
+repository = "https://github.com/dxsl-org/lipos"
+readme = "README.md"
+keywords = ["ui", "gui", "wgpu", "gpu", "lipos"]
+categories = ["gui", "rendering"]
+
+[dependencies]
+lipos = { path = "../lipos", version = "0.3.0", features = ["std", "color-glyphs"] }
+lipos-raster = { path = "../lipos-raster", version = "0.3.0" }
+lipos-text = { path = "../lipos-text", version = "0.3.0", features = ["color-glyphs"] }
+libm = "0.2"
+pollster = "1"
+wgpu = { version = "31", default-features = false, features = ["std", "wgsl", "dx12", "metal", "vulkan"] }
+
+[dev-dependencies]
+lipos-designs = { path = "../lipos-designs", version = "0.3.0" }
+lipos-fonts = { path = "../lipos-fonts", version = "0.3.0" }
