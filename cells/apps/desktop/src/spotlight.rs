@@ -308,8 +308,9 @@ fn render_applications(
     sw: u32,
 ) {
     if state.query.starts_with('/') {
-        let intent = wire::mime::AssociationRegistry::resolve_intent(&state.query, None);
-        let app_name = wire::mime::AssociationRegistry::default_app(intent.mime)
+        let intent =
+            lipos_cellos::mime_registry::AssociationRegistry::resolve_intent(&state.query, None);
+        let app_name = lipos_cellos::mime_registry::AssociationRegistry::default_app(intent.mime)
             .map(|a| a.app_name)
             .unwrap_or(intent.app_id);
         let row_y = LIST_START_Y;
@@ -671,8 +672,10 @@ pub fn handle_key(
         KeySym::Return => match state.section {
             SpotlightSection::Cells => {
                 if state.query.starts_with('/') {
-                    let intent =
-                        wire::mime::AssociationRegistry::resolve_intent(&state.query, None);
+                    let intent = lipos_cellos::mime_registry::AssociationRegistry::resolve_intent(
+                        &state.query,
+                        None,
+                    );
                     state.close();
                     SpotlightAction::LaunchIntent(intent)
                 } else {
@@ -753,8 +756,10 @@ pub fn handle_click(
                 let row_y = LIST_START_Y;
                 let row_h = ROW_HEIGHT as i32;
                 if is_inside(x, y, 14, row_y, sw - 28, row_h as u32) {
-                    let intent =
-                        wire::mime::AssociationRegistry::resolve_intent(&state.query, None);
+                    let intent = lipos_cellos::mime_registry::AssociationRegistry::resolve_intent(
+                        &state.query,
+                        None,
+                    );
                     state.close();
                     return SpotlightAction::LaunchIntent(intent);
                 }

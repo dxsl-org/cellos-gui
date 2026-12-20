@@ -73,7 +73,7 @@ pub struct QuickLookState {
     pub kind: PreviewKind,
     pub mime: wire::mime::MimeType,
     pub default_app: Option<&'static str>,
-    pub candidates: &'static [wire::mime::AppCandidate],
+    pub candidates: &'static [lipos_cellos::mime_registry::AppCandidate],
     pub lines: Vec<String>,
 }
 
@@ -99,9 +99,10 @@ impl QuickLookState {
         self.file_path = item.path.clone();
         self.kind = PreviewKind::of(item);
         self.mime = item.mime;
-        self.default_app =
-            wire::mime::AssociationRegistry::default_app(item.mime).map(|a| a.app_name);
-        self.candidates = wire::mime::AssociationRegistry::candidates_for_mime(item.mime);
+        self.default_app = lipos_cellos::mime_registry::AssociationRegistry::default_app(item.mime)
+            .map(|a| a.app_name);
+        self.candidates =
+            lipos_cellos::mime_registry::AssociationRegistry::candidates_for_mime(item.mime);
         self.lines.clear();
         match text {
             Some(Ok(bytes)) if bytes.is_empty() => self.lines.push(String::from("(empty file)")),

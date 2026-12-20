@@ -189,7 +189,8 @@ impl<F: FileSystem> FilesApp<F> {
         if item.is_dir {
             self.load_directory(&item.path);
         } else {
-            let intent = wire::mime::AssociationRegistry::resolve_intent(&item.path, None);
+            let intent =
+                lipos_cellos::mime_registry::AssociationRegistry::resolve_intent(&item.path, None);
             self.status_message = format!(
                 "{} {} with {}",
                 intent.action.as_str(),
@@ -207,7 +208,9 @@ impl<F: FileSystem> FilesApp<F> {
         };
         if !item.is_dir {
             if let Some(intent) =
-                wire::mime::AssociationRegistry::resolve_intent_with_app(&item.path, app_id, None)
+                lipos_cellos::mime_registry::AssociationRegistry::resolve_intent_with_app(
+                    &item.path, app_id, None,
+                )
             {
                 self.status_message = format!(
                     "{} {} with {}",
