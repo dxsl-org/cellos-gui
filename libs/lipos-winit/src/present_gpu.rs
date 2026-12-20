@@ -1,56 +1,59 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The GPU presenter (feature `gpu`): the damaged rows of Lipos's BGRA back
-//! buffer go to a texture as they are (no per-pixel conversion), and each
-//! present draws that texture 1:1 over the window with one triangle. The
-//! texture keeps the whole frame, so what the surface hands out (any age)
-//! is drawn in full from it. Nothing damaged ⇒ no GPU work.
+//! The GPU presenter (feature `gpu`): presents `lipos_wgpu::GpuRenderer`'s
+//! persistent frame texture 1:1 over the window with one fullscreen triangle.
+//! Lipos draws directly on the GPU — zero CPU pixel rendering and zero row
+//! uploads. Nothing rendered since the last present ⇒ no GPU work.
 //!
-//! One device serves every window of the thread (`present_gpu_device`).
+//! One device serves every window of the thread (`lipos_wgpu::SHARED`).
 
+use std::cell::RefCell;
 use std::rc::Rc;
 
-use lipos::render::{BufferTarget, PixelRect, SharedTarget};
+use lipos_wgpu::GpuRenderer;
 use winit::window::Window;
 
-use crate::present::{resize_back, Present};
+use crate::present::Present;
 use crate::present_gpu_device::{check_software, make_surface, Gpu, SHARED};
-use crate::present_gpu_texture::{frame, pick_format, upload, Frame};
+use crate::present_gpu_texture::{bind_frame_view, pick_format};
 
-/// Presents through a GPU surface. Fields drop in order: the surface goes
-/// before the window it was made for.
+/// Presents a [`GpuRenderer`]'s persistent frame texture to a wgpu surface.
+/// Fields drop in order: the surface goes before the window it was made for.
 pub struct GpuPresenter {
     surface: wgpu::Surface<'static>,
     config: wgpu::SurfaceConfiguration,
-    frame: Frame,
+    bind: wgpu::BindGroup,
     pipeline: wgpu::RenderPipeline,
+    renderer: Rc<RefCell<GpuRenderer>>,
     gpu: Rc<Gpu>,
-    back: SharedTarget<BufferTarget>,
     size: (u32, u32),
     /// The last present was skipped (surface busy or hidden): draw again
-    /// next time even with nothing damaged.
+    /// next time even if nothing new was rendered.
     stale: bool,
-    /// The texture was just made: the next present uploads the whole frame.
+    /// The surface was just created or resized: present once the next frame
+    /// renders.
     fresh: bool,
     window: Rc<Window>,
 }
 
 impl GpuPresenter {
-    /// Errors: no adapter, device or surface for `window`, or only a
-    /// software adapter and `software` is false.
+    /// Build a [`GpuRenderer`] and [`GpuPresenter`] sharing the thread's
+    /// [`Gpu`] device. Errors: no adapter, device or surface for `window`, or
+    /// only a software adapter when `software` is false.
     pub fn new(
         window: &Rc<Window>,
-        back: &SharedTarget<BufferTarget>,
         software: bool,
-    ) -> Result<Self, String> {
+    ) -> Result<(Rc<RefCell<GpuRenderer>>, Self), String> {
         let shared = SHARED.with(|s| s.borrow().upgrade());
         let instance = shared
             .as_ref()
             .map_or_else(Gpu::instance, |g| g.instance.clone());
         let surface = make_surface(&instance, window)?;
         let gpu = match shared {
-            Some(gpu) if gpu.adapter.is_surface_supported(&surface) => gpu,
-            Some(_) => return Err(String::from("the GPU cannot draw to this window")),
-            None => {
+            Some(gpu) if !gpu.has_failed() && gpu.adapter.is_surface_supported(&surface) => gpu,
+            Some(gpu) if !gpu.has_failed() => {
+                return Err(String::from("the GPU cannot draw to this window"))
+            }
+            _ => {
                 let gpu = Rc::new(Gpu::new(instance, Some(&surface), software)?);
                 SHARED.with(|s| *s.borrow_mut() = Rc::downgrade(&gpu));
                 gpu
@@ -76,60 +79,54 @@ impl GpuPresenter {
             color_space: wgpu::SurfaceColorSpace::Auto,
         };
         let pipeline = crate::present_gpu_pipeline::pipeline(&gpu.device, format);
-        let frame = frame(&gpu, &pipeline, (1, 1), format);
-        Ok(Self {
+        let renderer = Rc::new(RefCell::new(GpuRenderer::new(gpu.clone(), (1, 1))));
+        let bind = {
+            let r = renderer.borrow();
+            let view = if format.has_srgb_suffix() {
+                r.frame_view_srgb()
+            } else {
+                r.frame_view()
+            };
+            bind_frame_view(&gpu.device, &pipeline, view)
+        };
+        let presenter = Self {
             surface,
             config,
-            frame,
+            bind,
             pipeline,
+            renderer: renderer.clone(),
             gpu,
-            back: back.clone(),
             size: (0, 0),
             stale: false,
             fresh: true,
             window: window.clone(),
-        })
+        };
+        Ok((renderer, presenter))
     }
 
-    /// Upload `rects` (the whole frame when the texture is new) and draw.
-    fn show(&mut self, rects: &[PixelRect]) -> Result<bool, String> {
-        {
-            let back = self.back.borrow();
-            let full = [PixelRect {
-                x: 0,
-                y: 0,
-                w: self.size.0,
-                h: self.size.1,
-            }];
-            let rects = if std::mem::take(&mut self.fresh) {
-                &full[..]
-            } else {
-                rects
-            };
-            for &rect in rects {
-                upload(
-                    &self.gpu.queue,
-                    &self.frame.texture,
-                    back.pixels(),
-                    self.size,
-                    rect,
-                );
-            }
-        }
-        self.draw()
+    fn rebind(&mut self) {
+        let r = self.renderer.borrow();
+        let view = if self.config.format.has_srgb_suffix() {
+            r.frame_view_srgb()
+        } else {
+            r.frame_view()
+        };
+        self.bind = bind_frame_view(&self.gpu.device, &self.pipeline, view);
     }
 
-    /// Draw the frame texture to the window; `false` when the surface had
-    /// no image to give (the frame is drawn again later).
+    /// Blit the `GpuRenderer` frame texture to the window surface; `false`
+    /// when the surface had no image to give.
     fn draw(&mut self) -> Result<bool, String> {
         use wgpu::CurrentSurfaceTexture as Got;
+        if self.size.0 == 0 || self.size.1 == 0 {
+            return Ok(false);
+        }
         let mut got = self.surface.get_current_texture();
         if matches!(got, Got::Outdated | Got::Lost) {
             self.surface.configure(&self.gpu.device, &self.config);
             got = self.surface.get_current_texture();
         }
         if matches!(got, Got::Lost) {
-            // Reconfiguring does not bring a lost surface back: make anew.
             self.surface = make_surface(&self.gpu.instance, &self.window)?;
             self.surface.configure(&self.gpu.device, &self.config);
             got = self.surface.get_current_texture();
@@ -137,7 +134,6 @@ impl GpuPresenter {
         let (texture, suboptimal) = match got {
             Got::Success(t) => (t, false),
             Got::Suboptimal(t) => (t, true),
-            // Shown again: the window system sends a redraw then.
             Got::Occluded => {
                 self.stale = true;
                 return Ok(false);
@@ -147,9 +143,13 @@ impl GpuPresenter {
                 self.window.request_redraw();
                 return Ok(false);
             }
-            Got::Validation => return Err(String::from("GPU surface validation error")),
+            Got::Validation => {
+                self.gpu.mark_failed();
+                return Err(String::from("GPU surface validation error"));
+            }
         };
         self.stale = false;
+        self.fresh = false;
         let view = texture.texture.create_view(&Default::default());
         let mut encoder = self.gpu.device.create_command_encoder(&Default::default());
         {
@@ -166,11 +166,10 @@ impl GpuPresenter {
                 ..Default::default()
             });
             pass.set_pipeline(&self.pipeline);
-            pass.set_bind_group(0, &self.frame.bind, &[]);
+            pass.set_bind_group(0, &self.bind, &[]);
             pass.draw(0..3, 0..1);
         }
         self.gpu.queue.submit([encoder.finish()]);
-        // See `SoftPresenter::copy_out`: only right before a commit.
         self.window.pre_present_notify();
         self.gpu.queue.present(texture);
         if suboptimal {
@@ -182,32 +181,39 @@ impl GpuPresenter {
 
 impl Present for GpuPresenter {
     fn fits(&self, width: u32, height: u32) -> bool {
-        let max = self.gpu.device.limits().max_texture_dimension_2d;
-        width <= max && height <= max
+        self.renderer.borrow().fits(width, height)
+    }
+
+    fn device_failed(&self) -> bool {
+        self.gpu.has_failed()
     }
 
     fn resize(&mut self, width: u32, height: u32) -> bool {
-        if !resize_back(&self.back, &mut self.size, width, height) {
+        if self.size == (width, height) {
             return false;
         }
-        (self.config.width, self.config.height) = self.size;
+        self.size = (width, height);
+        if width == 0 || height == 0 {
+            return true;
+        }
+        self.renderer.borrow_mut().resize(width, height);
+        (self.config.width, self.config.height) = (width, height);
         self.surface.configure(&self.gpu.device, &self.config);
-        self.frame = frame(&self.gpu, &self.pipeline, self.size, self.config.format);
+        self.rebind();
         self.fresh = true;
         true
     }
 
     fn present(&mut self) -> Result<bool, String> {
-        let rects = self.back.borrow_mut().take_damage_rects();
-        if rects.is_empty() && !self.fresh {
-            return if self.stale { self.draw() } else { Ok(false) };
+        let rendered = self.renderer.borrow_mut().take_rendered();
+        if !rendered && !self.stale && !self.fresh {
+            return Ok(false);
         }
-        self.show(&rects)
+        self.draw()
     }
 
-    /// The texture holds the whole frame already: only what changed goes up.
     fn present_all(&mut self) -> Result<bool, String> {
-        let rects = self.back.borrow_mut().take_damage_rects();
-        self.show(&rects)
+        let _ = self.renderer.borrow_mut().take_rendered();
+        self.draw()
     }
 }

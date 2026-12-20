@@ -137,16 +137,16 @@ impl Embedded {
         wake: impl Fn() + Send + Sync + 'static,
     ) -> Result<Self, Error> {
         let back = Rc::new(RefCell::new(BufferTarget::new(1, 1)));
-        let (mut presenter, mut backend) = crate::backend::presenter(&window, &back, backend)?;
+        let (mut renderer, mut presenter, mut backend) =
+            crate::backend::renderer_and_presenter(&window, &back, backend)?;
         let size = window.inner_size();
-        crate::backend::resize(
-            &mut presenter,
-            &mut backend,
-            (&window, &back),
-            size.width,
-            size.height,
-        )?;
-        let mut app = make(Box::new(TargetRenderer::from_shared(back.clone())));
+        if !presenter.fits(size.width, size.height) {
+            presenter = crate::backend::cpu(&window, &back)?;
+            renderer = Box::new(TargetRenderer::from_shared(back.clone()));
+            backend = Backend::Cpu;
+        }
+        presenter.resize(size.width, size.height);
+        let mut app = make(renderer);
         app.set_scale(window.scale_factor() as f32);
         app.set_window_state(geometry::state(&window));
         app.set_platform(Box::new(WinitPlatform::new(window.clone(), opener)));
@@ -356,7 +356,9 @@ impl Embedded {
         let inside = self.cursor.x >= 0.0 && self.cursor.y >= 0.0;
         let files = self.files.take(inside.then_some(self.cursor));
         self.pending.extend(files);
-        if !self.pending.is_empty() {
+        if !self.pending.is_empty()
+            || (self.backend == Backend::Gpu && self.presenter.device_failed())
+        {
             self.redraw();
         }
         let ms = self.app.next_deadline()?;
@@ -391,6 +393,19 @@ impl Embedded {
 
     fn frame(&mut self) -> Result<(), String> {
         let asked = std::mem::take(&mut self.requested);
+        if self.backend == Backend::Gpu && self.presenter.device_failed() {
+            let size = self.window.inner_size();
+            crate::backend::fallback_to_cpu(
+                &mut self.presenter,
+                &mut self.backend,
+                &mut self.app,
+                (&self.window, &self.back),
+                (size.width, size.height),
+                "GPU device lost or error",
+            )
+            .map_err(|e| e.to_string())?;
+            self.backdrop.reset();
+        }
         let now = Instant::now();
         let dt = now.duration_since(self.last_frame).as_millis();
         self.last_frame = now;
@@ -398,6 +413,22 @@ impl Embedded {
         let rendered = self
             .app
             .tick_with_dt(&events, u32::try_from(dt).unwrap_or(u32::MAX));
+        let mut fell_back = false;
+        if self.backend == Backend::Gpu && self.presenter.device_failed() {
+            let size = self.window.inner_size();
+            crate::backend::fallback_to_cpu(
+                &mut self.presenter,
+                &mut self.backend,
+                &mut self.app,
+                (&self.window, &self.back),
+                (size.width, size.height),
+                "GPU device lost or error",
+            )
+            .map_err(|e| e.to_string())?;
+            self.backdrop.reset();
+            let _ = self.app.tick_with_dt(&[], 0);
+            fell_back = true;
+        }
         #[cfg(feature = "accesskit")]
         if let Some(access) = &mut self.access {
             access.after_frame(&mut self.app);
@@ -406,10 +437,30 @@ impl Embedded {
         let system = crate::backdrop::system(&self.window);
         let rekeyed = self.backdrop.sync(&system, backdrop, &mut *self.presenter);
         // A redraw nobody asked for: the window system lost the contents.
-        let shown = if rekeyed || (!rendered && !asked) {
-            self.presenter.present_all()?
+        let present_res = if fell_back || rekeyed || (!rendered && !asked) {
+            self.presenter.present_all()
         } else {
-            self.presenter.present()?
+            self.presenter.present()
+        };
+        let shown = match present_res {
+            Ok(shown) => shown,
+            Err(err) if self.backend == Backend::Gpu => {
+                let size = self.window.inner_size();
+                crate::backend::fallback_to_cpu(
+                    &mut self.presenter,
+                    &mut self.backend,
+                    &mut self.app,
+                    (&self.window, &self.back),
+                    (size.width, size.height),
+                    &err,
+                )
+                .map_err(|e| e.to_string())?;
+                self.backdrop.reset();
+                // Repaint immediately on CPU so no black frame is ever shown.
+                let _ = self.app.tick_with_dt(&[], 0);
+                self.presenter.present_all()?
+            }
+            Err(err) => return Err(err),
         };
         self.presented += u64::from(shown);
         Ok(())
@@ -422,6 +473,7 @@ impl Embedded {
         let resized = crate::backend::resize(
             &mut self.presenter,
             &mut self.backend,
+            Some(&mut self.app),
             sources,
             width,
             height,

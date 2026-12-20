@@ -46,6 +46,12 @@ pub trait Present {
         true
     }
 
+    /// Whether the underlying GPU device has reported a fatal error or device
+    /// loss and requires switching to the CPU backend.
+    fn device_failed(&self) -> bool {
+        false
+    }
+
     /// Make pixels of the `key` colour (blue, green, red) transparent for a
     /// system backdrop to show through, or every pixel opaque for `None`.
     /// The next frame must go out whole ([`present_all`](Self::present_all)).

@@ -18,6 +18,7 @@ categories = ["gui"]
 [dependencies]
 lipos = { path = "../lipos", version = "0.3.0", features = ["std", "color-glyphs"] }
 lipos-fonts = { path = "../lipos-fonts", version = "0.3.0" }
+lipos-wgpu = { path = "../lipos-wgpu", version = "0.3.0", optional = true }
 winit = "0.30"
 softbuffer = "0.4"
 arboard = { version = "3", default-features = false, features = ["image-data"] }
@@ -62,6 +63,10 @@ required-features = ["system-appearance"]
 name = "designs"
 required-features = ["system-appearance"]
 
+[[example]]
+name = "gpu_showcase"
+required-features = ["gpu"]
+
 [features]
 default = ["system-appearance", "win-chrome", "backdrop", "dialogs", "accesskit"]
 # Follow the OS's accent colour, light or dark mode, contrast, reduced motion
@@ -77,10 +82,10 @@ win-chrome = ["dep:windows"]
 # Windows 11: show the theme's window material (Mica, Acrylic) live behind
 # the window where Lipos fills it with the material's solid colour.
 backdrop = ["dep:windows"]
-# Present through the GPU (wgpu: DX12, Metal, Vulkan) when a window asks
-# for `Backend::Gpu` or `LIPOS_BACKEND=gpu` is set; Lipos still draws on the
-# CPU and only the damaged rows are uploaded.
-gpu = ["dep:wgpu", "dep:pollster"]
+# Render and present directly on the GPU through `lipos-wgpu` (wgpu: DX12,
+# Metal, Vulkan) when a window asks for `Backend::Gpu` or `LIPOS_BACKEND=gpu`
+# is set, falling back to CPU when unavailable or on runtime device loss.
+gpu = ["dep:lipos-wgpu", "dep:wgpu", "dep:pollster"]
 system-appearance = ["dep:windows", "dep:objc2", "dep:block2", "dep:objc2-foundation", "dep:objc2-app-kit", "dep:zbus", "dep:futures-core", "dep:fontdb"]
 # Screen readers (Narrator/NVDA, VoiceOver, Orca) through AccessKit: the
 # app's accessibility tree is built only once one listens.

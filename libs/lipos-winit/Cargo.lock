@@ -1354,6 +1354,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "lipos-wgpu"
+version = "0.3.0"
+dependencies = [
+ "libm",
+ "lipos",
+ "lipos-raster",
+ "lipos-text",
+ "pollster 1.0.3",
+ "wgpu",
+]
+
+[[package]]
 name = "lipos-winit"
 version = "0.3.0"
 dependencies = [
@@ -1366,6 +1378,7 @@ dependencies = [
  "lipos",
  "lipos-designs",
  "lipos-fonts",
+ "lipos-wgpu",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
