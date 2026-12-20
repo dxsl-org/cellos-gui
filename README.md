@@ -35,6 +35,10 @@ cells/demos/     doom, tetris, tetris-c, tetris-lua, viui-demo
 cells/tests/     window-policy-probe
 tools/           lipos-compiler, lipos-build (standalone host workspaces, excluded
                  from Cargo.toml)
+scripts/         GUI image/test helpers (qemu-phase04-gui-test.sh,
+                 qemu-tetris-c-port.sh, package-ocel-profile.py)
+run-desktop.sh   x86_64 QEMU desktop launcher (and --rebuild fixture builder)
+run-gui.ps1      riscv64 QEMU graphical launcher
 ```
 
 ## Dependency rule
@@ -64,7 +68,11 @@ cargo build --release --manifest-path gui/Cargo.toml --target-dir target \
 
 The core image builders (`scripts/gen-disk-ci.sh`, `gen_disk.ps1`,
 `scripts/assemble-x86-image.py`, `scripts/build-aarch64-cells.ps1`) build the
-GUI cells this way, as a second cargo run after the core cells.
+GUI cells this way, as a second cargo run after the core cells. Desktop QEMU
+launchers and GUI-only proof helpers live in this repository
+(`gui/run-desktop.sh`, `gui/run-gui.ps1`, `gui/scripts/qemu-phase04-gui-test.sh`,
+`gui/scripts/qemu-tetris-c-port.sh`, `gui/scripts/package-ocel-profile.py`) and
+resolve the parent core checkout automatically.
 
 Lint and test the workspace as CI does (from the core root):
 
