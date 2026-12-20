@@ -12,17 +12,18 @@
 extern crate alloc;
 use alloc::vec::Vec;
 
+use super::geometry::{clip_ints, pixel_shape, shadow_params, stroke_px, CLIP_STACK_DEPTH};
 use super::layer_buffer::{self, LayerPixels};
 use super::layers::{Layer, Snapshot};
+use super::mesh::{self, Sprite, Vertex2D};
+use super::path::{FillRule, Path, StrokeStyle};
+use super::path_raster;
+use super::path_stroke::{contour_edges, expand_stroke, flatten_path};
 use super::{Bitmap, BoxShadow, Canvas, Color, LayerStyle, Paint, Radii, ScaledCanvas};
 use crate::layout::{Point, Rect};
 use lipos_raster::{self as raster, RoundRect};
 use lipos_text::fonts::Fonts;
 use lipos_text::run::TextRun;
-
-/// Pushes deeper than this are ignored (their pops too); drawing keeps the
-/// clip in force at that depth.
-const CLIP_STACK_DEPTH: usize = 32;
 
 /// One pushed clip: its rectangle and, for rounded corners, what to restore.
 struct Clip {
@@ -106,10 +107,7 @@ impl<'fb> FramebufferCanvas<'fb> {
 
     /// `rect` snapped to whole pixels the way `fill_rect` does.
     fn shape(rect: Rect, radii: Radii) -> Option<RoundRect> {
-        let (x0, y0) = (rect.x as i32, rect.y as i32);
-        let (x1, y1) = ((rect.x + rect.w) as i32, (rect.y + rect.h) as i32);
-        (x1 > x0 && y1 > y0)
-            .then(|| RoundRect::new(x0, y0, (x1 - x0) as u32, (y1 - y0) as u32, radii.pixels()))
+        pixel_shape(rect, radii)
     }
 
     /// A rotated or skewed layer: drawn into a buffer of its own (twice, see
@@ -121,44 +119,13 @@ impl<'fb> FramebufferCanvas<'fb> {
         opacity: f32,
         paint: &mut dyn FnMut(&mut dyn Canvas),
     ) {
-        let Some(to_layer) = t.invert() else {
-            return;
-        };
         let clip = self.clip();
-        let Some(area) = t.map_rect(bounds).intersect(&clip.rect) else {
+        let Some(plan) = layer_buffer::plan_offscreen_layer(bounds, t, clip.rect, clip.ints) else {
             return;
         };
-        let ints = (
-            (libm::floorf(area.x) as i32).max(clip.ints.0),
-            (libm::floorf(area.y) as i32).max(clip.ints.1),
-            (libm::ceilf(area.x + area.w) as i32).min(clip.ints.2),
-            (libm::ceilf(area.y + area.h) as i32).min(clip.ints.3),
-        );
-        if ints.0 >= ints.2 || ints.1 >= ints.3 {
-            return;
-        }
-        // Only the part of the layer that lands inside the clip is drawn.
-        let seen = Rect::new(
-            ints.0 as f32,
-            ints.1 as f32,
-            (ints.2 - ints.0) as f32,
-            (ints.3 - ints.1) as f32,
-        );
-        let Some(seen) = to_layer.map_rect(seen).intersect(&bounds) else {
-            return;
-        };
-        let (x0, y0) = (libm::floorf(seen.x), libm::floorf(seen.y));
-        let bounds = Rect::new(
-            x0,
-            y0,
-            libm::ceilf(seen.x + seen.w) - x0,
-            libm::ceilf(seen.y + seen.h) - y0,
-        );
-        let Some((width, height, scale)) = layer_buffer::layout(bounds, t) else {
-            return;
-        };
+        let (width, height, scale) = (plan.width, plan.height, plan.scale);
         let n = width as usize * height as usize;
-        let origin = Point::new(-bounds.x * scale, -bounds.y * scale);
+        let origin = Point::new(-plan.bounds.x * scale, -plan.bounds.y * scale);
         let mut draw = |white: bool| {
             let mut px = layer_buffer::backdrop(n, white);
             let mut fb = FramebufferCanvas::new(&mut px, width * 4, width, height);
@@ -172,14 +139,14 @@ impl<'fb> FramebufferCanvas<'fb> {
             width,
             height,
             scale,
-            bounds,
+            bounds: plan.bounds,
         };
         layer_buffer::composite(
             self.pixels,
             self.stride as usize,
-            ints,
+            plan.clip_ints,
             &layer,
-            to_layer,
+            plan.to_layer,
             opacity,
         );
     }
@@ -230,11 +197,7 @@ impl Canvas for FramebufferCanvas<'_> {
         let Some(shape) = Self::shape(rect, radii) else {
             return;
         };
-        let width = if width.is_finite() && width > 1.0 {
-            (width + 0.5) as u32
-        } else {
-            1
-        };
+        let width = stroke_px(width);
         match paint {
             Paint::Solid(c) => {
                 let c = c.as_bgra_bytes();
@@ -292,23 +255,14 @@ impl Canvas for FramebufferCanvas<'_> {
         let Some(shape) = Self::shape(rect, radii) else {
             return;
         };
-        if !shadow.is_visible() {
+        let Some((offset_x, offset_y, spread)) = shadow_params(shadow) else {
             return;
-        }
-        let px = |v: f32| {
-            if v.is_finite() {
-                libm::roundf(v) as i32
-            } else {
-                0
-            }
         };
         let color = shadow.color.as_bgra_bytes();
-        let (offset_x, offset_y) = (px(shadow.offset_x), px(shadow.offset_y));
-        let spread = px(shadow.blur).max(0) as u32;
         if spread == 0 {
             let moved = RoundRect::new(
-                shape.x + offset_x,
-                shape.y + offset_y,
+                shape.x.saturating_add(offset_x),
+                shape.y.saturating_add(offset_y),
                 shape.w,
                 shape.h,
                 shape.radii,
@@ -334,12 +288,7 @@ impl Canvas for FramebufferCanvas<'_> {
         }
         let current = self.clip();
         let r = current.rect.intersect(&rect).unwrap_or(Rect::ZERO);
-        let ints = (
-            r.x as i32,
-            r.y as i32,
-            (r.x + r.w) as i32,
-            (r.y + r.h) as i32,
-        );
+        let ints = clip_ints(r);
         let round = Self::shape(rect, radii)
             .filter(|_| !radii.is_zero())
             .map(|shape| {
@@ -432,6 +381,73 @@ impl Canvas for FramebufferCanvas<'_> {
             return;
         }
         self.paint_offscreen(bounds, t, opacity, paint);
+    }
+
+    fn fill_path(&mut self, path: &Path, rule: FillRule, paint: &Paint) {
+        if path.is_empty() || paint.is_transparent() {
+            return;
+        }
+        let contours = flatten_path(path.cmds(), 0.25);
+        let edges = contour_edges(&contours);
+        let clip = self.clip().ints;
+        path_raster::rasterize_edges(
+            self.pixels,
+            self.stride as usize,
+            clip,
+            &edges,
+            path.bounds(),
+            rule,
+            paint,
+        );
+    }
+
+    fn stroke_path(&mut self, path: &Path, stroke: &StrokeStyle, paint: &Paint) {
+        if path.is_empty()
+            || paint.is_transparent()
+            || !stroke.width.is_finite()
+            || stroke.width <= 0.0
+        {
+            return;
+        }
+        let contours = flatten_path(path.cmds(), 0.25);
+        let expanded = expand_stroke(&contours, stroke);
+        let edges = contour_edges(&expanded);
+        let clip = self.clip().ints;
+        let pad = stroke.width * 0.5;
+        let b = path.bounds();
+        let bounds = Rect::new(b.x - pad, b.y - pad, b.w + stroke.width, b.h + stroke.width);
+        path_raster::rasterize_edges(
+            self.pixels,
+            self.stride as usize,
+            clip,
+            &edges,
+            bounds,
+            FillRule::NonZero,
+            paint,
+        );
+    }
+
+    fn draw_sprites(&mut self, bitmap: &Bitmap, sprites: &[Sprite]) {
+        if sprites.is_empty() {
+            return;
+        }
+        let clip = self.clip().ints;
+        mesh::rasterize_sprites(self.pixels, self.stride as usize, clip, bitmap, sprites);
+    }
+
+    fn draw_mesh(&mut self, vertices: &[Vertex2D], indices: &[u32], texture: Option<&Bitmap>) {
+        if vertices.is_empty() || indices.len() < 3 {
+            return;
+        }
+        let clip = self.clip().ints;
+        mesh::rasterize_mesh(
+            self.pixels,
+            self.stride as usize,
+            clip,
+            vertices,
+            indices,
+            texture,
+        );
     }
 
     fn scroll_rect(&mut self, rect: Rect, dy: f32) -> bool {

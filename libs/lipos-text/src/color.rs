@@ -26,12 +26,14 @@ const MAX_SIDE: u32 = 512;
 const BUDGET: usize = 4 * 1024 * 1024;
 
 /// A colour glyph drawn at one size.
-pub(crate) struct ColorImage {
+pub struct ColorImage {
     /// Left edge from the pen position, pixels.
     pub left: i32,
     /// Top edge from the baseline, pixels (down is positive).
     pub top: i32,
+    /// Image width in pixels.
     pub width: u32,
+    /// Image height in pixels.
     pub height: u32,
     /// Premultiplied BGRA, row after row.
     pub bgra: Vec<u8>,

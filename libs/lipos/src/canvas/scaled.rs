@@ -3,8 +3,12 @@
 //! physical pixels per logical pixel (a HiDPI display).
 
 extern crate alloc;
+use alloc::vec::Vec;
 
-use super::{Bitmap, BoxShadow, Canvas, Color, LayerStyle, Paint, Radii};
+use super::{
+    Bitmap, BoxShadow, Canvas, Color, FillRule, LayerStyle, Paint, Path, Radii, Sprite,
+    StrokeStyle, Vertex2D,
+};
 use crate::layout::{Point, Rect};
 use crate::math::Affine;
 use crate::text::{Fonts, TextRun};
@@ -203,6 +207,47 @@ impl Canvas for ScaledCanvas<'_> {
 
     fn pop_opacity(&mut self) {
         self.inner.pop_opacity();
+    }
+
+    fn fill_path(&mut self, path: &Path, rule: FillRule, paint: &Paint) {
+        let transformed = path.transformed(self.to_inner());
+        self.inner.fill_path(&transformed, rule, paint);
+    }
+
+    fn stroke_path(&mut self, path: &Path, stroke: &StrokeStyle, paint: &Paint) {
+        let transformed = path.transformed(self.to_inner());
+        let scaled = StrokeStyle {
+            width: self.len(stroke.width),
+            cap: stroke.cap,
+            join: stroke.join,
+        };
+        self.inner.stroke_path(&transformed, &scaled, paint);
+    }
+
+    fn draw_sprites(&mut self, bitmap: &Bitmap, sprites: &[Sprite]) {
+        let to_inner = self.to_inner();
+        let scaled: Vec<Sprite> = sprites
+            .iter()
+            .map(|sp| Sprite {
+                src: sp.src,
+                dst: sp.dst,
+                transform: to_inner.then(sp.transform),
+                tint: sp.tint,
+            })
+            .collect();
+        self.inner.draw_sprites(bitmap, &scaled);
+    }
+
+    fn draw_mesh(&mut self, vertices: &[Vertex2D], indices: &[u32], texture: Option<&Bitmap>) {
+        let scaled: Vec<Vertex2D> = vertices
+            .iter()
+            .map(|v| Vertex2D {
+                pos: self.point(v.pos),
+                uv: v.uv,
+                color: v.color,
+            })
+            .collect();
+        self.inner.draw_mesh(&scaled, indices, texture);
     }
 
     /// The layer's transform conjugated into the inner canvas's pixels; its

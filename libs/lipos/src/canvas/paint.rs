@@ -41,8 +41,8 @@ impl Radii {
         *self == Self::ZERO
     }
 
-    /// Whole-pixel radii for the CPU raster (negative and non-finite are 0).
-    pub(crate) fn pixels(&self) -> lipos_raster::Radii {
+    /// Whole-pixel radii for rasterization (negative and non-finite are 0).
+    pub fn pixels(&self) -> lipos_raster::Radii {
         let px = |r: f32| {
             if r.is_finite() && r > 0.0 {
                 (r + 0.5) as u32
@@ -173,18 +173,22 @@ impl Paint {
 }
 
 impl RadialGradient {
-    /// The color function of this gradient over `rect`: pixel `(x, y)` (its
-    /// center) to a color.
-    pub(crate) fn shader(&self, rect: Rect) -> impl Fn(i64, i64) -> Color + '_ {
-        let (cx, cy) = (
-            rect.x + rect.w * self.center.x,
-            rect.y + rect.h * self.center.y,
-        );
+    /// Center in pixels and effective reach radius over unsnapped `rect`.
+    pub fn params(&self, rect: Rect) -> (Point, f32) {
+        let cx = rect.x + rect.w * self.center.x;
+        let cy = rect.y + rect.h * self.center.y;
         let far_x = (cx - rect.x).abs().max((rect.x + rect.w - cx).abs());
         let far_y = (cy - rect.y).abs().max((rect.y + rect.h - cy).abs());
         let reach = libm::sqrtf(far_x * far_x + far_y * far_y) * self.radius;
+        (Point::new(cx, cy), reach)
+    }
+
+    /// The color function of this gradient over `rect`: pixel `(x, y)` (its
+    /// center) to a color.
+    pub(crate) fn shader(&self, rect: Rect) -> impl Fn(i64, i64) -> Color + '_ {
+        let (center, reach) = self.params(rect);
         move |x, y| {
-            let (dx, dy) = (x as f32 + 0.5 - cx, y as f32 + 0.5 - cy);
+            let (dx, dy) = (x as f32 + 0.5 - center.x, y as f32 + 0.5 - center.y);
             let t = if reach > 0.0 {
                 libm::sqrtf(dx * dx + dy * dy) / reach
             } else {
@@ -201,17 +205,24 @@ impl RadialGradient {
 }
 
 impl LinearGradient {
-    /// The color function of this gradient over `rect`: pixel `(x, y)` (its
-    /// center) to a color.
-    pub(crate) fn shader(&self, rect: Rect) -> impl Fn(i64, i64) -> Color + '_ {
+    /// Center in pixels, unit direction vector `(dx, dy)` and gradient line
+    /// length over unsnapped `rect`.
+    pub fn params(&self, rect: Rect) -> (Point, Point, f32) {
         let radians = self.angle.to_radians();
         let (dx, dy) = (libm::sinf(radians), -libm::cosf(radians));
         let length = (rect.w * dx).abs() + (rect.h * dy).abs();
-        let (cx, cy) = (rect.x + rect.w / 2.0, rect.y + rect.h / 2.0);
+        let center = Point::new(rect.x + rect.w / 2.0, rect.y + rect.h / 2.0);
+        (center, Point::new(dx, dy), length)
+    }
+
+    /// The color function of this gradient over `rect`: pixel `(x, y)` (its
+    /// center) to a color.
+    pub(crate) fn shader(&self, rect: Rect) -> impl Fn(i64, i64) -> Color + '_ {
+        let (center, dir, length) = self.params(rect);
         move |x, y| {
-            let (px, py) = (x as f32 + 0.5 - cx, y as f32 + 0.5 - cy);
+            let (px, py) = (x as f32 + 0.5 - center.x, y as f32 + 0.5 - center.y);
             let t = if length > 0.0 {
-                (px * dx + py * dy) / length + 0.5
+                (px * dir.x + py * dir.y) / length + 0.5
             } else {
                 0.0
             };

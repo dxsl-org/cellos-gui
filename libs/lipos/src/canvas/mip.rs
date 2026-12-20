@@ -62,7 +62,7 @@ impl MipCache {
 
     /// The halving of `bitmap` to draw it `w` × `h` pixels from; `None`: the
     /// bitmap itself (drawn at more than half its size).
-    pub(crate) fn level(&mut self, bitmap: &Bitmap, w: u64, h: u64) -> Option<Bitmap> {
+    pub fn level(&mut self, bitmap: &Bitmap, w: u64, h: u64) -> Option<Bitmap> {
         let (bw, bh) = (u64::from(bitmap.width()), u64::from(bitmap.height()));
         let mut depth = 0;
         while w > 0 && h > 0 && (bw >> (depth + 1)) >= w && (bh >> (depth + 1)) >= h {
@@ -146,7 +146,7 @@ fn same_size(bitmap: &Bitmap, size: (u32, u32)) -> bool {
 }
 
 /// `bitmap` at half its size, in a new buffer.
-pub(crate) fn halve(bitmap: &Bitmap) -> Bitmap {
+pub fn halve(bitmap: &Bitmap) -> Bitmap {
     let (w, h) = half_size(bitmap);
     let mut out =
         Bitmap::from_bgra(w, h, alloc::vec![0; w as usize * h as usize * 4]).expect("sized");

@@ -259,6 +259,45 @@ impl Fonts {
         }
     }
 
+    /// Canonical [`FontId`] that `font` resolves to (falls back to the default
+    /// face for unknown or absent ids).
+    pub fn resolved_font(&self, font: FontId) -> FontId {
+        let entries = self.entries.borrow();
+        FontId(self.entry_index(&entries, font) as u16)
+    }
+
+    /// Rasterize `glyph` of `font` at `px` and pass its metrics and R8
+    /// coverage bitmap to `f`.
+    ///
+    /// # Panics
+    ///
+    /// Holds an internal `RefCell` borrow on the resolved face's glyph atlas
+    /// while invoking `f`; `f` must not re-enter methods on the same `Fonts`
+    /// instance.
+    pub fn glyph_mask<R>(
+        &self,
+        font: FontId,
+        glyph: u16,
+        px: f32,
+        f: impl FnOnce(crate::font_atlas::GlyphMetrics, &[u8]) -> R,
+    ) -> R {
+        self.with(font, |atlas| {
+            let (metrics, bitmap) = atlas.rasterize_glyph(glyph, px);
+            f(metrics, bitmap)
+        })
+    }
+
+    /// `glyph` of `font` drawn in colour at `px`, from the font's cache.
+    #[cfg(feature = "color-glyphs")]
+    pub fn color_glyph(
+        &self,
+        font: FontId,
+        glyph: u16,
+        px: f32,
+    ) -> Option<alloc::rc::Rc<crate::color::ColorImage>> {
+        self.color_image(font, glyph, px)
+    }
+
     /// Run `f` on the atlas of `font` (an unknown or absent id is the default
     /// face: the UI face, or the first of [`with_faces`](Self::with_faces)).
     pub(crate) fn with<R>(&self, font: FontId, f: impl FnOnce(&mut GlyphAtlas) -> R) -> R {

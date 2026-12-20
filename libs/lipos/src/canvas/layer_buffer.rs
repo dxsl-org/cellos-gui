@@ -27,6 +27,67 @@ pub(super) struct LayerPixels {
     pub bounds: Rect,
 }
 
+/// Planned offscreen buffer layout for a rotated or skewed [`paint_layer`](super::Canvas::paint_layer).
+#[derive(Clone, Copy, Debug)]
+pub struct OffscreenPlan {
+    /// Target surface clip bounds `(x0, y0, x1, y1)` covered by the layer.
+    pub clip_ints: (i32, i32, i32, i32),
+    /// Visible layer-coordinate bounds rounded out to whole units.
+    pub bounds: Rect,
+    /// Offscreen buffer width in pixels.
+    pub width: u32,
+    /// Offscreen buffer height in pixels.
+    pub height: u32,
+    /// Resolution scale (offscreen pixels per layer unit).
+    pub scale: f32,
+    /// Inverse transform mapping target pixels back to layer coordinates.
+    pub to_layer: Affine,
+}
+
+/// Compute the clipped offscreen buffer layout for `bounds` drawn through
+/// `transform` inside `(clip_rect, clip_ints)`; `None` when nothing is visible.
+pub fn plan_offscreen_layer(
+    bounds: Rect,
+    transform: Affine,
+    clip_rect: Rect,
+    clip_ints: (i32, i32, i32, i32),
+) -> Option<OffscreenPlan> {
+    let to_layer = transform.invert()?;
+    let area = transform.map_rect(bounds).intersect(&clip_rect)?;
+    let ints = (
+        (libm::floorf(area.x) as i32).max(clip_ints.0),
+        (libm::floorf(area.y) as i32).max(clip_ints.1),
+        (libm::ceilf(area.x + area.w) as i32).min(clip_ints.2),
+        (libm::ceilf(area.y + area.h) as i32).min(clip_ints.3),
+    );
+    if ints.0 >= ints.2 || ints.1 >= ints.3 {
+        return None;
+    }
+    let seen = Rect::new(
+        ints.0 as f32,
+        ints.1 as f32,
+        (ints.2 - ints.0) as f32,
+        (ints.3 - ints.1) as f32,
+    );
+    let seen = to_layer.map_rect(seen).intersect(&bounds)?;
+    let (x0, y0) = (libm::floorf(seen.x), libm::floorf(seen.y));
+    let bounds = Rect::new(
+        x0,
+        y0,
+        libm::ceilf(seen.x + seen.w) - x0,
+        libm::ceilf(seen.y + seen.h) - y0,
+    );
+    let (width, height, scale) = layout(bounds, transform)?;
+    Some(OffscreenPlan {
+        clip_ints: ints,
+        bounds,
+        width,
+        height,
+        scale,
+        to_layer,
+    })
+}
+
 /// The buffer size and resolution for `bounds` drawn through `t`; `None`
 /// when there is nothing to draw.
 pub(super) fn layout(bounds: Rect, t: Affine) -> Option<(u32, u32, f32)> {

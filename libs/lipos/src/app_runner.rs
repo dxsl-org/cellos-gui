@@ -776,8 +776,15 @@ impl App {
         }
     }
 
-    /// Force a full repaint on the next `tick()` call.
+    /// Mark the tree dirty so the next tick lays out and repaints everything.
     pub fn mark_dirty(&mut self) {
+        self.layout_dirty = true;
+    }
+
+    /// Replace the rendering backend and schedule a full repaint on the next
+    /// tick (e.g. when falling back from GPU to CPU at runtime).
+    pub fn set_renderer(&mut self, renderer: Box<dyn Renderer>) {
+        self.renderer = renderer;
         self.layout_dirty = true;
     }
 
@@ -1302,5 +1309,22 @@ mod tests {
             *expected.borrow(),
             "shorter label retained old glyph ink"
         );
+    }
+
+    #[test]
+    fn set_renderer_repaints_full_frame_on_next_tick() {
+        let (mut app, first_pixels) =
+            captured_label(Signal::new(alloc::string::String::from("Switch")));
+        app.tick(&[]);
+        assert!(!app.tick(&[]), "idle tick renders nothing");
+
+        let second_pixels = Rc::new(core::cell::RefCell::new(Vec::new()));
+        let replacement = CapturedRenderer {
+            surface: TargetRenderer::new(BufferTarget::new(200, 60)),
+            pixels: second_pixels.clone(),
+        };
+        app.set_renderer(Box::new(replacement));
+        assert!(app.tick(&[]), "set_renderer forces full repaint");
+        assert_eq!(*second_pixels.borrow(), *first_pixels.borrow());
     }
 }

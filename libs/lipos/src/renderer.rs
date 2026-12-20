@@ -122,7 +122,7 @@ impl<T: PixelTarget> Renderer for TargetRenderer<T> {
 }
 
 /// Convert Lipos float bounds into a clipped, outward-rounded surface rectangle.
-fn clipped_damage(damage: Rect, width: u32, height: u32) -> Option<PixelRect> {
+pub fn clipped_damage(damage: Rect, width: u32, height: u32) -> Option<PixelRect> {
     if damage.w <= 0.0
         || damage.h <= 0.0
         || !damage.x.is_finite()

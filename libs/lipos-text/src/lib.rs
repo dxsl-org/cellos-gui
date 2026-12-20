@@ -22,6 +22,7 @@ pub mod fallback;
 pub mod font_atlas;
 pub mod fonts;
 pub mod layout;
+pub mod placement;
 pub mod run;
 mod shape;
 #[cfg(test)]

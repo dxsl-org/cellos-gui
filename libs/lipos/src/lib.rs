@@ -82,13 +82,17 @@ pub mod markdown {
 /// a frame, and the pixel targets they draw into.
 pub mod render {
     pub use crate::canvas::{
-        Bitmap, BoxShadow, Canvas, Color, FramebufferCanvas, GradientStop, LayerStyle,
-        LinearGradient, MipCache, Paint, RadialGradient, Radii, ScaledCanvas, Texture,
+        clip_ints, contour_edges, corner_boxes, expand_stroke, flatten_path, halve, pixel_shape,
+        plan_offscreen_layer, shadow_params, sprite_src_rect, stroke_px, Bitmap, BoxShadow, Canvas,
+        Color, FillRule, FramebufferCanvas, GradientStop, LayerStyle, LineCap, LineJoin,
+        LinearGradient, MipCache, OffscreenPlan, Paint, Path, PathBuilder, PathCmd, PathContour,
+        RadialGradient, Radii, ScaledCanvas, Sprite, StrokeStyle, Texture, Vertex2D,
+        CLIP_STACK_DEPTH,
     };
     pub use crate::font_context::FontContext;
     #[cfg(feature = "image-decode")]
     pub use crate::image_decode::DecodeError;
-    pub use crate::renderer::{Renderer, SharedTarget, TargetRenderer};
+    pub use crate::renderer::{clipped_damage, Renderer, SharedTarget, TargetRenderer};
     pub use crate::target::{BufferTarget, PixelFormat, PixelRect, PixelTarget};
 }
 

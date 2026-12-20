@@ -11,10 +11,15 @@
 
 mod bitmap;
 mod framebuffer;
+mod geometry;
 mod layer_buffer;
 mod layers;
+mod mesh;
 mod mip;
 mod paint;
+mod path;
+mod path_raster;
+mod path_stroke;
 #[cfg(test)]
 mod radial_tests;
 mod resample;
@@ -30,8 +35,14 @@ mod texture_tests;
 
 pub use bitmap::Bitmap;
 pub use framebuffer::FramebufferCanvas;
-pub use mip::MipCache;
+pub use geometry::{clip_ints, pixel_shape, shadow_params, stroke_px, CLIP_STACK_DEPTH};
+pub use layer_buffer::{plan_offscreen_layer, OffscreenPlan};
+pub use layers::corner_boxes;
+pub use mesh::{sprite_src_rect, Sprite, Vertex2D};
+pub use mip::{halve, MipCache};
 pub use paint::{GradientStop, LinearGradient, Paint, RadialGradient, Radii};
+pub use path::{FillRule, LineCap, LineJoin, Path, PathBuilder, PathCmd, StrokeStyle};
+pub use path_stroke::{contour_edges, expand_stroke, flatten_path, PathContour};
 pub use scaled::ScaledCanvas;
 pub use shadow::BoxShadow;
 pub use texture::Texture;
@@ -236,6 +247,20 @@ pub trait Canvas {
         style: &LayerStyle,
         paint: &mut dyn FnMut(&mut dyn Canvas),
     );
+
+    /// Fill an arbitrary 2D vector `path` using `rule` and `paint`.
+    fn fill_path(&mut self, _path: &Path, _rule: FillRule, _paint: &Paint) {}
+
+    /// Stroke an arbitrary 2D vector `path` using `stroke` and `paint`.
+    fn stroke_path(&mut self, _path: &Path, _stroke: &StrokeStyle, _paint: &Paint) {}
+
+    /// Draw a batch of affine-transformed, tinted sprites from `bitmap` in one
+    /// pass (ideal for 2D games, particles and tilemaps).
+    fn draw_sprites(&mut self, _bitmap: &Bitmap, _sprites: &[Sprite]) {}
+
+    /// Draw an indexed 2D triangle mesh (`indices.len() / 3` triangles),
+    /// Gouraud-shaded by vertex colors and optionally textured by `texture`.
+    fn draw_mesh(&mut self, _vertices: &[Vertex2D], _indices: &[u32], _texture: Option<&Bitmap>) {}
 
     /// Move the pixels of `rect` down by `dy` pixels (up when negative),
     /// inside `rect`: what scrolls out is lost, the strip it uncovers keeps

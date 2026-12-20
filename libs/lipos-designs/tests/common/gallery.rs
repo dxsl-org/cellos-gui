@@ -80,7 +80,47 @@ const TABS_TO_FIELD: usize = 11;
 /// The frames of `design` in `palette`: idle, focused field, hovered button,
 /// pressed button, open drop-down.
 pub fn frames(design: &'static dyn Design, palette: SystemPalette) -> Vec<Vec<u8>> {
-    let mut ui = Harness::new(gallery(), SIZE);
+    frames_at_scale(design, palette, 1.0)
+}
+
+/// Like [`frames`] on a HiDPI scale `scale`, rendered on the CPU.
+#[allow(dead_code)]
+pub fn frames_at_scale(
+    design: &'static dyn Design,
+    palette: SystemPalette,
+    scale: f32,
+) -> Vec<Vec<u8>> {
+    let phys = (
+        (SIZE.0 as f32 * scale).round() as u32,
+        (SIZE.1 as f32 * scale).round() as u32,
+    );
+    let mut ui = Harness::with_scale(gallery(), phys, scale);
+    drive_gallery(&mut ui, design, palette, scale)
+}
+
+/// Like [`frames_at_scale`] on any custom [`lipos::render::Renderer`].
+#[allow(dead_code)]
+pub fn frames_with<R: lipos::render::Renderer + 'static>(
+    design: &'static dyn Design,
+    palette: SystemPalette,
+    scale: f32,
+    make_renderer: impl FnOnce((u32, u32)) -> (R, fn(&R) -> Vec<u8>),
+) -> Vec<Vec<u8>> {
+    let phys = (
+        (SIZE.0 as f32 * scale).round() as u32,
+        (SIZE.1 as f32 * scale).round() as u32,
+    );
+    let (renderer, read) = make_renderer(phys);
+    let mut ui = Harness::with_renderer(gallery(), renderer, scale, read);
+    drive_gallery(&mut ui, design, palette, scale)
+}
+
+fn drive_gallery(
+    ui: &mut Harness,
+    design: &'static dyn Design,
+    palette: SystemPalette,
+    scale: f32,
+) -> Vec<Vec<u8>> {
     ui.app().set_design(design);
     ui.app().follow_palette(Signal::new(palette));
     let mut out = vec![ui.frame()];
@@ -88,9 +128,9 @@ pub fn frames(design: &'static dyn Design, palette: SystemPalette) -> Vec<Vec<u8
         ui.press(KeyCode::Tab);
     }
     out.push(ui.frame());
-    ui.hover(BUTTON.0, BUTTON.1);
+    ui.hover(BUTTON.0 * scale, BUTTON.1 * scale);
     out.push(ui.frame());
-    let pos = Point::new(PRESSED.0, PRESSED.1);
+    let pos = Point::new(PRESSED.0 * scale, PRESSED.1 * scale);
     ui.send(&[
         Event::MouseMove { pos },
         Event::MousePress {
@@ -103,7 +143,7 @@ pub fn frames(design: &'static dyn Design, palette: SystemPalette) -> Vec<Vec<u8
         pos,
         button: MouseButton::Left,
     }]);
-    ui.click(DROPDOWN.0, DROPDOWN.1);
+    ui.click(DROPDOWN.0 * scale, DROPDOWN.1 * scale);
     out.push(ui.frame());
     out
 }

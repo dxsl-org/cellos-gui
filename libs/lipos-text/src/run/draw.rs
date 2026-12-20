@@ -5,8 +5,9 @@
 //! Painting a [`TextRun`] into a BGRA buffer.
 
 use super::TextRun;
-use crate::font_atlas::{blend_coverage, round_pixel};
+use crate::font_atlas::blend_coverage;
 use crate::fonts::Fonts;
+use crate::placement::PlacedGlyph;
 
 impl Fonts {
     /// Paint `run` with its line top-left at `(x, y)` into a BGRA buffer of
@@ -38,37 +39,25 @@ impl Fonts {
         if clip.0 >= clip.2 || clip.1 >= clip.3 {
             return;
         }
-        let baseline = y + run.ascent;
-        for g in &run.glyphs {
+        self.place_run((x, y), run, |placed| match placed {
             #[cfg(feature = "color-glyphs")]
-            if g.color {
-                if let Some(image) = self.color_image(g.font, g.glyph, run.px) {
-                    let at = (
-                        round_pixel(x + g.x) + image.left,
-                        round_pixel(baseline + g.y) + image.top,
-                    );
-                    crate::color::blit(pixels, stride, at, &image, color[3], clip);
-                    continue;
-                }
+            PlacedGlyph::Color(c) => {
+                crate::color::blit(pixels, stride, (c.x, c.y), &c.image, color[3], clip);
             }
-            self.with(g.font, |atlas| {
-                let (metrics, bitmap) = atlas.rasterize_glyph(g.glyph, run.px);
-                let gx = round_pixel(x + g.x + metrics.xmin as f32);
-                let gy =
-                    round_pixel(baseline + g.y - (metrics.ymin as f32 + metrics.height as f32));
-                let x0 = gx.max(clip.0);
-                let y0 = gy.max(clip.1);
-                let x1 = gx
-                    .saturating_add(metrics.width.min(i32::MAX as usize) as i32)
-                    .min(clip.2);
-                let y1 = gy
-                    .saturating_add(metrics.height.min(i32::MAX as usize) as i32)
-                    .min(clip.3);
+            PlacedGlyph::Mask(m) => {
+                let x0 = m.x.max(clip.0);
+                let y0 = m.y.max(clip.1);
+                let x1 =
+                    m.x.saturating_add(m.width.min(i32::MAX as u32) as i32)
+                        .min(clip.2);
+                let y1 =
+                    m.y.saturating_add(m.height.min(i32::MAX as u32) as i32)
+                        .min(clip.3);
                 for screen_y in y0..y1 {
-                    let source_row = (screen_y - gy) as usize * metrics.width;
+                    let source_row = (screen_y - m.y) as usize * m.width as usize;
                     let destination_row = screen_y as usize * stride;
                     for screen_x in x0..x1 {
-                        let coverage = bitmap[source_row + (screen_x - gx) as usize];
+                        let coverage = m.bitmap[source_row + (screen_x - m.x) as usize];
                         let alpha = (color[3] as u32 * coverage as u32 + 127) / 255;
                         if alpha == 0 {
                             continue;
@@ -77,7 +66,7 @@ impl Fonts {
                         blend_coverage(&mut pixels[offset..offset + 4], color, alpha);
                     }
                 }
-            });
-        }
+            }
+        });
     }
 }

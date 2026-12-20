@@ -90,10 +90,7 @@ impl Snapshot {
 
 /// The boxes of `shape`'s rounded corners inside `clip` (`x0, y0, x1, y1`):
 /// the only pixels a rounded clip has to restore.
-pub(super) fn corner_boxes(
-    shape: &RoundRect,
-    clip: (i32, i32, i32, i32),
-) -> Vec<(i32, i32, i32, i32)> {
+pub fn corner_boxes(shape: &RoundRect, clip: (i32, i32, i32, i32)) -> Vec<(i32, i32, i32, i32)> {
     let r = shape.radii;
     let (x, y) = (shape.x, shape.y);
     let (right, bottom) = (x + shape.w as i32, y + shape.h as i32);
