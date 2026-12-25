@@ -1,0 +1,26 @@
+[package]
+name = "opentick-gui"
+version = "0.1.0"
+publish = false
+edition = "2021"
+license = "MIT"
+description = "OpenTick Native Lipos Desktop Trading Terminal Cell for Cellos (zero browser/HTML/JS)"
+
+[[bin]]
+name = "opentick-gui"
+path = "src/main.rs"
+
+[dependencies]
+lipos = { path = "../../../libs/lipos", version = "0.3.0" }
+lipos-fonts = { path = "../../../libs/lipos-fonts", version = "0.3.0" }
+opentick-core = { path = "../../../../libs/opentick-core", version = "0.1.0" }
+
+[target.'cfg(target_os = "none")'.dependencies]
+display-proto = { path = "../../../../libs/display-proto", version = "0.1.0" }
+lipos-cellos = { path = "../../../libs/lipos-cellos", version = "0.3.0" }
+lipos-raster = { path = "../../../libs/lipos-raster", version = "0.3.0" }
+ostd = { path = "../../../../libs/ostd", version = "0.2.0", features = ["display"] }
+wire = { path = "../../../../libs/wire", version = "0.1.0" }
+
+[build-dependencies]
+cell-build = { path = "../../../../libs/cell-build", version = "0.2.0" }

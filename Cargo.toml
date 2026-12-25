@@ -50,6 +50,7 @@ members = [
     "cells/apps/desktop",
     "cells/apps/ocel",
     "cells/apps/files",
+    "cells/apps/opentick-gui",
     "cells/apps/terminal",
     "cells/apps/chrome",
 
