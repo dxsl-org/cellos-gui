@@ -147,6 +147,10 @@ name = "cell-build"
 version = "0.2.0"
 
 [[package]]
+name = "cellproof-core"
+version = "0.1.0"
+
+[[package]]
 name = "cfg-if"
 version = "1.0.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1506,6 +1510,7 @@ name = "wire"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "cellproof-core",
  "postcard",
  "serde",
  "types",
