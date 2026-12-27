@@ -188,7 +188,6 @@ dependencies = [
  "lipos-fonts",
  "lipos-text",
  "ostd",
- "text-engine",
  "wire",
 ]
 
@@ -274,7 +273,6 @@ dependencies = [
  "lipos-raster",
  "lipos-text",
  "ostd",
- "text-engine",
  "wire",
 ]
 
@@ -482,7 +480,6 @@ name = "ocel"
 version = "0.1.0"
 dependencies = [
  "abi",
- "ai-image-webp",
  "cell-build",
  "display-proto",
  "dom-arena",
@@ -491,13 +488,27 @@ dependencies = [
  "lipos-html",
  "lipos-raster",
  "lipos-text",
- "no_std_io",
+ "ocel-image",
  "ocel-pdf-proto",
  "ocel-readability",
  "ocel-service-proto",
  "ostd",
  "postcard",
  "wire",
+ "zune-core",
+ "zune-jpeg",
+ "zune-png",
+]
+
+[[package]]
+name = "ocel-image"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e89cbee074c79f5657080e39a17f28cd9973c0b8f55d1f038eac5b437728241f"
+dependencies = [
+ "ai-image-webp",
+ "no_std_io",
+ "ocel-readability",
  "zune-core",
  "zune-jpeg",
  "zune-png",
@@ -688,21 +699,6 @@ dependencies = [
  "smallvec",
  "yoke",
 ]
-
-[[package]]
-name = "regex-automata"
-version = "0.4.16"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8fcfdb36bda0c880c5931cdc7a2bcdc8ba4556847b9d912bca70bc94708711ad"
-dependencies = [
- "regex-syntax",
-]
-
-[[package]]
-name = "regex-syntax"
-version = "0.8.11"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 
 [[package]]
 name = "robot-dashboard"
@@ -897,7 +893,6 @@ dependencies = [
  "lipos-text",
  "ostd",
  "terminal-sdk",
- "text-engine",
  "wire",
 ]
 
@@ -950,15 +945,6 @@ dependencies = [
  "ostd",
  "posix-shim",
  "wire",
-]
-
-[[package]]
-name = "text-engine"
-version = "0.1.0"
-dependencies = [
- "abi",
- "regex-automata",
- "regex-syntax",
 ]
 
 [[package]]

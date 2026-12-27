@@ -12,7 +12,7 @@ path = "src/main.rs"
 [features]
 # No explicit embedded feature: Cargo feature unification must not enable both profiles.
 default = []
-desktop = ["ocel-readability/desktop", "lipos-html/desktop"]
+desktop = ["ocel-readability/desktop", "lipos-html/desktop", "ocel-image/desktop"]
 
 [dependencies]
 ostd = { path = "../../../../libs/ostd", version = "0.2.0", features = ["display"] }
@@ -26,14 +26,13 @@ lipos-cellos = { path = "../../../libs/lipos-cellos", version = "0.3.0" }
 dom-arena = "0.1.0"
 ocel-readability = "0.1.0"
 lipos-html = "0.1.0"
+ocel-image = "0.1.0"
 ocel-pdf-proto = { path = "../../../libs/ocel-pdf-proto", version = "0.1.0" }
 ocel-service-proto = { path = "../../../libs/ocel-service-proto", version = "0.1.0" }
 postcard = { version = "1.0", default-features = false, features = ["alloc"] }
 zune-core = { version = "0.5.3", default-features = false }
 zune-png = { version = "0.5.2", default-features = false }
 zune-jpeg = { version = "0.5.15", default-features = false }
-ai-image-webp = { version = "0.2.4", default-features = false }
-no_std_io = { version = "0.6", default-features = false }
 
 [build-dependencies]
 cell-build = { path = "../../../../libs/cell-build", version = "0.2.0" }

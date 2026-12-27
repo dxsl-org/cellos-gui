@@ -2177,4 +2177,47 @@ mod reader_mono_tests {
             );
         }
     }
+
+    #[test]
+    fn successive_images_advance_layout_and_share_pixel_storage() {
+        use alloc::rc::Rc;
+        let pixels = Rc::new(alloc::vec![10, 40, 210, 255]);
+        let mut document = Document::new();
+        document.nodes = alloc::vec![
+            DocNode::Image {
+                width: 1,
+                height: 1,
+                pixels: Rc::clone(&pixels),
+            },
+            DocNode::Image {
+                width: 1,
+                height: 1,
+                pixels: Rc::clone(&pixels),
+            },
+        ];
+        document.compute_layout(&mut Fonts::new(), 200);
+        assert_eq!(
+            document.layout_boxes[1].y_offset,
+            document.layout_boxes[0].y_offset + 17
+        );
+        assert!(Rc::ptr_eq(
+            &pixels,
+            &document.layout_boxes[0].image.as_ref().unwrap().2
+        ));
+    }
+
+    #[test]
+    fn wide_images_fit_viewport_without_changing_aspect_ratio() {
+        use alloc::rc::Rc;
+        let mut document = Document::new();
+        document.nodes = alloc::vec![DocNode::Image {
+            width: 400,
+            height: 200,
+            pixels: Rc::new(alloc::vec![0; 400 * 200 * 4]),
+        }];
+        document.compute_layout(&mut Fonts::new(), 232);
+        assert_eq!(document.layout_boxes[0].height, 116);
+        document.compute_layout(&mut Fonts::new(), 832);
+        assert_eq!(document.layout_boxes[0].height, 216);
+    }
 }

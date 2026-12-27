@@ -77,11 +77,7 @@ fn cellos_image_loader(base_url: Option<&str>, src: &str) -> Option<DecodedImage
     }
     let bytes = crate::resources::load_binary(base, src).ok()?;
     match crate::image::decode(&bytes) {
-        Some(img) => Some(DecodedImage {
-            width: img.width,
-            height: img.height,
-            pixels: img.pixels,
-        }),
+        Some(img) => Some(img),
         None => {
             ostd::io::println(&alloc::format!("[ocel] image decode failed for: {}", src));
             None
