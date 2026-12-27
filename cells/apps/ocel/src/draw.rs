@@ -16,6 +16,7 @@ pub use lipos_cellos::chrome::*;
 /// Semantic text roles the document parsers stamp on spans. The values are
 /// tags, not paint: [`ink::resolve`] maps them to the painting theme, so a
 /// parsed document re-tints whenever the reader or system palette changes.
+#[cfg_attr(not(test), allow(dead_code))]
 pub mod ink {
     use super::Color;
     use lipos_cellos::ShellTheme;
@@ -41,6 +42,7 @@ pub mod ink {
 /// Code spans carry the role tags below (the Dark palette's values);
 /// [`CodePalette::resolve`] maps them onto the document palette at paint
 /// time, so open code re-tints whenever the reader or system palette changes.
+#[cfg_attr(not(test), allow(dead_code))]
 pub mod code_ink {
     use super::{Color, SystemPalette};
 

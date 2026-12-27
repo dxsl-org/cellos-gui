@@ -35,7 +35,11 @@ pub fn paint_terminal(cx: &mut RenderCtx<'_>, bounds: Rect, store: &mut GuiStore
 
     let body_y = bounds.y + TOP_BAR_H + SUB_BAR_H;
     let body_h = (bounds.h - TOP_BAR_H - SUB_BAR_H).max(120.0);
-    let right_w = if bounds.w >= 900.0 { RIGHT_SIDE_W } else { 250.0 };
+    let right_w = if bounds.w >= 900.0 {
+        RIGHT_SIDE_W
+    } else {
+        250.0
+    };
     let main_w = (bounds.w - LEFT_TOOLS_W - right_w).max(200.0);
     let blotter_h = BOTTOM_BLOTTER_H.min(body_h * 0.32);
     let chart_h = (body_h - blotter_h).max(100.0);
@@ -60,7 +64,11 @@ fn chip(
     accent: Color,
     target: HitTarget,
 ) {
-    let bg = if active { accent.with_alpha(55) } else { pal::BG_ELEVATED };
+    let bg = if active {
+        accent.with_alpha(55)
+    } else {
+        pal::BG_ELEVATED
+    };
     let fg = if active { accent } else { pal::TEXT_MUTED };
     cx.canvas
         .fill_round_rect(rect, Radii::all(4.0), &Paint::Solid(bg));
@@ -92,7 +100,12 @@ fn paint_top_bar(cx: &mut RenderCtx<'_>, r: Rect, store: &mut GuiStore) {
     let chg_col = if chg >= 0.0 { pal::BULL } else { pal::BEAR };
     cx.draw_text_at_size(
         Point::new(r.x + 150.0, r.y + 11.0),
-        &format!("{}  ${}  ({:+.2}%)", m.instrument.symbol, format_price(m.last_price), chg),
+        &format!(
+            "{}  ${}  ({:+.2}%)",
+            m.instrument.symbol,
+            format_price(m.last_price),
+            chg
+        ),
         chg_col,
         12.5,
     );
@@ -130,7 +143,15 @@ fn paint_top_bar(cx: &mut RenderCtx<'_>, r: Rect, store: &mut GuiStore) {
     cx.draw_text_at_size(Point::new(sx, r.y + 11.0), &summary, eq_col, 11.5);
 
     let reset_btn = Rect::new(r.x + r.w - 64.0, r.y + 8.0, 54.0, 22.0);
-    chip(cx, store, reset_btn, "Reset", false, pal::BEAR, HitTarget::ResetAccount);
+    chip(
+        cx,
+        store,
+        reset_btn,
+        "Reset",
+        false,
+        pal::BEAR,
+        HitTarget::ResetAccount,
+    );
 }
 
 fn paint_sub_bar(cx: &mut RenderCtx<'_>, r: Rect, store: &mut GuiStore) {
@@ -143,13 +164,45 @@ fn paint_sub_bar(cx: &mut RenderCtx<'_>, r: Rect, store: &mut GuiStore) {
 
     let mut x = r.x + 10.0;
     let y = r.y + 4.0;
-    chip(cx, store, Rect::new(x, y, 44.0, 21.0), "SMA", store.show_sma, pal::IND_SMA, HitTarget::ToggleSma);
+    chip(
+        cx,
+        store,
+        Rect::new(x, y, 44.0, 21.0),
+        "SMA",
+        store.show_sma,
+        pal::IND_SMA,
+        HitTarget::ToggleSma,
+    );
     x += 48.0;
-    chip(cx, store, Rect::new(x, y, 44.0, 21.0), "EMA", store.show_ema, pal::IND_EMA, HitTarget::ToggleEma);
+    chip(
+        cx,
+        store,
+        Rect::new(x, y, 44.0, 21.0),
+        "EMA",
+        store.show_ema,
+        pal::IND_EMA,
+        HitTarget::ToggleEma,
+    );
     x += 48.0;
-    chip(cx, store, Rect::new(x, y, 38.0, 21.0), "BB", store.show_bb, pal::IND_BB, HitTarget::ToggleBb);
+    chip(
+        cx,
+        store,
+        Rect::new(x, y, 38.0, 21.0),
+        "BB",
+        store.show_bb,
+        pal::IND_BB,
+        HitTarget::ToggleBb,
+    );
     x += 42.0;
-    chip(cx, store, Rect::new(x, y, 50.0, 21.0), "VWAP", store.show_vwap, pal::IND_VWAP, HitTarget::ToggleVwap);
+    chip(
+        cx,
+        store,
+        Rect::new(x, y, 50.0, 21.0),
+        "VWAP",
+        store.show_vwap,
+        pal::IND_VWAP,
+        HitTarget::ToggleVwap,
+    );
     x += 54.0;
 
     let top_lbl = match store.osc_top {
@@ -209,7 +262,15 @@ fn paint_sub_bar(cx: &mut RenderCtx<'_>, r: Rect, store: &mut GuiStore) {
         HitTarget::Replay(ReplayCmd::PlayPause),
     );
     x += 50.0;
-    chip(cx, store, Rect::new(x, y, 42.0, 21.0), "Step", false, pal::TEXT_PRIMARY, HitTarget::Replay(ReplayCmd::Step));
+    chip(
+        cx,
+        store,
+        Rect::new(x, y, 42.0, 21.0),
+        "Step",
+        false,
+        pal::TEXT_PRIMARY,
+        HitTarget::Replay(ReplayCmd::Step),
+    );
     x += 46.0;
     chip(
         cx,
@@ -223,16 +284,45 @@ fn paint_sub_bar(cx: &mut RenderCtx<'_>, r: Rect, store: &mut GuiStore) {
     x += 46.0;
 
     // Zoom controls
-    chip(cx, store, Rect::new(x, y, 26.0, 21.0), "+", false, pal::TEXT_PRIMARY, HitTarget::ZoomIn);
+    chip(
+        cx,
+        store,
+        Rect::new(x, y, 26.0, 21.0),
+        "+",
+        false,
+        pal::TEXT_PRIMARY,
+        HitTarget::ZoomIn,
+    );
     x += 30.0;
-    chip(cx, store, Rect::new(x, y, 26.0, 21.0), "-", false, pal::TEXT_PRIMARY, HitTarget::ZoomOut);
+    chip(
+        cx,
+        store,
+        Rect::new(x, y, 26.0, 21.0),
+        "-",
+        false,
+        pal::TEXT_PRIMARY,
+        HitTarget::ZoomOut,
+    );
     x += 30.0;
-    chip(cx, store, Rect::new(x, y, 38.0, 21.0), "Live", store.pan_right_bars == 0, pal::BULL, HitTarget::ResetView);
+    chip(
+        cx,
+        store,
+        Rect::new(x, y, 38.0, 21.0),
+        "Live",
+        store.pan_right_bars == 0,
+        pal::BULL,
+        HitTarget::ResetView,
+    );
     x += 46.0;
 
     // Live status / alert toast banner
     if x + 60.0 < r.x + r.w {
-        cx.draw_text_at_size(Point::new(x, r.y + 8.0), &store.status_banner, pal::TEXT_MUTED, 10.0);
+        cx.draw_text_at_size(
+            Point::new(x, r.y + 8.0),
+            &store.status_banner,
+            pal::TEXT_MUTED,
+            10.0,
+        );
     }
 }
 
@@ -331,7 +421,8 @@ fn paint_right_sidebar(cx: &mut RenderCtx<'_>, r: Rect, store: &mut GuiStore) {
 
     // 2. Depth of Market (14-level L2 ladder: 7 visible asks + spread/imbalance + 7 visible bids on compact height, or full 14+14 if tall)
     y += 4.0;
-    cx.canvas.draw_line(Point::new(r.x, y), Point::new(r.x + r.w, y), pal::BORDER);
+    cx.canvas
+        .draw_line(Point::new(r.x, y), Point::new(r.x + r.w, y), pal::BORDER);
     y += 6.0;
     let m = &store.core.markets[store.active_market_idx()];
     let book = OrderBook::synthetic_from_mid(
@@ -344,7 +435,11 @@ fn paint_right_sidebar(cx: &mut RenderCtx<'_>, r: Rect, store: &mut GuiStore) {
     let spread = book.spread_micro().map_or(0.0, json::micro);
     cx.draw_text_at_size(
         Point::new(r.x + 10.0, y),
-        &format!("DOM (14L) · Sprd {} · Imb {:+.1}%", format_price(spread), imb),
+        &format!(
+            "DOM (14L) · Sprd {} · Imb {:+.1}%",
+            format_price(spread),
+            imb
+        ),
         pal::TEXT_DIM,
         10.0,
     );
@@ -384,8 +479,7 @@ fn paint_right_sidebar(cx: &mut RenderCtx<'_>, r: Rect, store: &mut GuiStore) {
         y += 13.0;
     }
     y += 2.0;
-    for i in 0..rows_each {
-        let b = book.bids[i];
+    for b in book.bids.iter().take(rows_each) {
         let bar_w = (b.cumulative_micro as f32 / max_cum) * (r.w - 16.0);
         cx.canvas.fill_rect(
             Rect::new(r.x + r.w - 8.0 - bar_w, y, bar_w, 12.0),
@@ -411,7 +505,11 @@ fn paint_right_sidebar(cx: &mut RenderCtx<'_>, r: Rect, store: &mut GuiStore) {
 }
 
 fn paint_order_ticket(cx: &mut RenderCtx<'_>, r: Rect, store: &mut GuiStore) {
-    cx.canvas.draw_line(Point::new(r.x, r.y), Point::new(r.x + r.w, r.y), pal::BORDER);
+    cx.canvas.draw_line(
+        Point::new(r.x, r.y),
+        Point::new(r.x + r.w, r.y),
+        pal::BORDER,
+    );
     let mut y = r.y + 6.0;
     cx.draw_text_at_size(
         Point::new(r.x + 10.0, y),
@@ -450,11 +548,51 @@ fn paint_order_ticket(cx: &mut RenderCtx<'_>, r: Rect, store: &mut GuiStore) {
         11.0,
     );
     let bx = r.x + 115.0;
-    chip(cx, store, Rect::new(bx, y, 24.0, 20.0), "-", false, pal::TEXT_PRIMARY, HitTarget::StepQty(-1));
-    chip(cx, store, Rect::new(bx + 27.0, y, 24.0, 20.0), "+", false, pal::TEXT_PRIMARY, HitTarget::StepQty(1));
-    chip(cx, store, Rect::new(bx + 56.0, y, 36.0, 20.0), "10%", false, pal::ACCENT_BLUE, HitTarget::QuickMarginPct(10));
-    chip(cx, store, Rect::new(bx + 95.0, y, 36.0, 20.0), "25%", false, pal::ACCENT_BLUE, HitTarget::QuickMarginPct(25));
-    chip(cx, store, Rect::new(bx + 134.0, y, 36.0, 20.0), "50%", false, pal::ACCENT_BLUE, HitTarget::QuickMarginPct(50));
+    chip(
+        cx,
+        store,
+        Rect::new(bx, y, 24.0, 20.0),
+        "-",
+        false,
+        pal::TEXT_PRIMARY,
+        HitTarget::StepQty(-1),
+    );
+    chip(
+        cx,
+        store,
+        Rect::new(bx + 27.0, y, 24.0, 20.0),
+        "+",
+        false,
+        pal::TEXT_PRIMARY,
+        HitTarget::StepQty(1),
+    );
+    chip(
+        cx,
+        store,
+        Rect::new(bx + 56.0, y, 36.0, 20.0),
+        "10%",
+        false,
+        pal::ACCENT_BLUE,
+        HitTarget::QuickMarginPct(10),
+    );
+    chip(
+        cx,
+        store,
+        Rect::new(bx + 95.0, y, 36.0, 20.0),
+        "25%",
+        false,
+        pal::ACCENT_BLUE,
+        HitTarget::QuickMarginPct(25),
+    );
+    chip(
+        cx,
+        store,
+        Rect::new(bx + 134.0, y, 36.0, 20.0),
+        "50%",
+        false,
+        pal::ACCENT_BLUE,
+        HitTarget::QuickMarginPct(50),
+    );
     y += 25.0;
 
     // Limit / Stop offset rows (tick-snapped)
@@ -468,8 +606,24 @@ fn paint_order_ticket(cx: &mut RenderCtx<'_>, r: Rect, store: &mut GuiStore) {
             pal::TEXT_PRIMARY,
             10.5,
         );
-        chip(cx, store, Rect::new(r.x + 160.0, y, 32.0, 19.0), "-10t", false, pal::TEXT_MUTED, HitTarget::StepPriceOffset(-10));
-        chip(cx, store, Rect::new(r.x + 195.0, y, 32.0, 19.0), "+10t", false, pal::TEXT_MUTED, HitTarget::StepPriceOffset(10));
+        chip(
+            cx,
+            store,
+            Rect::new(r.x + 160.0, y, 32.0, 19.0),
+            "-10t",
+            false,
+            pal::TEXT_MUTED,
+            HitTarget::StepPriceOffset(-10),
+        );
+        chip(
+            cx,
+            store,
+            Rect::new(r.x + 195.0, y, 32.0, 19.0),
+            "+10t",
+            false,
+            pal::TEXT_MUTED,
+            HitTarget::StepPriceOffset(10),
+        );
         y += 22.0;
     }
     if matches!(store.order_kind, OrderKind::Stop | OrderKind::StopLimit) {
@@ -480,8 +634,24 @@ fn paint_order_ticket(cx: &mut RenderCtx<'_>, r: Rect, store: &mut GuiStore) {
             pal::TEXT_PRIMARY,
             10.5,
         );
-        chip(cx, store, Rect::new(r.x + 160.0, y, 32.0, 19.0), "-10t", false, pal::TEXT_MUTED, HitTarget::StepStopOffset(-10));
-        chip(cx, store, Rect::new(r.x + 195.0, y, 32.0, 19.0), "+10t", false, pal::TEXT_MUTED, HitTarget::StepStopOffset(10));
+        chip(
+            cx,
+            store,
+            Rect::new(r.x + 160.0, y, 32.0, 19.0),
+            "-10t",
+            false,
+            pal::TEXT_MUTED,
+            HitTarget::StepStopOffset(-10),
+        );
+        chip(
+            cx,
+            store,
+            Rect::new(r.x + 195.0, y, 32.0, 19.0),
+            "+10t",
+            false,
+            pal::TEXT_MUTED,
+            HitTarget::StepStopOffset(10),
+        );
         y += 22.0;
     }
 
@@ -492,8 +662,24 @@ fn paint_order_ticket(cx: &mut RenderCtx<'_>, r: Rect, store: &mut GuiStore) {
         pal::BEAR,
         10.5,
     );
-    chip(cx, store, Rect::new(r.x + 74.0, y, 24.0, 19.0), "-", false, pal::BEAR, HitTarget::StepSlTicks(-25));
-    chip(cx, store, Rect::new(r.x + 100.0, y, 24.0, 19.0), "+", false, pal::BEAR, HitTarget::StepSlTicks(25));
+    chip(
+        cx,
+        store,
+        Rect::new(r.x + 74.0, y, 24.0, 19.0),
+        "-",
+        false,
+        pal::BEAR,
+        HitTarget::StepSlTicks(-25),
+    );
+    chip(
+        cx,
+        store,
+        Rect::new(r.x + 100.0, y, 24.0, 19.0),
+        "+",
+        false,
+        pal::BEAR,
+        HitTarget::StepSlTicks(25),
+    );
 
     cx.draw_text_at_size(
         Point::new(r.x + 138.0, y + 3.0),
@@ -501,8 +687,24 @@ fn paint_order_ticket(cx: &mut RenderCtx<'_>, r: Rect, store: &mut GuiStore) {
         pal::BULL,
         10.5,
     );
-    chip(cx, store, Rect::new(r.x + 204.0, y, 24.0, 19.0), "-", false, pal::BULL, HitTarget::StepTpTicks(-25));
-    chip(cx, store, Rect::new(r.x + 230.0, y, 24.0, 19.0), "+", false, pal::BULL, HitTarget::StepTpTicks(25));
+    chip(
+        cx,
+        store,
+        Rect::new(r.x + 204.0, y, 24.0, 19.0),
+        "-",
+        false,
+        pal::BULL,
+        HitTarget::StepTpTicks(-25),
+    );
+    chip(
+        cx,
+        store,
+        Rect::new(r.x + 230.0, y, 24.0, 19.0),
+        "+",
+        false,
+        pal::BULL,
+        HitTarget::StepTpTicks(25),
+    );
     y += 26.0;
 
     // BUY / LONG & SELL / SHORT execution buttons
@@ -527,12 +729,18 @@ fn paint_order_ticket(cx: &mut RenderCtx<'_>, r: Rect, store: &mut GuiStore) {
         pal::TEXT_PRIMARY,
         12.0,
     );
-    store.hits.push((sell_r, HitTarget::SubmitOrder(Side::Short)));
+    store
+        .hits
+        .push((sell_r, HitTarget::SubmitOrder(Side::Short)));
 }
 
 fn paint_bottom_blotter(cx: &mut RenderCtx<'_>, r: Rect, store: &mut GuiStore) {
     cx.canvas.fill_rect(r, pal::BG_PANEL);
-    cx.canvas.draw_line(Point::new(r.x, r.y), Point::new(r.x + r.w, r.y), pal::BORDER);
+    cx.canvas.draw_line(
+        Point::new(r.x, r.y),
+        Point::new(r.x + r.w, r.y),
+        pal::BORDER,
+    );
 
     let n_pos = store.core.engine.positions.len();
     let n_ord = store.core.engine.orders.len();
@@ -657,7 +865,12 @@ fn paint_bottom_blotter(cx: &mut RenderCtx<'_>, r: Rect, store: &mut GuiStore) {
                     format_price(json::micro(ord.stop_price_micro)),
                     json::micro(ord.reserved_margin_micro)
                 );
-                cx.draw_text_at_size(Point::new(r.x + 10.0, y + 3.0), &line, pal::TEXT_PRIMARY, 10.5);
+                cx.draw_text_at_size(
+                    Point::new(r.x + 10.0, y + 3.0),
+                    &line,
+                    pal::TEXT_PRIMARY,
+                    10.5,
+                );
                 let bx = (r.x + r.w - 68.0).max(r.x + 420.0);
                 chip(
                     cx,
@@ -716,7 +929,12 @@ fn paint_bottom_blotter(cx: &mut RenderCtx<'_>, r: Rect, store: &mut GuiStore) {
                     a.price2,
                     a.label
                 );
-                cx.draw_text_at_size(Point::new(r.x + 10.0, y + 3.0), &line, pal::ALERT_GOLD, 10.5);
+                cx.draw_text_at_size(
+                    Point::new(r.x + 10.0, y + 3.0),
+                    &line,
+                    pal::ALERT_GOLD,
+                    10.5,
+                );
                 let bx = (r.x + r.w - 68.0).max(r.x + 420.0);
                 chip(
                     cx,

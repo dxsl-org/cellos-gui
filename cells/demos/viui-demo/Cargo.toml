@@ -10,11 +10,11 @@ name = "viui-demo"
 path = "src/main.rs"
 
 [dependencies]
-lipos = { path = "../../../libs/lipos", version = "0.3.0" }
+lipos = { version = "0.5.1", default-features = false }
 lipos-cellos = { path = "../../../libs/lipos-cellos", version = "0.3.0" }
 ostd = { path = "../../../../libs/ostd", version = "0.2.0", features = ["display"] }
-lipos-raster = { path = "../../../libs/lipos-raster", version = "0.3.0" }
-lipos-fonts = { path = "../../../libs/lipos-fonts", version = "0.3.0" }
+lipos-raster = "0.5.1"
+lipos-fonts = "0.5.1"
 abi  = { path = "../../../../libs/abi", version = "0.1.0" }
 wire = { path = "../../../../libs/wire", version = "0.1.0" }
 display-proto = { path = "../../../../libs/display-proto", version = "0.1.0" }
@@ -22,5 +22,5 @@ display-proto = { path = "../../../../libs/display-proto", version = "0.1.0" }
 # lipos-build compiles for HOST (build-dependencies always use host target).
 # It finds counter.lipos, generates counter.rs into $OUT_DIR.
 [build-dependencies]
-lipos-build = { path = "../../../tools/lipos-build", version = "0.3.0" }
+lipos-build = "0.5.1"
 cell-build = { path = "../../../../libs/cell-build", version = "0.2.0" }

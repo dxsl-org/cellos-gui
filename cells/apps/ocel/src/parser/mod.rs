@@ -1,84 +1,91 @@
 // SPDX-License-Identifier: MIT
-//! Content parsers and auto-detection for Ocel.
+//! Content parsers and Cellos resource-loader glue delegating to `ocel-readability`
+//! and `lipos-html`.
 
 extern crate alloc;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-pub mod css;
-pub mod feed;
-pub mod html;
-pub mod markdown;
-pub mod readability;
-pub mod syntax;
-pub mod web;
-use crate::doc::DocNode;
+pub use lipos_html::{syntax, web};
+pub use ocel_readability::{readability, DecodedImage, DocFormat, DocNode};
 
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub enum DocFormat {
-    Markdown,
-    Html,
-    PlainText,
-    Source(syntax::Language),
-    Feed,
+pub mod html {
+    pub use ocel_readability::html::{resource_references_checked, HtmlOutput, ScriptSource};
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn parse_html(input: &str) -> HtmlOutput {
+        parse_html_with_base(input, None)
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn parse_html_with_base(input: &str, base_url: Option<&str>) -> HtmlOutput {
+        let mut loader = super::cellos_image_loader;
+        ocel_readability::html::parse_html_with_loader(input, base_url, Some(&mut loader))
+    }
+
+    pub fn parse_html_with_base_checked(
+        input: &str,
+        base_url: Option<&str>,
+    ) -> Result<HtmlOutput, alloc::string::String> {
+        let mut loader = super::cellos_image_loader;
+        ocel_readability::html::parse_html_with_loader_checked(input, base_url, Some(&mut loader))
+    }
+
+    pub fn arena_to_doc_nodes_with_base(
+        arena: &dom_arena::DocumentArena,
+        base_url: Option<&str>,
+    ) -> alloc::vec::Vec<ocel_readability::DocNode> {
+        let mut loader = super::cellos_image_loader;
+        ocel_readability::html::arena_to_doc_nodes_with_loader(arena, base_url, Some(&mut loader))
+    }
 }
 
-impl DocFormat {
-    pub fn detect_from_url_or_content(url: &str, content: &str) -> Self {
-        let path = url.split(['?', '#']).next().unwrap_or(url);
-        let lower = path.to_ascii_lowercase();
-        let trimmed = content.trim_start();
+pub mod markdown {
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn parse_markdown(input: &str) -> alloc::vec::Vec<ocel_readability::DocNode> {
+        parse_markdown_with_base(input, None)
+    }
 
-        if lower.ends_with(".rss")
-            || lower.ends_with("/rss")
-            || lower.ends_with(".atom")
-            || lower.ends_with("/feed")
-            || ((lower.ends_with(".xml") || trimmed.starts_with("<?xml"))
-                && (trimmed.contains("<rss")
-                    || trimmed.contains("<feed")
-                    || trimmed.contains("<channel")))
-        {
-            return Self::Feed;
-        }
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn parse_markdown_with_base(
+        input: &str,
+        base_url: Option<&str>,
+    ) -> alloc::vec::Vec<ocel_readability::DocNode> {
+        let mut loader = super::cellos_image_loader;
+        ocel_readability::markdown::parse_markdown_with_loader(input, base_url, Some(&mut loader))
+    }
+}
 
-        if let Some(language) = syntax::Language::from_url(path) {
-            return Self::Source(language);
-        }
-        if lower.ends_with(".json") || lower.ends_with(".jsonc") {
-            return Self::Source(syntax::Language::Json);
-        }
-        if lower.ends_with(".xml") || lower.ends_with(".svg") {
-            return Self::Source(syntax::Language::Xml);
-        }
-        if lower.ends_with(".md") || lower.ends_with(".markdown") {
-            return Self::Markdown;
-        }
-        if lower.ends_with(".html") || lower.ends_with(".htm") {
-            return Self::Html;
-        }
-        if lower.ends_with(".txt") || lower.ends_with(".log") {
-            return Self::PlainText;
-        }
+pub mod feed {
+    pub fn parse_feed_to_nodes(
+        content: &str,
+        base_url: Option<&str>,
+    ) -> alloc::vec::Vec<ocel_readability::DocNode> {
+        let resolver = |base: &str, rel: &str| crate::resources::resolve(base, rel).ok();
+        ocel_readability::feed::parse_feed_to_nodes_with_resolver(
+            content,
+            base_url,
+            Some(&resolver),
+        )
+    }
+}
 
-        // Content sniffing if extension is ambiguous or missing
-        let trimmed = content.trim_start();
-        if ["<!doctype", "<html", "<head", "<body"]
-            .iter()
-            .any(|prefix| {
-                trimmed
-                    .as_bytes()
-                    .get(..prefix.len())
-                    .is_some_and(|start| start.eq_ignore_ascii_case(prefix.as_bytes()))
-            })
-        {
-            return Self::Html;
+fn cellos_image_loader(base_url: Option<&str>, src: &str) -> Option<DecodedImage> {
+    let base = base_url?;
+    if base.is_empty() {
+        return None;
+    }
+    let bytes = crate::resources::load_binary(base, src).ok()?;
+    match crate::image::decode(&bytes) {
+        Some(img) => Some(DecodedImage {
+            width: img.width,
+            height: img.height,
+            pixels: img.pixels,
+        }),
+        None => {
+            ostd::io::println(&alloc::format!("[ocel] image decode failed for: {}", src));
+            None
         }
-
-        if trimmed.starts_with("# ") || trimmed.starts_with("## ") || trimmed.contains("\n# ") {
-            return Self::Markdown;
-        }
-
-        Self::PlainText
     }
 }
 
@@ -99,37 +106,15 @@ pub fn parse_content_with_base(
     content: &str,
     base_url: Option<&str>,
 ) -> ParsedContent {
-    match format {
-        DocFormat::Markdown => (
-            markdown::parse_markdown_with_base(content, base_url),
-            Vec::new(),
-            None,
-        ),
-        DocFormat::Html => {
-            let res = html::parse_html_with_base(content, base_url);
-            (res.nodes, res.scripts, Some(res.arena))
-        }
-        DocFormat::Feed => (
-            feed::parse_feed_to_nodes(content, base_url),
-            Vec::new(),
-            None,
-        ),
-        DocFormat::Source(language) => (
-            alloc::vec![DocNode::CodeBlock {
-                lang: String::from(language.name()),
-                lines: content.lines().map(String::from).collect(),
-            }],
-            Vec::new(),
-            None,
-        ),
-        DocFormat::PlainText => {
-            let mut lines = Vec::new();
-            for l in content.lines() {
-                lines.push(String::from(l));
-            }
-            (alloc::vec![DocNode::RawLines { lines }], Vec::new(), None)
-        }
-    }
+    let mut loader = cellos_image_loader;
+    let resolver = |base: &str, rel: &str| crate::resources::resolve(base, rel).ok();
+    ocel_readability::parse_content_with_loader(
+        format,
+        content,
+        base_url,
+        Some(&mut loader),
+        Some(&resolver),
+    )
 }
 
 pub fn parse_content_with_base_checked(
@@ -205,108 +190,4 @@ fn validate_images<'a>(
         }
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod detection_tests {
-    use super::DocFormat;
-
-    #[test]
-    fn extensionless_html_is_case_insensitive() {
-        for prefix in [
-            "<!doctype html>",
-            "<!DOCTYPE HTML>",
-            "<HtMl>",
-            "<HEAD>",
-            "<BoDy>",
-        ] {
-            let content = alloc::format!(" \n{prefix}<p>Example Domain</p>");
-            assert_eq!(
-                DocFormat::detect_from_url_or_content("http://example.com/", &content),
-                DocFormat::Html
-            );
-        }
-        assert_eq!(
-            DocFormat::detect_from_url_or_content("file:///source.txt", "<!doctype html>"),
-            DocFormat::PlainText
-        );
-        assert_eq!(
-            DocFormat::detect_from_url_or_content("file:///app.json", "{}"),
-            DocFormat::Source(super::syntax::Language::Json)
-        );
-        assert_eq!(
-            DocFormat::detect_from_url_or_content("file:///tsconfig.jsonc", "{ /* comment */ }"),
-            DocFormat::Source(super::syntax::Language::Json)
-        );
-        assert_eq!(
-            DocFormat::detect_from_url_or_content("file:///manifest.xml", "<manifest></manifest>"),
-            DocFormat::Source(super::syntax::Language::Xml)
-        );
-        assert_eq!(
-            DocFormat::detect_from_url_or_content("https://news.ycombinator.com/rss", ""),
-            DocFormat::Feed
-        );
-        assert_eq!(
-            DocFormat::detect_from_url_or_content("https://blog.test/feed.atom", ""),
-            DocFormat::Feed
-        );
-        assert_eq!(
-            DocFormat::detect_from_url_or_content(
-                "https://news.test/feed.xml",
-                "<rss version='2.0'><channel><title>News</title></channel></rss>"
-            ),
-            DocFormat::Feed
-        );
-    }
-
-    #[test]
-    fn test_rss_and_atom_feed_parsing() {
-        let rss_xml = r#"
-            <rss version="2.0">
-                <channel>
-                    <title>CellOS Engineering Feed</title>
-                    <description>Updates from the microkernel development team</description>
-                    <link>https://cellos.org</link>
-                    <item>
-                        <title>Announcing CellOS G2 Architecture</title>
-                        <link>https://cellos.org/posts/g2-launch</link>
-                        <pubDate>Mon, 19 Oct 2026 09:00:00 GMT</pubDate>
-                        <description>Formal memory isolation combined with single address space performance.</description>
-                    </item>
-                    <item>
-                        <title>Universal Reader Engine Released</title>
-                        <link>https://cellos.org/posts/reader-engine</link>
-                        <pubDate>Sun, 18 Oct 2026 15:30:00 GMT</pubDate>
-                        <description>Ocel gains Bionic Reading, RSS feed parsing and multi-page stitching.</description>
-                    </item>
-                </channel>
-            </rss>
-        "#;
-        let nodes = super::feed::parse_feed_to_nodes(rss_xml, Some("https://cellos.org/"));
-        assert!(nodes.iter().any(|n| matches!(n, super::DocNode::Heading { text, .. } if text.contains("CellOS Engineering Feed"))));
-        assert!(nodes.iter().any(|n| matches!(n, super::DocNode::ListItem { spans, .. } if spans.iter().any(|s| s.text == "Announcing CellOS G2 Architecture" && s.link.as_deref() == Some("https://cellos.org/posts/g2-launch")))));
-        assert!(nodes.iter().any(|n| matches!(n, super::DocNode::ListItem { spans, .. } if spans.iter().any(|s| s.text == "Universal Reader Engine Released"))));
-        assert!(nodes.iter().any(|n| match n {
-            super::DocNode::Paragraph { spans } => spans
-                .iter()
-                .any(|s| s.text.contains("Formal memory isolation")),
-            _ => false,
-        }));
-
-        let atom_xml = r#"
-            <feed xmlns="http://www.w3.org/2005/Atom">
-                <title>Hacker News Atom</title>
-                <subtitle>Technology news feed</subtitle>
-                <entry>
-                    <title>Show HN: Ocel Fast Reader</title>
-                    <link href="https://news.ycombinator.com/item?id=99999" />
-                    <published>2026-10-19T10:00:00Z</published>
-                    <summary>A native lightweight document and feed viewer.</summary>
-                </entry>
-            </feed>
-        "#;
-        let atom_nodes = super::feed::parse_feed_to_nodes(atom_xml, None);
-        assert!(atom_nodes.iter().any(|n| matches!(n, super::DocNode::Heading { text, .. } if text.contains("Hacker News Atom"))));
-        assert!(atom_nodes.iter().any(|n| matches!(n, super::DocNode::ListItem { spans, .. } if spans.iter().any(|s| s.text == "Show HN: Ocel Fast Reader" && s.link.as_deref() == Some("https://news.ycombinator.com/item?id=99999")))));
-    }
 }

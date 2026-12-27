@@ -13,18 +13,22 @@ extern crate alloc;
 use alloc::format;
 
 mod clipboard;
-mod grid;
 mod keymap;
-#[cfg(test)]
-mod roundtrip;
-mod selection;
 mod session;
-mod sink;
 
+#[cfg(test)]
+use cellos_terminal::{cell_colors, resolve_color as resolve};
+use cellos_terminal::{
+    paint_terminal_grid, TermColors, TerminalRenderOptions, DEFAULT_FONT_PX as FONT_PX,
+    DEFAULT_PAD_X as PAD_X, DEFAULT_PAD_Y as PAD_Y,
+};
+#[cfg(test)]
+use cellos_vt::{Color as GridColor, TerminalCell, Width};
+use cellos_vt::{Geometry, Selector};
 use display_proto::PixelFormat;
+#[cfg(test)]
 use lipos::render::Color;
-use lipos::surface::fill_rect;
-use lipos::theme::{self, Theme};
+use lipos::theme;
 use lipos_cellos::Surface;
 use lipos_raster::icons::LineIcon;
 use lipos_text::fonts::{FontId, Fonts};
@@ -32,9 +36,7 @@ use ostd::display::{poll_surface_events, SurfaceEvent, ViSurface};
 use ostd::input::{InputEvent, KeyState, MouseButton};
 use ostd::syscall::{sys_get_resolution, sys_set_timer, sys_yield};
 
-use crate::grid::{Color as GridColor, TerminalCell, Width};
 use crate::keymap::{clip_chord, ClipChord};
-use crate::selection::{Geometry, Selector};
 use crate::session::{Pasted, TerminalSession, MAX_COLS, MAX_ROWS, MIN_COLS, MIN_ROWS};
 
 abi::declare_manifest!(block_io = false, network = false, spawn = true);
@@ -97,85 +99,28 @@ impl TerminalApp {
 
     pub fn render(&self, surf: &mut Surface, fonts: &mut Fonts) {
         let colors = TermColors::of(&lipos_cellos::design::theme());
-        let sw = self.width;
-        let sh = self.height;
-        let surf_w = surf.width();
-        let surf_h = surf.height();
-        let stride = surf.stride();
-        let grid = &self.session.grid;
-        fill_rect(surf, 0, 0, sw, sh, colors.bg);
-
-        // Pass 1: cell backgrounds that differ from the window background. All fills come
-        // before any glyph so a glyph's 2 px clip overhang is never painted over.
-        for (col_x, row_y, cell, span, selected) in self.visible_cells() {
-            let (_, bg) = cell_colors(cell, colors, selected);
-            if bg != colors.bg {
-                fill_rect(
-                    surf,
-                    col_x as i32,
-                    row_y as i32,
-                    (self.cell_w * span as f32) as u32,
-                    self.cell_h as u32,
-                    bg,
-                );
-            }
-        }
-
-        // Pass 2: glyphs (character plus its combining mark), bold in the bold face.
-        for (col_x, row_y, cell, span, selected) in self.visible_cells() {
-            if cell.ch == ' ' && cell.mark.is_none() {
-                continue;
-            }
-            let mut buf = [0u8; 8];
-            let len = cell.ch.encode_utf8(&mut buf).len();
-            let len = len
-                + cell
-                    .mark
-                    .map_or(0, |mark| mark.encode_utf8(&mut buf[len..]).len());
-            let text = core::str::from_utf8(&buf[..len]).unwrap_or("\u{fffd}");
-            let (fg, _) = cell_colors(cell, colors, selected);
-            let face = if cell.pen.bold {
-                FontId::MONO_BOLD
-            } else {
-                FontId::MONO
-            };
-            let clip = (
-                col_x as i32,
-                row_y as i32,
-                (col_x + self.cell_w * span as f32) as i32 + 2,
-                (row_y + self.cell_h) as i32,
-            );
-            let run = fonts.shape(text, face, FONT_PX);
-            fonts.draw_run(
-                surf.pixels_mut(),
-                (surf_w, surf_h, stride),
-                (col_x, row_y),
-                &run,
-                [fg.b(), fg.g(), fg.r(), fg.a()],
-                clip,
-            );
-        }
-
-        // Cursor block, unless the program hid it (?25l).
-        if grid.cursor_visible() {
-            let cur_x = PAD_X + grid.cursor_x as f32 * self.cell_w;
-            let cur_y = PAD_Y + grid.cursor_y as f32 * self.cell_h;
-            if cur_x + self.cell_w <= sw as f32 && cur_y + self.cell_h <= sh as f32 {
-                fill_rect(
-                    surf,
-                    cur_x as i32,
-                    cur_y as i32 + 2,
-                    self.cell_w as u32,
-                    (self.cell_h - 4.0) as u32,
-                    colors.cursor,
-                );
-            }
-        }
-        surf.damage_all();
+        let opts = TerminalRenderOptions {
+            width: self.width,
+            height: self.height,
+            cell_w: self.cell_w,
+            cell_h: self.cell_h,
+            font_px: FONT_PX,
+            pad_x: PAD_X,
+            pad_y: PAD_Y,
+        };
+        paint_terminal_grid(
+            surf,
+            fonts,
+            &self.session.grid,
+            self.selector.selection(),
+            colors,
+            opts,
+        );
     }
 
     /// Every cell that fits the window and draws something itself (no wide-character
     /// trailing halves), with its pixel origin, column span and whether it is selected.
+    #[cfg(test)]
     fn visible_cells(&self) -> impl Iterator<Item = (f32, f32, &TerminalCell, usize, bool)> + '_ {
         let grid = &self.session.grid;
         let selection = self.selector.selection();
@@ -203,12 +148,14 @@ impl TerminalApp {
 
     /// Where the grid sits in the window, for mouse selection.
     fn geometry(&self) -> Geometry {
-        Geometry {
-            cell_w: self.cell_w,
-            cell_h: self.cell_h,
-            cols: self.session.grid.cols,
-            rows: self.session.grid.rows,
-        }
+        Geometry::with_padding(
+            self.cell_w,
+            self.cell_h,
+            self.session.grid.cols,
+            self.session.grid.rows,
+            PAD_X,
+            PAD_Y,
+        )
     }
 
     /// Ctrl+Shift+C: the selection's text onto the clipboard; no selection, nothing.
@@ -235,32 +182,6 @@ impl TerminalApp {
     }
 }
 
-/// Default text, window background and cursor colours, taken from the session palette so
-/// the Terminal matches the desktop; explicit ANSI/indexed/RGB colours keep their values.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct TermColors {
-    fg: Color,
-    bg: Color,
-    /// Translucent block over the cursor cell, so the glyph under it stays visible.
-    cursor: Color,
-}
-
-impl TermColors {
-    const CURSOR_ALPHA: u8 = 160;
-
-    fn of(theme: &dyn Theme) -> Self {
-        Self {
-            fg: theme.text_primary(),
-            bg: theme.bg(),
-            cursor: theme.accent().with_alpha(Self::CURSOR_ALPHA),
-        }
-    }
-}
-
-const PAD_X: f32 = 8.0;
-const PAD_Y: f32 = 6.0;
-const FONT_PX: f32 = 14.0;
-
 /// Grid size for a window: the whole cells that fit right of `PAD_X` and below `PAD_Y`,
 /// where the renderer places cell (0, 0), so every cell of the grid is drawn in full and
 /// the session is told exactly the drawn size. Clamped to what the session accepts; only
@@ -272,60 +193,6 @@ pub fn grid_dims(width: u32, height: u32, cell_w: f32, cell_h: f32) -> (usize, u
         cols.clamp(MIN_COLS, MAX_COLS),
         rows.clamp(MIN_ROWS, MAX_ROWS),
     )
-}
-
-/// The 16 ANSI colours (SGR 30-37 / 90-97 and indexes 0-15).
-const ANSI: [(u8, u8, u8); 16] = [
-    (0, 0, 0),
-    (205, 49, 49),
-    (13, 188, 121),
-    (229, 229, 16),
-    (36, 114, 200),
-    (188, 63, 188),
-    (17, 168, 205),
-    (229, 229, 229),
-    (102, 102, 102),
-    (241, 76, 76),
-    (35, 209, 139),
-    (245, 245, 67),
-    (59, 142, 234),
-    (214, 112, 214),
-    (41, 184, 219),
-    (255, 255, 255),
-];
-
-/// Pixel colour of a cell colour: ANSI 16, the 6x6x6 cube (16-231), the grey ramp
-/// (232-255) or RGB.
-fn resolve(color: GridColor, default: Color) -> Color {
-    const LEVELS: [u8; 6] = [0, 95, 135, 175, 215, 255];
-    match color {
-        GridColor::Default => default,
-        GridColor::Rgb(r, g, b) => Color::rgb(r, g, b),
-        GridColor::Indexed(n @ 0..=15) => {
-            let (r, g, b) = ANSI[n as usize];
-            Color::rgb(r, g, b)
-        }
-        GridColor::Indexed(n @ 16..=231) => {
-            let i = (n - 16) as usize;
-            Color::rgb(LEVELS[i / 36], LEVELS[i / 6 % 6], LEVELS[i % 6])
-        }
-        GridColor::Indexed(n) => {
-            let v = 8 + 10 * (n - 232);
-            Color::rgb(v, v, v)
-        }
-    }
-}
-
-/// Foreground and background pixels of a cell; inverse swaps the resolved pair, and so
-/// does selection (a selected inverse cell shows its plain colours).
-fn cell_colors(cell: &TerminalCell, colors: TermColors, selected: bool) -> (Color, Color) {
-    let fg = resolve(cell.pen.fg, colors.fg);
-    let bg = resolve(cell.pen.bg, colors.bg);
-    if cell.pen.inverse != selected {
-        (bg, fg)
-    } else {
-        (fg, bg)
-    }
 }
 
 /// The Terminal window. Closing it ends the shell and the Cell.

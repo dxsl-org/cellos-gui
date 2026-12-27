@@ -12,25 +12,26 @@ path = "src/main.rs"
 [features]
 # No explicit embedded feature: Cargo feature unification must not enable both profiles.
 default = []
-desktop = []
+desktop = ["ocel-readability/desktop", "lipos-html/desktop"]
 
 [dependencies]
 ostd = { path = "../../../../libs/ostd", version = "0.2.0", features = ["display"] }
-lipos-raster = { path = "../../../libs/lipos-raster", version = "0.3.0" }
-lipos-text = { path = "../../../libs/lipos-text", version = "0.3.0" }
+lipos-raster = "0.5.1"
+lipos-text = "0.5.1"
 abi = { path = "../../../../libs/abi", version = "0.1.0" }
 wire = { path = "../../../../libs/wire", version = "0.1.0" }
 display-proto = { path = "../../../../libs/display-proto", version = "0.1.0" }
-lipos = { path = "../../../libs/lipos", version = "0.3.0" }
+lipos = { version = "0.5.1", default-features = false }
 lipos-cellos = { path = "../../../libs/lipos-cellos", version = "0.3.0" }
-dom-arena = { path = "../../../libs/dom-arena", version = "0.1.0" }
+dom-arena = "0.1.0"
+ocel-readability = "0.1.0"
+lipos-html = "0.1.0"
 ocel-pdf-proto = { path = "../../../libs/ocel-pdf-proto", version = "0.1.0" }
 ocel-service-proto = { path = "../../../libs/ocel-service-proto", version = "0.1.0" }
 postcard = { version = "1.0", default-features = false, features = ["alloc"] }
 zune-core = { version = "0.5.3", default-features = false }
 zune-png = { version = "0.5.2", default-features = false }
 zune-jpeg = { version = "0.5.15", default-features = false }
-taffy = { version = "=0.14.0", default-features = false, features = ["alloc", "taffy_tree", "block_layout", "flexbox", "grid", "calc"] }
 ai-image-webp = { version = "0.2.4", default-features = false }
 no_std_io = { version = "0.6", default-features = false }
 
