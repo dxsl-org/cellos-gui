@@ -52,9 +52,7 @@ pub fn build_terminal_ui(
         let mut st = event_store.borrow_mut();
         let changed = match event {
             Event::MousePress { pos, button } => st.on_pointer_press(*pos, *button, now_ms),
-            Event::TouchBegin { pos, .. } => {
-                st.on_pointer_press(*pos, MouseButton::Left, now_ms)
-            }
+            Event::TouchBegin { pos, .. } => st.on_pointer_press(*pos, MouseButton::Left, now_ms),
             Event::MouseMove { pos } | Event::TouchMove { pos, .. } => st.on_pointer_move(*pos),
             Event::MouseRelease { .. } | Event::TouchEnd { .. } => st.on_pointer_release(),
             Event::Scroll { pos, delta_y, .. } => st.on_scroll(*pos, *delta_y),
@@ -185,7 +183,10 @@ mod tests {
 
         // Hit targets for all symbols, 8 timeframes, tools, and BUY/SELL buttons must be populated.
         let hit_count = store.borrow().hits.len();
-        assert!(hit_count >= 35, "expected rich interactive hit map, got {hit_count}");
+        assert!(
+            hit_count >= 35,
+            "expected rich interactive hit map, got {hit_count}"
+        );
 
         // Place a market LONG via GUI hit handler and advance 2 live market ticks.
         store
@@ -195,9 +196,10 @@ mod tests {
 
         // Select Fibonacci drawing tool and place 2 anchor points on the chart viewport.
         let vp_rect = store.borrow().viewport.price_rect;
-        store
-            .borrow_mut()
-            .apply_hit(HitTarget::SelectTool(ChartTool::FibRetracement), EPOCH_BASE_MS);
+        store.borrow_mut().apply_hit(
+            HitTarget::SelectTool(ChartTool::FibRetracement),
+            EPOCH_BASE_MS,
+        );
         app.tick(&[
             Event::MousePress {
                 pos: lipos::layout::Point::new(vp_rect.x + 80.0, vp_rect.y + 120.0),

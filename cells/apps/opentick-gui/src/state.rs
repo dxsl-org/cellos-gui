@@ -12,9 +12,7 @@ use opentick_core::geometry::{
 use opentick_core::json;
 use opentick_core::replay::ReplayState;
 use opentick_core::series::tail;
-use opentick_core::state::{
-    bars_for, remember_replay_time, replay_cutoff, to_micro, AppState,
-};
+use opentick_core::state::{bars_for, remember_replay_time, replay_cutoff, to_micro, AppState};
 use opentick_core::types::{Candle, OrderKind, Side, Timeframe, PRICE_SCALE};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -198,7 +196,9 @@ impl GuiStore {
             sl_ticks: 50,
             tp_ticks: 100,
             blotter_tab: BlotterTab::Positions,
-            status_banner: String::from("LIVE · CELLOS NATIVE LIPOS ENGINE ($100,000 PAPER ACCOUNT)"),
+            status_banner: String::from(
+                "LIVE · CELLOS NATIVE LIPOS ENGINE ($100,000 PAPER ACCOUNT)",
+            ),
             last_event_seq: 0,
             hits: Vec::with_capacity(96),
             viewport: ChartViewport::default(),
@@ -207,10 +207,10 @@ impl GuiStore {
 
     pub fn unit_step_micro(&self) -> i64 {
         match self.active_symbol {
-            1 => 10_000,        // 0.01 BTC per step (10 steps = 0.10 BTC)
-            2 => 100_000,       // 0.10 ETH per step (10 steps = 1.00 ETH)
-            3 => 1_000_000,     // 1.00 SOL per step (10 steps = 10.0 SOL)
-            _ => 100_000_000,   // 100 XRP per step (10 steps = 1000 XRP)
+            1 => 10_000,      // 0.01 BTC per step (10 steps = 0.10 BTC)
+            2 => 100_000,     // 0.10 ETH per step (10 steps = 1.00 ETH)
+            3 => 1_000_000,   // 1.00 SOL per step (10 steps = 10.0 SOL)
+            _ => 100_000_000, // 100 XRP per step (10 steps = 1000 XRP)
         }
     }
 
@@ -257,7 +257,8 @@ impl GuiStore {
                 } else if ev.json.contains("\"type\":\"close\"") {
                     self.status_banner = String::from("AUTO-CLOSE TRIGGERED (SL/TP/LIQUIDATION)");
                 } else if ev.json.contains("\"type\":\"rejected\"") {
-                    self.status_banner = String::from("PENDING ORDER REJECTED: INSUFFICIENT MARGIN");
+                    self.status_banner =
+                        String::from("PENDING ORDER REJECTED: INSUFFICIENT MARGIN");
                 }
             }
         }
@@ -300,7 +301,8 @@ impl GuiStore {
         };
         if let Some((start_x, start_pan)) = self.drag_origin {
             if self.viewport.price_rect.w > 10.0 && self.viewport.bar_count > 0 {
-                let px_per_bar = (self.viewport.price_rect.w / self.viewport.bar_count as f32).max(2.0);
+                let px_per_bar =
+                    (self.viewport.price_rect.w / self.viewport.bar_count as f32).max(2.0);
                 let delta_bars = ((pos.x - start_x) / px_per_bar) as isize;
                 let next_pan = (start_pan as isize + delta_bars).clamp(0, 20_000) as usize;
                 self.pan_right_bars = next_pan;
@@ -381,7 +383,8 @@ impl GuiStore {
                 stop_price: price,
                 text: format!("Note #{id} @ {:.2}", price),
             });
-            self.status_banner = format!("Placed {} @ {:.2}", self.active_tool.short_label(), price);
+            self.status_banner =
+                format!("Placed {} @ {:.2}", self.active_tool.short_label(), price);
             return;
         }
 
@@ -613,10 +616,12 @@ impl GuiStore {
                 self.qty_steps = (qty_micro / step).clamp(1, 50_000);
             }
             HitTarget::StepPriceOffset(delta) => {
-                self.limit_offset_ticks = (self.limit_offset_ticks + delta as i64).clamp(-5_000, 5_000);
+                self.limit_offset_ticks =
+                    (self.limit_offset_ticks + delta as i64).clamp(-5_000, 5_000);
             }
             HitTarget::StepStopOffset(delta) => {
-                self.stop_offset_ticks = (self.stop_offset_ticks + delta as i64).clamp(-5_000, 5_000);
+                self.stop_offset_ticks =
+                    (self.stop_offset_ticks + delta as i64).clamp(-5_000, 5_000);
             }
             HitTarget::StepSlTicks(delta) => {
                 self.sl_ticks = (self.sl_ticks + delta as i64).clamp(0, 10_000);

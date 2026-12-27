@@ -133,6 +133,7 @@ pub fn validate_css(css: &str) -> Result<(), String> {
 }
 
 /// Match the tokenizer's stack without allocating tokens or attacker-sized stacks.
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn validate_html(text: &str) -> Result<(), String> {
     validate_text(text)?;
     let mut stack = [""; MAX_DOM_DEPTH];
@@ -283,6 +284,7 @@ pub fn image_bytes(data: &[u8]) -> Result<usize, String> {
 
 /// Number of characters after an already-consumed '<' in a raw-text end tag.
 /// HTML whitespace is permitted after the case-insensitive tag name.
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn rawtext_close_chars(mut chars: impl Iterator<Item = char>, name: &str) -> Option<usize> {
     if chars.next() != Some('/') {
         return None;
@@ -307,6 +309,7 @@ pub fn rawtext_close_chars(mut chars: impl Iterator<Item = char>, name: &str) ->
     }
 }
 
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn rawtext_end(text: &str, name: &str) -> Option<(usize, usize)> {
     for (index, c) in text.char_indices() {
         if c == '<' {

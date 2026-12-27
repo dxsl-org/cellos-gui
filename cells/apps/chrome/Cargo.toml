@@ -11,13 +11,13 @@ path = "src/main.rs"
 
 [dependencies]
 ostd = { path = "../../../../libs/ostd", version = "0.2.0", features = ["display"] }
-lipos-raster = { path = "../../../libs/lipos-raster", version = "0.3.0" }
-lipos-text = { path = "../../../libs/lipos-text", version = "0.3.0" }
-lipos-fonts = { path = "../../../libs/lipos-fonts", version = "0.3.0" }
+lipos-raster = "0.5.1"
+lipos-text = "0.5.1"
+lipos-fonts = "0.5.1"
 abi  = { path = "../../../../libs/abi", version = "0.1.0" }
 wire = { path = "../../../../libs/wire", version = "0.1.0" }
 display-proto = { path = "../../../../libs/display-proto", version = "0.1.0" }
-lipos = { path = "../../../libs/lipos", version = "0.3.0" }
+lipos = { version = "0.5.1", default-features = false }
 lipos-cellos = { path = "../../../libs/lipos-cellos", version = "0.3.0" }
 
 [build-dependencies]

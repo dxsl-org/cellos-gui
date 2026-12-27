@@ -362,6 +362,7 @@ pub fn resolve(base: &str, reference: &str) -> Result<String, String> {
 /// Resolve a hyperlink target (<a href="...">) against the base document URL.
 /// Unlike sub-resource resolution, hyperlinks are unrestricted navigation targets
 /// and MUST preserve cross-site links, anchors, and queries.
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn resolve_hyperlink(base: &str, reference: &str) -> Option<String> {
     let reference = reference.trim();
     if reference.is_empty() || reference.starts_with("javascript:") {

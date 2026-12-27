@@ -92,7 +92,12 @@ pub fn paint_chart_area(cx: &mut RenderCtx<'_>, area: Rect, store: &mut GuiStore
     max_p += pad;
 
     let vp = ChartViewport {
-        price_rect: Rect::new(main_rect.x, main_rect.y + 22.0, main_rect.w, (main_rect.h - 22.0).max(20.0)),
+        price_rect: Rect::new(
+            main_rect.x,
+            main_rect.y + 22.0,
+            main_rect.w,
+            (main_rect.h - 22.0).max(20.0),
+        ),
         min_price: min_p,
         max_price: max_p,
         bar_count: shown.len(),
@@ -130,7 +135,10 @@ pub fn paint_chart_area(cx: &mut RenderCtx<'_>, area: Rect, store: &mut GuiStore
     let step_px = vp.price_rect.w / (shown.len() as f32);
     let stride = (shown.len() / 6).max(1);
     let time_y = area.y + usable_h;
-    cx.canvas.fill_rect(Rect::new(area.x, time_y, area.w, time_axis_h), pal::BG_PANEL);
+    cx.canvas.fill_rect(
+        Rect::new(area.x, time_y, area.w, time_axis_h),
+        pal::BG_PANEL,
+    );
     cx.canvas.draw_line(
         Point::new(area.x, time_y),
         Point::new(area.x + area.w, time_y),
@@ -139,11 +147,8 @@ pub fn paint_chart_area(cx: &mut RenderCtx<'_>, area: Rect, store: &mut GuiStore
     for (i, c) in shown.iter().enumerate() {
         if i % stride == 0 {
             let x = vp.bar_index_to_x(i);
-            cx.canvas.draw_line(
-                Point::new(x, area.y),
-                Point::new(x, time_y),
-                pal::GRID,
-            );
+            cx.canvas
+                .draw_line(Point::new(x, area.y), Point::new(x, time_y), pal::GRID);
             let ts = format_utc_short(c.time, store.active_tf);
             cx.draw_text_at_size(Point::new(x - 18.0, time_y + 4.0), &ts, pal::TEXT_DIM, 10.0);
         }
@@ -211,13 +216,22 @@ pub fn paint_chart_area(cx: &mut RenderCtx<'_>, area: Rect, store: &mut GuiStore
             continue;
         }
         let entry = json::micro(pos.entry_micro);
-        let col = if pos.side == Side::Long { pal::BULL } else { pal::BEAR };
+        let col = if pos.side == Side::Long {
+            pal::BULL
+        } else {
+            pal::BEAR
+        };
         draw_price_level(
             cx,
             &vp,
             entry,
             col,
-            &format!("{} {:.3} ({:+.2})", pos.side.label(), json::micro(pos.qty_micro), json::micro(pos.unrealized_pnl_micro)),
+            &format!(
+                "{} {:.3} ({:+.2})",
+                pos.side.label(),
+                json::micro(pos.qty_micro),
+                json::micro(pos.unrealized_pnl_micro)
+            ),
         );
         if pos.sl_micro > 0 {
             draw_price_level(cx, &vp, json::micro(pos.sl_micro), pal::BEAR, "SL");
@@ -249,7 +263,13 @@ pub fn paint_chart_area(cx: &mut RenderCtx<'_>, area: Rect, store: &mut GuiStore
     for alert in &store.core.alerts {
         if alert.symbol_id == sym {
             if let Some(lp) = line_price_at(alert, last_time) {
-                draw_price_level(cx, &vp, lp, pal::ALERT_GOLD, &format!("ALERT: {}", alert.label));
+                draw_price_level(
+                    cx,
+                    &vp,
+                    lp,
+                    pal::ALERT_GOLD,
+                    &format!("ALERT: {}", alert.label),
+                );
             }
         }
     }
@@ -287,14 +307,32 @@ pub fn paint_chart_area(cx: &mut RenderCtx<'_>, area: Rect, store: &mut GuiStore
     // 6. Bid / Ask / Last tags on right price axis.
     let m = &store.core.markets[store.active_market_idx()];
     let (bid, ask) = quote(m);
-    paint_axis_tag(cx, price_axis_rect, vp.price_to_y(ask), &format_price(ask), pal::BEAR.with_alpha(190));
-    paint_axis_tag(cx, price_axis_rect, vp.price_to_y(bid), &format_price(bid), pal::BULL.with_alpha(190));
+    paint_axis_tag(
+        cx,
+        price_axis_rect,
+        vp.price_to_y(ask),
+        &format_price(ask),
+        pal::BEAR.with_alpha(190),
+    );
+    paint_axis_tag(
+        cx,
+        price_axis_rect,
+        vp.price_to_y(bid),
+        &format_price(bid),
+        pal::BULL.with_alpha(190),
+    );
     let last_col = if shown.last().is_none_or(|c| c.close >= c.open) {
         pal::BULL
     } else {
         pal::BEAR
     };
-    paint_axis_tag(cx, price_axis_rect, vp.price_to_y(m.last_price), &format_price(m.last_price), last_col);
+    paint_axis_tag(
+        cx,
+        price_axis_rect,
+        vp.price_to_y(m.last_price),
+        &format_price(m.last_price),
+        last_col,
+    );
 
     // 7. Sub-panes (RSI / Stochastic & MACD / ATR).
     let mut cur_y = area.y + main_h;
@@ -330,7 +368,13 @@ pub fn paint_chart_area(cx: &mut RenderCtx<'_>, area: Rect, store: &mut GuiStore
             );
             if vp.price_rect.contains(hp) {
                 let hp_price = vp.y_to_price(hp.y);
-                paint_axis_tag(cx, price_axis_rect, hp.y, &format_price(hp_price), pal::BG_ACTIVE);
+                paint_axis_tag(
+                    cx,
+                    price_axis_rect,
+                    hp.y,
+                    &format_price(hp_price),
+                    pal::BG_ACTIVE,
+                );
             }
         }
     }
@@ -351,7 +395,12 @@ pub fn paint_chart_area(cx: &mut RenderCtx<'_>, area: Rect, store: &mut GuiStore
         pal::BEAR
     };
     cx.canvas.fill_rect(
-        Rect::new(main_rect.x + 6.0, main_rect.y + 3.0, (main_rect.w - 12.0).min(560.0), 18.0),
+        Rect::new(
+            main_rect.x + 6.0,
+            main_rect.y + 3.0,
+            (main_rect.w - 12.0).min(560.0),
+            18.0,
+        ),
         pal::BG_MAIN.with_alpha(210),
     );
     cx.draw_text_at_size(
@@ -390,7 +439,13 @@ fn paint_indicator_line(
     }
 }
 
-fn draw_price_level(cx: &mut RenderCtx<'_>, vp: &ChartViewport, price: f64, color: Color, tag: &str) {
+fn draw_price_level(
+    cx: &mut RenderCtx<'_>,
+    vp: &ChartViewport,
+    price: f64,
+    color: Color,
+    tag: &str,
+) {
     let y = vp.price_to_y(price);
     if y < vp.price_rect.y || y > vp.price_rect.y + vp.price_rect.h {
         return;
@@ -409,8 +464,10 @@ fn draw_price_level(cx: &mut RenderCtx<'_>, vp: &ChartViewport, price: f64, colo
 
 fn paint_axis_tag(cx: &mut RenderCtx<'_>, axis: Rect, y: f32, label: &str, bg: Color) {
     let clamped_y = y.clamp(axis.y + 8.0, axis.y + axis.h - 10.0);
-    cx.canvas
-        .fill_rect(Rect::new(axis.x + 2.0, clamped_y - 8.0, axis.w - 4.0, 16.0), bg);
+    cx.canvas.fill_rect(
+        Rect::new(axis.x + 2.0, clamped_y - 8.0, axis.w - 4.0, 16.0),
+        bg,
+    );
     cx.draw_text_at_size(
         Point::new(axis.x + 6.0, clamped_y - 6.0),
         label,
@@ -450,8 +507,12 @@ fn paint_drawing(cx: &mut RenderCtx<'_>, d: &ChartDrawing, shown: &[Candle], vp:
             );
         }
         ChartTool::Trendline => {
-            cx.canvas
-                .stroke_line(Point::new(x1, y1), Point::new(x2, y2), 1.8, pal::ACCENT_BLUE);
+            cx.canvas.stroke_line(
+                Point::new(x1, y1),
+                Point::new(x2, y2),
+                1.8,
+                pal::ACCENT_BLUE,
+            );
         }
         ChartTool::Ray | ChartTool::Extended => {
             let dx = x2 - x1;
@@ -488,7 +549,11 @@ fn paint_drawing(cx: &mut RenderCtx<'_>, d: &ChartDrawing, shown: &[Candle], vp:
             let rh = (y2 - y1).abs().max(2.0);
             cx.canvas
                 .fill_rect(Rect::new(rx, ry, rw, rh), pal::ACCENT_BLUE.with_alpha(38));
-            cx.canvas.draw_line(Point::new(rx, ry), Point::new(rx + rw, ry), pal::ACCENT_BLUE);
+            cx.canvas.draw_line(
+                Point::new(rx, ry),
+                Point::new(rx + rw, ry),
+                pal::ACCENT_BLUE,
+            );
             cx.canvas.draw_line(
                 Point::new(rx, ry + rh),
                 Point::new(rx + rw, ry + rh),
@@ -497,7 +562,12 @@ fn paint_drawing(cx: &mut RenderCtx<'_>, d: &ChartDrawing, shown: &[Candle], vp:
             if d.tool == ChartTool::Measure && d.p1 > 0.0 {
                 let pct = (d.p2 - d.p1) / d.p1 * 100.0;
                 let lbl = format!("{:+.2} ({:+.2}%)", d.p2 - d.p1, pct);
-                cx.draw_text_at_size(Point::new(rx + 4.0, ry + 4.0), &lbl, pal::TEXT_PRIMARY, 10.5);
+                cx.draw_text_at_size(
+                    Point::new(rx + 4.0, ry + 4.0),
+                    &lbl,
+                    pal::TEXT_PRIMARY,
+                    10.5,
+                );
             }
         }
         ChartTool::FibRetracement => {
@@ -514,8 +584,11 @@ fn paint_drawing(cx: &mut RenderCtx<'_>, d: &ChartDrawing, shown: &[Candle], vp:
             ] {
                 let p = d.p1 + (d.p2 - d.p1) * lvl;
                 let y = vp.price_to_y(p);
-                cx.canvas
-                    .draw_line(Point::new(rx, y), Point::new(rx + rw, y), col.with_alpha(200));
+                cx.canvas.draw_line(
+                    Point::new(rx, y),
+                    Point::new(rx + rw, y),
+                    col.with_alpha(200),
+                );
                 let tag = format!("{:.3} ({})", lvl, format_price(p));
                 cx.draw_text_at_size(Point::new(rx + 4.0, y - 11.0), &tag, col, 9.5);
             }
@@ -532,8 +605,11 @@ fn paint_drawing(cx: &mut RenderCtx<'_>, d: &ChartDrawing, shown: &[Candle], vp:
                 .fill_rect(Rect::new(rx, tp_top, rw, tp_h), pal::BULL_FILL);
             cx.canvas
                 .fill_rect(Rect::new(rx, sl_top, rw, sl_h), pal::BEAR_FILL);
-            cx.canvas
-                .draw_line(Point::new(rx, y1), Point::new(rx + rw, y1), pal::TEXT_PRIMARY);
+            cx.canvas.draw_line(
+                Point::new(rx, y1),
+                Point::new(rx + rw, y1),
+                pal::TEXT_PRIMARY,
+            );
             let risk = (d.p1 - d.stop_price).abs().max(1e-9);
             let rr = (d.p2 - d.p1).abs() / risk;
             cx.draw_text_at_size(
@@ -548,7 +624,12 @@ fn paint_drawing(cx: &mut RenderCtx<'_>, d: &ChartDrawing, shown: &[Candle], vp:
                 Rect::new(x1, y1 - 16.0, 120.0, 16.0),
                 pal::BG_ACTIVE.with_alpha(230),
             );
-            cx.draw_text_at_size(Point::new(x1 + 4.0, y1 - 14.0), &d.text, pal::ALERT_GOLD, 10.0);
+            cx.draw_text_at_size(
+                Point::new(x1 + 4.0, y1 - 14.0),
+                &d.text,
+                pal::ALERT_GOLD,
+                10.0,
+            );
         }
         ChartTool::Crosshair => {}
     }
@@ -643,7 +724,12 @@ fn paint_bottom_osc(
         OscPaneBottom::Macd => {
             let m = macd(context, 12, 26, 9);
             let mut max_abs = 1e-6_f64;
-            for pt in m.macd.iter().chain(m.signal.iter()).chain(m.histogram.iter()) {
+            for pt in m
+                .macd
+                .iter()
+                .chain(m.signal.iter())
+                .chain(m.histogram.iter())
+            {
                 if pt.time >= from && pt.value.abs() > max_abs {
                     max_abs = pt.value.abs();
                 }
@@ -674,7 +760,12 @@ fn paint_bottom_osc(
                                 pal::BEAR.with_alpha(150)
                             };
                             cx.canvas.fill_rect(
-                                Rect::new(x - bw * 0.5, y.min(zero_y), bw, (y - zero_y).abs().max(1.0)),
+                                Rect::new(
+                                    x - bw * 0.5,
+                                    y.min(zero_y),
+                                    bw,
+                                    (y - zero_y).abs().max(1.0),
+                                ),
                                 col,
                             );
                         }

@@ -17,7 +17,7 @@ mod browser_runtime;
 mod budget;
 mod doc;
 mod draw;
-mod image;
+use ocel_image as image;
 mod js;
 mod lease;
 mod loader;

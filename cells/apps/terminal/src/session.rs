@@ -15,9 +15,8 @@ use alloc::format;
 use ostd::input::KeyEvent;
 use terminal_sdk::{ChildPoll, FrontendHost, FrontendState, Status};
 
-use crate::grid::TerminalGrid;
 use crate::keymap::{idle_action, map_key, HostInput, IdleAction};
-use crate::sink::ByteSink;
+use cellos_vt::{ByteSink, TerminalGrid};
 
 /// Program the Terminal runs. Argv mirrors init's advisory `["sh"]`.
 pub const SHELL_PATH: &str = "/bin/cellbox";

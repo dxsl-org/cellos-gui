@@ -11,14 +11,14 @@ name = "opentick-gui"
 path = "src/main.rs"
 
 [dependencies]
-lipos = { path = "../../../libs/lipos", version = "0.3.0" }
-lipos-fonts = { path = "../../../libs/lipos-fonts", version = "0.3.0" }
-opentick-core = { path = "../../../../libs/opentick-core", version = "0.1.0" }
+lipos = { version = "0.5.1", default-features = false }
+lipos-fonts = "0.5.1"
+opentick-core = "0.1.0"
 
 [target.'cfg(target_os = "none")'.dependencies]
 display-proto = { path = "../../../../libs/display-proto", version = "0.1.0" }
 lipos-cellos = { path = "../../../libs/lipos-cellos", version = "0.3.0" }
-lipos-raster = { path = "../../../libs/lipos-raster", version = "0.3.0" }
+lipos-raster = "0.5.1"
 ostd = { path = "../../../../libs/ostd", version = "0.2.0", features = ["display"] }
 wire = { path = "../../../../libs/wire", version = "0.1.0" }
 

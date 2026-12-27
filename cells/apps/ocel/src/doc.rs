@@ -8,126 +8,21 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use crate::draw::code_ink::CodePalette;
-use crate::draw::{self, code_ink, ink, Color, CONTROL_RADIUS, PANEL_RADIUS};
+use crate::draw::{self, Color, CONTROL_RADIUS, PANEL_RADIUS};
 use crate::parser::web::{paint_lines, paint_lines_themed, wrap_runs, TextLine, TextRun};
 use lipos::theme::{SystemPalette, Theme};
 use lipos_cellos::Surface;
+use lipos_html::palette::{span_face, ReaderPalette};
+pub use lipos_html::{palette::fold_text, scale_lines, FormInputLayout};
 use lipos_text::fonts::{FontId, Fonts};
+pub use ocel_readability::{DocNode, StyledSpan};
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct StyledSpan {
-    pub text: String,
-    pub bold: bool,
-    pub italic: bool,
-    pub code: bool,
-    /// Monospace face only (reader mono): no code backdrop or syntax colour.
-    pub mono: bool,
-    pub link: Option<String>,
-    pub color: Option<Color>,
-}
-
-impl StyledSpan {
-    pub fn plain(text: &str) -> Self {
-        Self {
-            text: String::from(text),
-            bold: false,
-            italic: false,
-            code: false,
-            mono: false,
-            link: None,
-            color: None,
-        }
+fn to_reader_palette(palette: SystemPalette) -> ReaderPalette {
+    match palette {
+        SystemPalette::Dark => ReaderPalette::Dark,
+        SystemPalette::Paper => ReaderPalette::Paper,
+        _ => ReaderPalette::Light,
     }
-
-    pub fn code(text: &str) -> Self {
-        Self {
-            text: String::from(text),
-            bold: false,
-            italic: false,
-            code: true,
-            mono: false,
-            link: None,
-            color: Some(code_ink::INLINE),
-        }
-    }
-
-    pub fn face(&self) -> FontId {
-        if self.code || self.mono {
-            if self.bold {
-                FontId::MONO_BOLD
-            } else {
-                FontId::MONO
-            }
-        } else {
-            match (self.bold, self.italic) {
-                (false, false) => FontId::UI,
-                (true, false) => FontId::UI_SEMIBOLD,
-                (false, true) => FontId::UI_ITALIC,
-                (true, true) => FontId::UI_SEMIBOLD_ITALIC,
-            }
-        }
-    }
-}
-
-#[derive(Clone, Debug)]
-#[allow(dead_code)]
-pub enum DocNode {
-    Heading {
-        level: u8,
-        text: String,
-    },
-    Paragraph {
-        spans: Vec<StyledSpan>,
-    },
-    CodeBlock {
-        lang: String,
-        lines: Vec<String>,
-    },
-    ListItem {
-        bullet: char,
-        indent: u8,
-        spans: Vec<StyledSpan>,
-    },
-    Blockquote {
-        lines: Vec<String>,
-    },
-    Rule,
-    RawLines {
-        lines: Vec<String>,
-    },
-    Image {
-        width: u32,
-        height: u32,
-        pixels: Rc<Vec<u8>>,
-    },
-    DomImage {
-        node_id: dom_arena::NodeId,
-        width: u32,
-        height: u32,
-        pixels: Rc<Vec<u8>>,
-    },
-    LinkedImage {
-        width: u32,
-        height: u32,
-        pixels: Rc<Vec<u8>>,
-        link: String,
-    },
-    Table {
-        headers: Vec<String>,
-        rows: Vec<Vec<String>>,
-    },
-    Button {
-        text: String,
-        node_id: Option<dom_arena::NodeId>,
-    },
-    Input {
-        input_type: String,
-        name: String,
-        value: String,
-        placeholder: String,
-        checked: bool,
-        node_id: Option<dom_arena::NodeId>,
-    },
 }
 
 #[derive(Clone, Debug)]
@@ -143,16 +38,6 @@ pub struct TableRowLayout {
     pub cells: Vec<TableCellLayout>,
     pub is_header: bool,
 }
-#[derive(Clone, Debug)]
-pub struct FormInputLayout {
-    pub input_type: String,
-    pub name: String,
-    pub value: String,
-    pub placeholder: String,
-    pub checked: bool,
-    pub is_focused: bool,
-}
-/// Decoration a native layout box paints behind or beside its lines.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BoxFrame {
     /// Code block panel on the fixed syntax surface.
@@ -237,26 +122,6 @@ pub struct TocEntry {
     pub level: u8,
     pub y: i32,
     pub anchor: String,
-}
-
-pub fn fold_text(text: &str) -> String {
-    lipos_text::typography::normalized_chars(text)
-        .flat_map(char::to_lowercase)
-        .collect()
-}
-
-pub(crate) fn scale_lines(lines: &mut [TextLine], scale: f32) {
-    for line in lines {
-        line.height = (line.height as f32 * scale).max(1.0) as u32;
-        line.width *= scale;
-        line.baseline *= scale;
-        for run in &mut line.runs {
-            run.px *= scale;
-            run.x *= scale;
-            run.width *= scale;
-            run.line_height *= scale;
-        }
-    }
 }
 
 fn scale_box(b: &mut LayoutBox, scale: f32) {
@@ -347,7 +212,7 @@ fn lines_for(
         crate::parser::web::append_run(&mut runs, TextRun::new(span.clone(), px, None, 0.0));
     }
     let height = crate::parser::web::ceil_pixel(
-        fonts.line_height(spans.first().map_or(FontId::UI, StyledSpan::face), px),
+        fonts.line_height(spans.first().map_or(FontId::UI, span_face), px),
     );
     wrap_runs(fonts, &runs, width, height, pre, true, 0)
 }
@@ -578,7 +443,7 @@ impl Document {
                     let mut span = StyledSpan::plain(text);
                     span.bold = true;
                     if *level == 1 {
-                        span.color = Some(ink::ACCENT);
+                        span.color = Some(ocel_readability::ink::ACCENT);
                     }
                     b.lines = lines_for(fonts, &[span], px, width, false);
                     gap = 8;
@@ -675,7 +540,7 @@ impl Document {
                     for text in lines {
                         let mut span = StyledSpan::plain(text);
                         span.italic = true;
-                        span.color = Some(ink::MUTED);
+                        span.color = Some(ocel_readability::ink::MUTED);
                         b.lines.extend(lines_for(
                             fonts,
                             &[span],
@@ -1120,7 +985,7 @@ impl Document {
                             (ry + 6) as f32,
                             text_color,
                             cell_clip,
-                            Some(palette),
+                            Some(to_reader_palette(palette)),
                         );
                     }
                 }
@@ -1175,7 +1040,7 @@ impl Document {
                 (y + 4) as f32,
                 base_color,
                 clip,
-                Some(palette),
+                Some(to_reader_palette(palette)),
             );
         }
     }
@@ -2307,9 +2172,52 @@ mod reader_mono_tests {
             assert_eq!(run.face(), FontId::MONO);
             assert_eq!(code_backdrop(run, CodePalette::for_palette(palette)), None);
             assert_eq!(
-                run_color(run, theme.reader_text(), Some(palette)),
+                run_color(run, theme.reader_text(), Some(to_reader_palette(palette))),
                 lipos_cellos::shell_theme(SystemPalette::Light).reader_text()
             );
         }
+    }
+
+    #[test]
+    fn successive_images_advance_layout_and_share_pixel_storage() {
+        use alloc::rc::Rc;
+        let pixels = Rc::new(alloc::vec![10, 40, 210, 255]);
+        let mut document = Document::new();
+        document.nodes = alloc::vec![
+            DocNode::Image {
+                width: 1,
+                height: 1,
+                pixels: Rc::clone(&pixels),
+            },
+            DocNode::Image {
+                width: 1,
+                height: 1,
+                pixels: Rc::clone(&pixels),
+            },
+        ];
+        document.compute_layout(&mut Fonts::new(), 200);
+        assert_eq!(
+            document.layout_boxes[1].y_offset,
+            document.layout_boxes[0].y_offset + 17
+        );
+        assert!(Rc::ptr_eq(
+            &pixels,
+            &document.layout_boxes[0].image.as_ref().unwrap().2
+        ));
+    }
+
+    #[test]
+    fn wide_images_fit_viewport_without_changing_aspect_ratio() {
+        use alloc::rc::Rc;
+        let mut document = Document::new();
+        document.nodes = alloc::vec![DocNode::Image {
+            width: 400,
+            height: 200,
+            pixels: Rc::new(alloc::vec![0; 400 * 200 * 4]),
+        }];
+        document.compute_layout(&mut Fonts::new(), 232);
+        assert_eq!(document.layout_boxes[0].height, 116);
+        document.compute_layout(&mut Fonts::new(), 832);
+        assert_eq!(document.layout_boxes[0].height, 216);
     }
 }
